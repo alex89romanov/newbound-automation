@@ -8,14 +8,15 @@
 //!    next run is refused with the "changed since" sentence, and saving the
 //!    step again with the new fingerprint fixes it.
 //! Q6 restart during a long script: the run ends `failed` with the boot
-//!    message and the schedules are armed again.
+//!    message, no process of the script is left, and the schedules are
+//!    armed again.
 //! Q0 every in-store test_* command the store holds passes (found by name,
 //!    so a new one is covered without editing this file).
 //!
 //! Q2 (peers) is tests/qa_peers.rs. Q5 (connector) waits for session 5.
-//! Known failures are separate `#[ignore]` tests named `bug_*`, each with
-//! the finding in its reason; `cargo test -- --ignored bug_` reproduces
-//! them.
+//! QA findings F1 (script output names the secret) and F2 (no orphan after
+//! a restart) are fixed on integration; Q1 and Q6 check them, and
+//! tests/qa_findings.rs (session 1) keeps the separate reproductions.
 
 mod common;
 #[path = "qa_support/mod.rs"]
@@ -41,7 +42,9 @@ fn q0_every_in_store_test_command_passes() {
         let cmds = store_record(LIB, &c.get_string("id")).get_object("data").get_array("cmd");
         for x in cmds.objects() {
             let cmd = x.object().get_string("name");
-            if !cmd.starts_with("test_") {
+            // `automations.test_run` (the page's "Test run") starts a run; it is
+            // not a check. (`engine.test_run` is.)
+            if !cmd.starts_with("test_") || (ctl == "automations" && cmd == "test_run") {
                 continue;
             }
             let r = admin.exec_cmd(LIB, &ctl, &cmd, "{}");
@@ -122,7 +125,7 @@ fn q1_schedule_script_and_chat_webhook_keep_the_secrets_out() {
     assert!(text.starts_with("Backup done in ") && text.contains("wrote backup ok"), "{}", text);
     // The script printed its secret; what left the script is masked.
     assert!(forms_in(text, &q.token).is_empty(), "the chat text holds the token");
-    assert!(text.contains("token=••••"), "{}", text);
+    assert!(text.contains("token=••••(q1_token)"), "{}", text);
 
     // Run history: inputs show the template's name, never a value.
     let record = run_text(&mut q.admin, &q.rid);
@@ -136,10 +139,12 @@ fn q1_schedule_script_and_chat_webhook_keep_the_secrets_out() {
     // The step log has the output, masked.
     let log_path = q.inst.data_dir().join("runs").join(&q.aid).join(&q.rid).join("s1.log");
     let log = fs::read_to_string(&log_path).unwrap();
-    assert!(log.contains("wrote backup ok") && log.contains("token=••••"), "{}", log);
+    assert!(log.contains("wrote backup ok") && log.contains("token=••••(q1_token)"), "{}", log);
     let via_cmd = q.admin.exec_cmd("automations", "runs", "log",
         &json!({"run": q.rid, "step": "s1", "offset": null, "limit": null}).to_string()).text();
-    assert!(via_cmd.contains("token=••••"), "{}", via_cmd);
+    assert!(via_cmd.contains("token=••••(q1_token)"), "{}", via_cmd);
+    let stdout = step(&run, 0).get_object("output").get_string("stdout");
+    assert!(stdout.contains("token=••••(q1_token)"), "run record stdout: {}", stdout);
 
     // Nothing anywhere in the instance holds either value in any form.
     for v in [&q.token, &q.hook] {
@@ -148,19 +153,6 @@ fn q1_schedule_script_and_chat_webhook_keep_the_secrets_out() {
     }
 }
 
-/// 00-COMMON 4.5 and 6-QA Q1: masked secrets read `••••(name)` in run
-/// history and in the `.log`. Script output is masked as a bare `••••`
-/// (the runner gets values without names).
-#[test]
-#[ignore = "QA finding F1: script output and .log mask secrets as •••• without the (name) that 00-COMMON 4.5 and 6-QA Q1 require"]
-fn bug_f1_script_output_names_the_masked_secret() {
-    let mut q = q1_setup();
-    let run = wait(&mut q.admin, &q.rid);
-    let stdout = step(&run, 0).get_object("output").get_string("stdout");
-    assert!(stdout.contains("token=••••(q1_token)"), "run record stdout: {}", stdout);
-    let log = fs::read_to_string(q.inst.data_dir().join("runs").join(&q.aid).join(&q.rid).join("s1.log")).unwrap();
-    assert!(log.contains("token=••••(q1_token)"), ".log: {}", log);
-}
 
 // ---------------------------------------------------------------- Q3
 
@@ -330,6 +322,12 @@ fn q6_restart_during_a_long_script_fails_the_run_and_rearms() {
     assert_eq!(run.get_string("error"), "Newbound stopped during this run.");
     assert_eq!(step(&run, 0).get_string("status"), "failed");
     assert!(!run.get_property("finished").is_null(), "the run has an end time");
+    // No process of the interrupted script is left (its process group).
+    let end = Instant::now() + Duration::from_secs(15);
+    while group_alive(pgid) {
+        assert!(Instant::now() < end, "process group {} of the interrupted script is still alive 15 s after the restart", pgid);
+        std::thread::sleep(Duration::from_millis(100));
+    }
     // Re-armed: the hourly schedule for the same time, and a ticking one
     // fires again after the restart.
     let after = list_row(&mut admin, &hourly).get_property("next_run");
@@ -339,22 +337,3 @@ fn q6_restart_during_a_long_script_fails_the_run_and_rearms() {
     assert!(inst.log().contains("1 interrupted run(s) marked failed"), "{}", inst.log());
 }
 
-/// 6-QA Q6: after the restart no process of the interrupted script is
-/// left. Each script runs in its own process group (so cancel can kill the
-/// tree); when the instance dies nothing kills that group, and boot does
-/// not either.
-#[cfg(unix)]
-#[test]
-#[ignore = "QA finding F2: a script running when the instance stops keeps running after the restart (orphan process group)"]
-fn bug_f2_restart_leaves_no_orphan_script() {
-    let (mut inst, _hourly, _next, _tick, rid, pgid) = q6_setup();
-    let _cleanup = GroupGuard(pgid);
-    inst.restart();
-    let mut admin = inst.login_admin();
-    wait_until("init to mark the run", 30, || get_run(&mut admin, &rid).get_string("status") == "failed");
-    let end = Instant::now() + Duration::from_secs(15);
-    while group_alive(pgid) {
-        assert!(Instant::now() < end, "process group {} of the interrupted script is still alive 15 s after the restart", pgid);
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}

@@ -279,8 +279,10 @@ fn s3_a_secret_used_every_way_appears_nowhere() {
     // Uses it everywhere and succeeds.
     let good = save(&mut admin, &json!({"name": "Uses s3", "steps": [
         {"id": "s1", "kind": "script", "when": "{{secret:s3}}", "params": {"shell": "sh",
-            "script": "echo \"out=$T\"\necho \"err=$T\" >&2\nprintf %s \"$T\" | base64\necho \"arg=$1\"",
-            "argv": ["{{secret:s3}}"], "env": {"T": "{{secret:s3}}"}}},
+            "script": "echo \"out=$T\"\necho \"err=$T\" >&2\nprintf %s \"$T\" | base64",
+            "env": {"T": "{{secret:s3}}"}}},
+        // argv only goes with shell none (a shell with argv is refused at save).
+        {"id": "s1b", "kind": "script", "params": {"shell": "none", "argv": ["printf", "arg=%s\\n", "{{secret:s3}}"]}},
         {"id": "s2", "kind": "http", "params": {"method": "POST",
             "url": format!("http://127.0.0.1:{}/hook", chat.port),
             "query": {"k": "{{secret:s3}}"}, "headers": {"X-Key": "{{secret:s3}}"},
