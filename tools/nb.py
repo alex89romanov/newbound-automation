@@ -5,6 +5,7 @@
     python3 tools/nb.py <instance-dir> get '/automations/list'
     python3 tools/nb.py <instance-dir> new-admin
     python3 tools/nb.py <instance-dir> make-instance <worktree> <http port> [host dir]
+    python3 tools/nb.py <instance-dir> upsert <lib> <ctl> <cmd> <source dir>
 
 `call` logs in as the QA admin and runs the command through /app/exec (POST,
 so long params such as code bodies stay out of URLs and logs). Commands that
@@ -97,6 +98,14 @@ def make_instance(inst, worktree, port, host):
         if (host / "runtime" / lib / "src").is_dir():
             shutil.copytree(host / "runtime" / lib / "src", rt / "src")
     shutil.copytree(host / "html", inst / "html")
+    # The builder pins a crate's flowlang/ndata from the root Cargo.lock.
+    shutil.copy2(host / "Cargo.lock", inst / "Cargo.lock")
+    # The app bundle, as dev.dev.materialize_apps would set it up.
+    bundle = worktree / "data" / "automations" / "_APPS" / "automations"
+    apps = "app,dev,security"
+    if (bundle / "app.properties").is_file():
+        shutil.copytree(bundle, inst / "runtime" / "automations")
+        apps += ",automations"
     os.symlink(worktree / "data" / "automations", inst / "data" / "automations",
                target_is_directory=True)
     os.symlink(worktree / "automations", inst / "automations", target_is_directory=True)
@@ -109,7 +118,7 @@ def make_instance(inst, worktree, port, host):
         "security=on\n"
         "sessiontimeoutmillis=28800000\n"
         "default_app=app\n"
-        "apps=app,dev,security\n"
+        f"apps={apps}\n"
         f"machineid={inst.name}\n")
     print(f"made {inst}: http {port}, p2p {p2p}, store+crate -> {worktree}")
 
@@ -145,6 +154,37 @@ def main():
     base, op = opener(inst)
     if verb == "get":
         print(op.open(base + sys.argv[3], timeout=600).read().decode())
+    elif verb == "upsert":
+        # upsert <lib> <ctl> <cmd> <dir>: dir holds meta.json
+        # ({"returntype", "params", "desc"}), imports.rs and body.rs. Writes the
+        # command with dev.code.upsert_command (which compiles it) and its
+        # description with dev.code.set_command_meta. Groups are left alone:
+        # a new command starts admin-only.
+        lib, ctl, cmd, src = sys.argv[3:7]
+        src = Path(src)
+        meta = json.loads((src / "meta.json").read_text())
+        imports = (src / "imports.rs").read_text() if (src / "imports.rs").is_file() else ""
+        body = (src / "body.rs").read_text()
+
+        def run(c, a):
+            b = urllib.parse.urlencode({"lib": "dev", "id": command_id(inst, "dev", "code", c),
+                                        "args": json.dumps(a)}).encode()
+            return json.loads(op.open(base + "/app/exec", b, timeout=900).read().decode())
+
+        r = run("upsert_command", {
+            "lib": lib, "ctl": ctl, "cmd": cmd, "lang": "rust",
+            "return_type": meta.get("returntype", "FLAT"), "params": meta.get("params", []),
+            "imports": imports, "code_body": body, "label": meta.get("label", ""),
+            "author": "", "nn_sessionid": ""})
+        if meta.get("desc"):
+            m = run("set_command_meta", {"lib": lib, "ctl": ctl, "cmd": cmd, "desc": meta["desc"],
+                                         "groups": "", "label": "", "author": "", "nn_sessionid": ""})
+            if m.get("status") != "ok":
+                print("set_command_meta:", json.dumps(m))
+        if r.get("status") != "ok":
+            print(r.get("msg") or json.dumps(r))
+            sys.exit(1)
+        print(f"{lib}.{ctl}.{cmd}: stored and compiled")
     elif verb == "call":
         lib, ctl, cmd = sys.argv[3:6]
         args = sys.argv[6] if len(sys.argv) > 6 else "{}"
