@@ -118,35 +118,11 @@ pub fn fingerprint(name: &str, input_schema: &Value, output_schema: &Value) -> S
     sha256_hex(canonical(&v).as_bytes())
 }
 
-/// Replaces every secret value (4 bytes or more) in text, and its base64
-/// and URL-encoded forms, with ••••(name).
+/// Replaces every secret value (4 characters or more) in text, in every
+/// encoded form, with ••••(name): the engine's one redaction
+/// (crate::automations::engine::check::redact).
 pub fn redact(text: &str, secrets: &[(String, String)]) -> String {
-    use base64::Engine as _;
-    let mut out = text.to_string();
-    let mut list: Vec<(String, String)> = secrets.iter().filter(|(_, v)| v.len() >= 4).cloned().collect();
-    list.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
-    for (name, value) in list {
-        let b64 = base64::engine::general_purpose::STANDARD.encode(value.as_bytes());
-        let mut forms = vec![value.clone(), b64.clone(), b64.trim_end_matches('=').to_string(), url_encode(&value)];
-        forms.retain(|f| f.len() >= 4);
-        forms.dedup();
-        for f in forms {
-            out = out.replace(&f, &format!("••••({})", name));
-        }
-    }
-    out
-}
-
-fn url_encode(s: &str) -> String {
-    let mut o = String::new();
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-            o.push(b as char);
-        } else {
-            o.push_str(&format!("%{:02X}", b));
-        }
-    }
-    o
+    crate::automations::engine::check::redact(text, secrets)
 }
 
 // ---- server definitions ----

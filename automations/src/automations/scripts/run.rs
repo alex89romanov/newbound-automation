@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 //                                       absent keys are fine
 //   cancel_step(run_id, step_id) -> bool   kill that step's process tree
 //   cancel_run(run_id) -> usize            every running step of a run
+//   reap_leftovers() -> Vec<Leftover>      at boot: stop what a stopped
+//                                          Newbound left running
 
 /// Every value `shell` accepts.
 pub const SHELLS: [&str; 9] = ["none", "default", "sh", "bash", "zsh", "pwsh", "powershell", "cmd", "python"];
@@ -331,14 +333,16 @@ pub fn url_encode(s: &str) -> String {
 }
 
 /// `text` with every secret (and its base64 and URL-encoded forms) replaced
-/// by ••••. The masking itself is the engine's redaction
-/// (crate::automations::engine::check::redact), with no names.
-pub fn mask(text: &str, secrets: &[String]) -> String {
-    crate::automations::engine::check::redact(text, &unnamed(secrets))
+/// by ••••(name), or a bare •••• for a secret given without a name. The
+/// masking itself is the engine's redaction
+/// (crate::automations::engine::check::redact).
+pub fn mask(text: &str, secrets: &[(String, String)]) -> String {
+    crate::automations::engine::check::redact(text, secrets)
 }
 
-fn unnamed(secrets: &[String]) -> Vec<(String, String)> {
-    secrets.iter().map(|v| (String::new(), v.clone())).collect()
+/// Secret values without names (they mask as a bare ••••).
+pub fn unnamed(values: &[String]) -> Vec<(String, String)> {
+    values.iter().map(|v| (String::new(), v.clone())).collect()
 }
 
 /// Masks a stream that arrives in chunks: holds back the last
@@ -351,8 +355,8 @@ pub struct Masker {
 }
 
 impl Masker {
-    pub fn new(secrets: &[String]) -> Masker {
-        let needles = crate::automations::engine::check::redaction_needles(&unnamed(secrets));
+    pub fn new(secrets: &[(String, String)]) -> Masker {
+        let needles = crate::automations::engine::check::redaction_needles(secrets);
         let hold = needles.iter().map(|n| n.0.len()).max().unwrap_or(1).saturating_sub(1);
         Masker { needles, hold, pending: Vec::new() }
     }
@@ -594,6 +598,195 @@ impl Drop for RegGuard {
     }
 }
 
+// ---------------------------------------------------------------- leftovers
+
+// A script whose Newbound stops keeps running on Unix (it is in its own
+// process group, so nothing kills it with the server). Each spawn records
+// how to find it again in runtime/automations/procs/<id>.json, written
+// atomically and deleted when the step ends. At the next start
+// reap_leftovers() stops what a record names, but only after proving the
+// process is still the one that was started: its command line must still
+// name the run's own temp script (or the program) and it must have started
+// when the record says, so a reused pid is never touched. On Windows each
+// step's processes are in a job object that ends them when Newbound's
+// handle to it closes, which the OS does when Newbound exits for any
+// reason, so there the records only tell the step what happened.
+
+/// What reap_leftovers() did about one record.
+pub struct Leftover {
+    pub run_id: String,
+    pub step_id: String,
+    pub pid: u32,
+    /// stopped | ended | unverified
+    pub outcome: String,
+}
+
+impl Leftover {
+    /// What the step's record says about its processes.
+    pub fn sentence(&self) -> String {
+        match self.outcome.as_str() {
+            "stopped" => "Newbound stopped during this step; the processes it left running were stopped when Newbound started again.".to_string(),
+            "unverified" => format!("Newbound stopped during this step. Process group {} is still running but could not be confirmed as this step's, so it was left alone.", self.pid),
+            _ => "Newbound stopped during this step; its processes ended with it.".to_string(),
+        }
+    }
+}
+
+/// Deletes the record when the step ends, however it ends.
+struct ProcRecord(Option<PathBuf>);
+
+impl Drop for ProcRecord {
+    fn drop(&mut self) {
+        if let Some(p) = &self.0 {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+fn write_proc_record(pid: u32, marker: &str, key: &Option<(String, String)>, started: i64) -> ProcRecord {
+    let dir = match sub_dir(&["procs"]) {
+        Ok(d) => d,
+        Err(_) => return ProcRecord(None),
+    };
+    let mut o = DataObject::new();
+    o.put_int("pid", pid as i64);
+    o.put_string("marker", marker);
+    o.put_int("started", started);
+    o.put_int("server_pid", std::process::id() as i64);
+    o.put_string("os", std::env::consts::OS);
+    let (r, s) = key.clone().unwrap_or_default();
+    o.put_string("run_id", &r);
+    o.put_string("step_id", &s);
+    let path = dir.join(format!("{}.json", new_id()));
+    match write_atomic(&path, o.to_string().as_bytes()) {
+        Ok(()) => {
+            set_owner_only(&path);
+            ProcRecord(Some(path))
+        }
+        Err(_) => ProcRecord(None),
+    }
+}
+
+/// `ps` elapsed time ([[dd-]hh:]mm:ss) in seconds.
+pub fn parse_etime(s: &str) -> Option<u64> {
+    let (days, rest) = match s.split_once('-') {
+        Some((d, r)) => (d.parse::<u64>().ok()?, r),
+        None => (0, s),
+    };
+    let mut secs = 0u64;
+    let parts: Vec<&str> = rest.split(':').collect();
+    if parts.len() < 2 || parts.len() > 3 {
+        return None;
+    }
+    for p in parts {
+        secs = secs * 60 + p.parse::<u64>().ok()?;
+    }
+    Some(days * 86_400 + secs)
+}
+
+/// What `ps -o etime= -o args=` printed for a process: Some((elapsed, args)),
+/// None when no such process. Err when ps itself could not be run.
+pub fn parse_ps_line(out: &str) -> Option<(u64, String)> {
+    let line = out.lines().map(|l| l.trim()).find(|l| !l.is_empty())?;
+    let (et, args) = match line.split_once(char::is_whitespace) {
+        Some((e, a)) => (e, a.trim()),
+        None => (line, ""),
+    };
+    Some((parse_etime(et)?, args.to_string()))
+}
+
+/// True when a process (elapsed seconds, command line) is the one a record
+/// describes: it names the marker and started within 3 s of `started`.
+pub fn is_same_process(etime: u64, args: &str, marker: &str, started_ms: i64, now: i64) -> bool {
+    if marker.is_empty() || !args.contains(marker) {
+        return false;
+    }
+    let began = now / 1000 - etime as i64;
+    (began - started_ms / 1000).abs() <= 3
+}
+
+#[cfg(unix)]
+fn ps_of(pid: u32) -> Result<Option<(u64, String)>, String> {
+    // POSIX ps (procps on Linux and the Pi, BSD ps on macOS); -ww: never cut
+    // the command line at a terminal width.
+    let out = Command::new("ps")
+        .args(["-ww", "-o", "etime=", "-o", "args=", "-p", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    match parse_ps_line(&text) {
+        Some(x) => Ok(Some(x)),
+        None if !out.status.success() && text.trim().is_empty() => Ok(None),
+        None => Err(format!("unexpected ps output: {}", text.trim())),
+    }
+}
+
+/// At library start: for every process record a previous Newbound left,
+/// stop the process group if it is provably the step's, and delete the
+/// record. Records written by this Newbound (a step that already started)
+/// are left alone.
+pub fn reap_leftovers() -> Vec<Leftover> {
+    let mut done = Vec::new();
+    let dir = match sub_dir(&["procs"]) {
+        Ok(d) => d,
+        Err(_) => return done,
+    };
+    for path in json_files(&dir) {
+        let rec = match read_json(&path) {
+            Ok(r) => r,
+            Err(_) => {
+                let _ = std::fs::remove_file(&path);
+                continue;
+            }
+        };
+        if rec.try_get_int("server_pid").unwrap_or(0) == std::process::id() as i64 {
+            continue;
+        }
+        let pid = rec.try_get_int("pid").unwrap_or(0);
+        let mut left = Leftover {
+            run_id: rec.try_get_string("run_id").unwrap_or_default(),
+            step_id: rec.try_get_string("step_id").unwrap_or_default(),
+            pid: if pid > 1 && pid <= u32::MAX as i64 { pid as u32 } else { 0 },
+            outcome: "ended".to_string(),
+        };
+        #[cfg(unix)]
+        {
+            if left.pid > 1 && tree::alive(left.pid) {
+                let marker = rec.try_get_string("marker").unwrap_or_default();
+                let started = rec.try_get_int("started").unwrap_or(0);
+                match ps_of(left.pid) {
+                    Ok(Some((etime, args))) if is_same_process(etime, &args, &marker, started, now_ms()) => {
+                        tree::signal(left.pid, tree::SIGTERM);
+                        let until = Instant::now() + GRACE;
+                        while Instant::now() < until && tree::alive(left.pid) {
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                        if tree::alive(left.pid) {
+                            tree::signal(left.pid, tree::SIGKILL);
+                        }
+                        left.outcome = "stopped".to_string();
+                    }
+                    // The leader is gone or is another program now: the
+                    // group can't be proven to be the step's.
+                    Ok(_) => left.outcome = "unverified".to_string(),
+                    Err(e) => {
+                        eprintln!("automations: could not check process {} with ps: {}", left.pid, e);
+                        left.outcome = "unverified".to_string();
+                    }
+                }
+            }
+        }
+        if left.outcome == "unverified" {
+            eprintln!("automations: process group {} from a stopped run may still be running; it could not be confirmed as the step's, so it was left alone", left.pid);
+        }
+        let _ = std::fs::remove_file(&path);
+        done.push(left);
+    }
+    done
+}
+
 // ---------------------------------------------------------------- process tree
 
 #[cfg(unix)]
@@ -747,12 +940,17 @@ pub struct Spec {
     pub timeout: Duration,
     pub key: Option<(String, String)>,
     pub log: Option<PathBuf>,
-    pub redact: Vec<String>,
+    /// (name, value) of every secret to mask; the name may be "".
+    pub redact: Vec<(String, String)>,
+    /// What names this process in its command line (the temp script, or
+    /// the program for shell none). Some: write a process record while it
+    /// runs, so a restart can find it (see reap_leftovers()).
+    pub marker: Option<String>,
 }
 
 impl Spec {
     fn quick(program: PathBuf, args: Vec<String>, timeout: Duration) -> Spec {
-        Spec { program, args, cmd_file: None, cwd: None, env: vec![], stdin: None, timeout, key: None, log: None, redact: vec![] }
+        Spec { program, args, cmd_file: None, cwd: None, env: vec![], stdin: None, timeout, key: None, log: None, redact: vec![], marker: None }
     }
 }
 
@@ -767,7 +965,7 @@ pub struct Outcome {
     pub ms: i64,
 }
 
-fn drain(mut r: impl Read + Send + 'static, is_err: bool, shared: Arc<Mutex<Shared>>, secrets: Vec<String>, done: mpsc::Sender<()>) {
+fn drain(mut r: impl Read + Send + 'static, is_err: bool, shared: Arc<Mutex<Shared>>, secrets: Vec<(String, String)>, done: mpsc::Sender<()>) {
     std::thread::spawn(move || {
         let mut masker = Masker::new(&secrets);
         let mut buf = vec![0u8; 64 * 1024];
@@ -864,6 +1062,10 @@ pub fn spawn_and_wait(spec: Spec) -> Result<Outcome, String> {
 
     let mut child = cmd.spawn().map_err(|e| format!("Could not start {}: {}", spec.program.display(), e))?;
     let tree = Tree::attach(&child);
+    let _record = match &spec.marker {
+        Some(m) => write_proc_record(child.id(), m, &spec.key, now_ms()),
+        None => ProcRecord(None),
+    };
 
     let shared = Arc::new(Mutex::new(Shared { out: Captured::new(KEEP), err: Captured::new(KEEP), recent: Vec::new(), log, lines: LogLines::default(), closed: false }));
     let (tx, rx) = mpsc::channel::<()>();
@@ -984,6 +1186,39 @@ pub fn list_param(d: &Data, name: &str) -> Result<Option<Vec<String>>, String> {
         }
     }
     Ok(Some(v))
+}
+
+/// `redact`: the secrets to mask, as [{"name": "pg", "value": "…"}] (masked
+/// as ••••(pg)) or, for compatibility, plain values ["…"] (masked as a bare
+/// ••••); a JSON array or a string holding one. The two kinds may mix.
+pub fn secrets_param(d: &Data) -> Result<Vec<(String, String)>, String> {
+    const BAD: &str = "redact must be a JSON array of {\"name\", \"value\"} objects or of strings.";
+    let arr = match d {
+        Data::DNull => return Ok(vec![]),
+        Data::DArray(_) => d.array(),
+        Data::DString(s) if s.trim().is_empty() => return Ok(vec![]),
+        Data::DString(s) => {
+            let o = DataObject::try_from_string(&format!("{{\"a\":{}}}", s)).map_err(|_| BAD.to_string())?;
+            match o.get_property("a") {
+                Data::DArray(_) => o.get_array("a"),
+                _ => return Err(BAD.to_string()),
+            }
+        }
+        _ => return Err(BAD.to_string()),
+    };
+    let mut v = Vec::new();
+    for x in arr.objects() {
+        match &x {
+            Data::DObject(_) => {
+                let o = x.object();
+                let value = if o.has("value") { text_param(&o.get_property("value")) } else { None }.ok_or_else(|| BAD.to_string())?;
+                let name = if o.has("name") { text_param(&o.get_property("name")).unwrap_or_default() } else { String::new() };
+                v.push((name, value));
+            }
+            _ => v.push((String::new(), text_param(&x).ok_or_else(|| BAD.to_string())?)),
+        }
+    }
+    Ok(v)
 }
 
 /// An object of strings: a JSON object, or a string holding one.
@@ -1121,7 +1356,7 @@ fn prepare_and_run(shell: &str, script: &Data, argv: &Data, cwd: &Data, env: &Da
         return Err(format!("'{}' isn't a shell this runner knows. Use one of: {}.", shell, SHELLS.join(", ")));
     }
     let env = map_param(env, "env")?;
-    let redact = list_param(redact, "redact")?.unwrap_or_default();
+    let redact = secrets_param(redact)?;
     let timeout = timeout_param(timeout_secs, DEFAULT_TIMEOUT_SECS, MAX_TIMEOUT_SECS)?;
     let run_id = opt_id(run_id, "run_id")?;
     let step_id = opt_id(step_id, "step_id")?;
@@ -1222,6 +1457,7 @@ fn prepare_and_run(shell: &str, script: &Data, argv: &Data, cwd: &Data, env: &Da
         key,
         log,
         redact,
+        marker: Some(if script_path.is_empty() { program.display().to_string() } else { script_path.clone() }),
     };
     let out = spawn_and_wait(spec)?;
     drop(temp);
@@ -1355,11 +1591,13 @@ mod tests {
 
     #[test]
     fn masks_every_form() {
-        let secrets = s(&["hunter22", "abc"]);
+        let secrets = unnamed(&s(&["hunter22", "abc"]));
         assert_eq!(mask("pw=hunter22.", &secrets), "pw=••••.");
         assert_eq!(mask(&format!("b64 {}", base64_std("hunter22")), &secrets), "b64 ••••");
-        assert_eq!(mask("u=p%40ss+w0rd&x", &s(&["p@ss w0rd"])), "u=••••&x");
-        assert_eq!(mask("u=p%40ss%20w0rd", &s(&["p@ss w0rd"])), "u=••••");
+        assert_eq!(mask("u=p%40ss+w0rd&x", &unnamed(&s(&["p@ss w0rd"]))), "u=••••&x");
+        assert_eq!(mask("u=p%40ss%20w0rd", &unnamed(&s(&["p@ss w0rd"]))), "u=••••");
+        // With a name, the mask says which secret it hides.
+        assert_eq!(mask("pw=hunter22.", &[("pg".to_string(), "hunter22".to_string())]), "pw=••••(pg).");
         // Short values are never masked.
         assert_eq!(mask("abc", &secrets), "abc");
         assert_eq!(base64_std("hunter22"), "aHVudGVyMjI=");
@@ -1368,8 +1606,40 @@ mod tests {
     }
 
     #[test]
+    fn leftover_proof() {
+        assert_eq!(parse_etime("05:07"), Some(307));
+        assert_eq!(parse_etime("1:02:03"), Some(3723));
+        assert_eq!(parse_etime("2-01:00:00"), Some(2 * 86_400 + 3600));
+        assert_eq!(parse_etime("x"), None);
+        assert_eq!(parse_ps_line("   00:12 sh /n/runtime/automations/tmp/abc/script.sh\n"),
+            Some((12, "sh /n/runtime/automations/tmp/abc/script.sh".to_string())));
+        assert_eq!(parse_ps_line(""), None);
+        let m = "/n/runtime/automations/tmp/abc/script.sh";
+        let now = 1_000_000_000;
+        // Ours: names the script and started when recorded.
+        assert!(is_same_process(12, "sh /n/runtime/automations/tmp/abc/script.sh", m, now - 12_400, now));
+        // Another program on the same pid, or the same script path started later.
+        assert!(!is_same_process(12, "sleep 300", m, now - 12_400, now));
+        assert!(!is_same_process(2, "sh /n/runtime/automations/tmp/abc/script.sh", m, now - 60_000, now));
+        assert!(!is_same_process(12, "anything", "", now - 12_000, now));
+    }
+
+    #[test]
+    fn redact_takes_names_and_plain_values() {
+        let d = Data::DString(r#"[{"name":"pg","value":"hunter22"},"plainvalue",{"value":"nameless"}]"#.to_string());
+        assert_eq!(secrets_param(&d).unwrap(), vec![
+            ("pg".to_string(), "hunter22".to_string()),
+            (String::new(), "plainvalue".to_string()),
+            (String::new(), "nameless".to_string()),
+        ]);
+        assert!(secrets_param(&Data::DNull).unwrap().is_empty());
+        assert!(secrets_param(&Data::DString("[{\"name\":\"x\"}]".to_string())).is_err());
+        assert!(secrets_param(&Data::DInt(3)).is_err());
+    }
+
+    #[test]
     fn masker_catches_a_secret_split_across_chunks() {
-        let mut m = Masker::new(&s(&["supersecret"]));
+        let mut m = Masker::new(&unnamed(&s(&["supersecret"])));
         let mut out = Vec::new();
         for chunk in ["xx super", "sec", "ret yy supersecret", "!"] {
             out.extend(m.push(chunk.as_bytes()));
@@ -1412,11 +1682,11 @@ mod tests {
         let secret = "Tr0ub@dor 3x".to_string();
         let text = format!("a {} b {} c\n", secret, base64_std(&secret));
         for cut in 0..text.len() {
-            let mut m = Masker::new(&[secret.clone()]);
+            let mut m = Masker::new(&[("pw".to_string(), secret.clone())]);
             let mut out = m.push(&text.as_bytes()[..cut]);
             out.extend(m.push(&text.as_bytes()[cut..]));
             out.extend(m.finish());
-            assert_eq!(String::from_utf8(out).unwrap(), "a •••• b •••• c\n", "cut at {}", cut);
+            assert_eq!(String::from_utf8(out).unwrap(), "a ••••(pw) b ••••(pw) c\n", "cut at {}", cut);
         }
     }
 

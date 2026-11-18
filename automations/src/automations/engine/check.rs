@@ -577,8 +577,21 @@ pub fn validate(rec: &DataObject, view: &View, cron_ok: &dyn Fn(&str) -> Result<
                 if !ok {
                     problems.push(format!("{}: with shell none, the step needs argv (the program, then its arguments).", label));
                 }
-            } else if params.try_get_string("script").map(|s| s.trim().is_empty()).unwrap_or(true) {
-                problems.push(format!("{}: a script step needs a script.", label));
+            } else {
+                if params.try_get_string("script").map(|s| s.trim().is_empty()).unwrap_or(true) {
+                    problems.push(format!("{}: a script step needs a script.", label));
+                }
+                // argv is only read with shell none; with a shell it would be
+                // silently ignored.
+                let has_argv = match params.try_get_property("argv") {
+                    Ok(Data::DArray(r)) => DataArray::get(r).len() > 0,
+                    Ok(Data::DString(s)) => !s.trim().is_empty(),
+                    _ => false,
+                };
+                let shell_templated = params.try_get_string("shell").map(|s| s.contains("{{")).unwrap_or(false);
+                if has_argv && !shell_templated {
+                    problems.push(format!("{}: argv is only for shell none. With a shell, put the arguments in the script, or set the shell to none.", label));
+                }
             }
         }
         if kind == "http" {

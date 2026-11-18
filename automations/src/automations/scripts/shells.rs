@@ -42,6 +42,7 @@ fn version_of(shell: &str, program: &std::path::Path) -> String {
         key: None,
         log: None,
         redact: vec![],
+        marker: None,
     };
     match spawn_and_wait(spec) {
         // dash has no --version: an error exit means "unknown", not a version.

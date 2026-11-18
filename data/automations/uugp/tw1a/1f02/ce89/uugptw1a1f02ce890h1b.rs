@@ -1,4 +1,4 @@
-let mut c = Checks { list: DataArray::new(), all_ok: true };
+let mut c = Checks { list: DataArray::new() };
 let os = std::env::consts::OS;
 
 // Planning, every OS.
@@ -13,9 +13,9 @@ c.add("default shell linux", default_shell("linux", &[]) == "sh", "");
 c.add("default shell windows", default_shell("windows", &["powershell"]) == "powershell" && default_shell("windows", &["pwsh"]) == "pwsh", "");
 c.add("cmd gets CRLF", script_bytes("cmd", "a\nb") == b"a\r\nb".to_vec(), "");
 c.add("missing bash sentence", missing_shell_message("m", "Linux", "bash") == "bash isn't installed on m (Linux). Use sh, or install bash.", "");
-let secrets = vec!["s3cretvalue".to_string()];
+let secrets = vec![("sv".to_string(), "s3cretvalue".to_string())];
 let m = mask(&format!("a s3cretvalue b {} c {}", base64_std("s3cretvalue"), url_encode("s3cretvalue")), &secrets);
-c.add("mask plain, base64, url", m == "a •••• b •••• c ••••", &m);
+c.add("mask plain, base64, url", m == "a ••••(sv) b ••••(sv) c ••••(sv)", &m);
 
 // Real runs on this machine.
 let (shell, hello, sleeper) = if os == "windows" {
@@ -40,8 +40,4 @@ c.add("temp script files are removed", tmp_scripts() == before, &format!("{} bef
 let r = run_script(&obj(&[("shell", Data::DString("fish-shell".into()))]));
 c.add("unknown shell refused", r.get_string("status") == "err", &r.try_get_string("msg").unwrap_or_default());
 
-let mut o = DataObject::new();
-o.put_string("status", "ok");
-o.put_boolean("all_ok", c.all_ok);
-o.put_array("checks", c.list);
-o
+crate::automations::engine::files::checks_reply(c.list)

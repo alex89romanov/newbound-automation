@@ -301,11 +301,15 @@ fn dispatch(kind: &str, peer: &str, params: &DataObject, owner: &str, timeout: D
             if kind == "script" && !args.has("shell") { args.put_string("shell", ""); }
             if kind == "http" && !args.has("method") { args.put_string("method", "GET"); }
             if kind == "script" || kind == "http" {
-                // The resolved secret values, so the runner masks them in
-                // everything it returns, logs and fires.
+                // The resolved secrets with their names, so the runner
+                // masks them as ••••(name) in everything it returns, logs
+                // and fires.
                 let mut red = DataArray::new();
-                for (_, v) in secrets {
-                    red.push_string(v);
+                for (n, v) in secrets {
+                    let mut s = DataObject::new();
+                    s.put_string("name", n);
+                    s.put_string("value", v);
+                    red.push_object(s);
                 }
                 args.put_array("redact", red);
             }

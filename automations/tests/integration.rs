@@ -156,7 +156,7 @@ fn i01_a_secret_reaches_the_script_and_the_server_and_nothing_else() {
 
     // The script had the secret (its length) and printed it masked.
     let stdout = step(&run, 0).get_object("output").get_string("stdout");
-    assert_eq!(stdout, format!("len={}\ntoken=••••\n", SECRET.len()));
+    assert_eq!(stdout, format!("len={}\ntoken=••••(x)\n", SECRET.len()));
     // The server got the script's output as the body and the secret in the
     // header it was meant for.
     let got = server.got.lock().unwrap().clone();
@@ -181,10 +181,11 @@ fn i01_a_secret_reaches_the_script_and_the_server_and_nothing_else() {
     }
     assert!(events.iter().any(|e| e.contains("step_output")), "a step_output event: {:?}", events);
     assert!(events.iter().all(|e| !e.contains(SECRET)), "an event holds the secret");
+    assert!(events.iter().any(|e| e.contains("step_output") && e.contains("token=••••(x)")), "step_output names the mask: {:?}", events);
 
     // Nothing on disk: the step log, run records, newbound.log, anything.
     let log = fs::read_to_string(inst.data_dir().join("runs").join(&a).join(&rid).join("s1.log")).unwrap();
-    assert!(log.contains("token=••••"), "{}", log);
+    assert!(log.contains("token=••••(x)"), "{}", log);
     assert!(!inst.log().contains(SECRET), "newbound.log holds the secret");
     let leaks = files_containing(&inst.dir, SECRET.as_bytes());
     assert!(leaks.is_empty(), "files holding the secret: {:?}", leaks);

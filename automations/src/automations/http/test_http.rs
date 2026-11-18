@@ -9,22 +9,16 @@ use std::time::Duration;
 // IDE. Pure URL, query and form handling, plus two real requests to a
 // one-shot server on 127.0.0.1 (a JSON answer, and a timeout).
 
+// Every in-store test_* command answers the same shape, through the
+// engine's helpers: {status, all_ok, fails, checks: [{check, level: ok |
+// fail, detail}]}.
 struct Checks {
     list: DataArray,
-    all_ok: bool,
 }
 
 impl Checks {
     fn add(&mut self, name: &str, ok: bool, detail: &str) {
-        let mut c = DataObject::new();
-        c.put_string("check", name);
-        c.put_string("level", if ok { "pass" } else { "fail" });
-        c.put_boolean("ok", ok);
-        c.put_string("detail", detail);
-        self.list.push_object(c);
-        if !ok {
-            self.all_ok = false;
-        }
+        crate::automations::engine::files::check_item(&mut self.list, name, ok, detail);
     }
 }
 
@@ -89,7 +83,7 @@ pub fn execute(_: DataObject) -> DataObject {
 }
 
 pub fn test_http() -> DataObject {
-let mut c = Checks { list: DataArray::new(), all_ok: true };
+let mut c = Checks { list: DataArray::new() };
 
 c.add("file: URLs refused", check_url("file:///etc/passwd").is_err(), "");
 c.add("data: URLs refused", check_url("data:text/plain,x").is_err(), "");
@@ -122,10 +116,6 @@ match one_shot("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", Duration::from_se
     None => c.add("timeout is ok false with a sentence", false, "could not open a local port"),
 }
 
-let mut o = DataObject::new();
-o.put_string("status", "ok");
-o.put_boolean("all_ok", c.all_ok);
-o.put_array("checks", c.list);
-o
+crate::automations::engine::files::checks_reply(c.list)
 
 }

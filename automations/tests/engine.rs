@@ -299,4 +299,12 @@ fn bad_templates_and_missing_commands_are_refused_at_save() {
     assert_eq!(j.get_array("problems").len(), 2);
     let c = ok(&admin.exec_cmd("automations", "engine", "check", r#"{"automation":{"name":"x","steps":[{"id":"s1","kind":"script"}]}}"#));
     assert!(!c.get_object("data").get_boolean("valid"));
+    // argv is only for shell none; with a shell it would be ignored, so it
+    // is refused with a sentence (6-QA finding a).
+    let r = admin.call("automations", "save", &[("automation", r#"{"name":"Both","steps":[{"id":"s1","kind":"script","params":{"shell":"sh","script":"echo hi","argv":["ls","-l"]}}]}"#), ("regenerate_token", "false")]);
+    let j = r.json();
+    assert_eq!(j.get_string("status"), "err", "{}", r.text());
+    assert!(j.get_string("msg").contains("Step 1 (s1): argv is only for shell none."), "{}", r.text());
+    let none = r#"{"automation":{"name":"x","steps":[{"id":"s1","kind":"script","params":{"shell":"none","argv":["ls","-l"]}}]}}"#;
+    assert!(ok(&admin.exec_cmd("automations", "engine", "check", none)).get_object("data").get_boolean("valid"));
 }

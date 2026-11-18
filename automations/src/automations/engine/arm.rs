@@ -458,9 +458,15 @@ pub fn dispatch_event(app: &str, event: &str, data: &DataObject) -> Vec<String> 
 
 // ---------------------------------------------------------------- boot
 
-/// Library start: runs left running or queued by a stopped Newbound are
-/// marked failed, then every enabled automation is armed.
+/// Library start: processes a stopped Newbound left running are stopped
+/// (when provably a step's), runs left running or queued are marked failed,
+/// then every enabled automation is armed.
 pub fn boot() -> (i64, i64) {
+    let leftovers = crate::automations::scripts::run::reap_leftovers();
+    let stopped = leftovers.iter().filter(|l| l.outcome == "stopped").count();
+    if !leftovers.is_empty() {
+        eprintln!("automations: {} leftover script process group(s) found, {} stopped", leftovers.len(), stopped);
+    }
     let mut orphans = 0;
     for aid in run_owners() {
         for mut r in runs_of(&aid) {
@@ -471,8 +477,13 @@ pub fn boot() -> (i64, i64) {
                     let mut s = steps.get_object(i);
                     let ss = s.try_get_string("status").unwrap_or_default();
                     if ss == "running" {
+                        let sid = s.try_get_string("id").unwrap_or_default();
+                        let rid = r.try_get_string("id").unwrap_or_default();
+                        let said = leftovers.iter().find(|l| l.run_id == rid && l.step_id == sid)
+                            .map(|l| l.sentence())
+                            .unwrap_or_else(|| "Newbound stopped during this step.".to_string());
                         s.put_string("status", "failed");
-                        s.put_string("error", "Newbound stopped during this step.");
+                        s.put_string("error", &said);
                     } else if ss == "pending" {
                         s.put_string("status", "skipped");
                         s.put_string("error", "Not run.");
