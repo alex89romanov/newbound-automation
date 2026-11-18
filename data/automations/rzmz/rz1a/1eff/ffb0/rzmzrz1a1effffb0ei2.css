@@ -1,0 +1,23 @@
+/* Placeholder page (session 1). Session 4 replaces it with the editor.
+   Titlebar on top, the rest fills the window, like Security. */
+.au-page {
+  height: 100%;
+  display: flex; /* uiReady shows it as flex */
+  flex-direction: column;
+}
+.au-page > .titlebar { flex: none; }
+.au-main {
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  box-sizing: border-box;
+}
+.au-placeholder {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-dim);
+}
+@media (max-width: 600px) {
+  .au-main { padding: 16px; }
+}
