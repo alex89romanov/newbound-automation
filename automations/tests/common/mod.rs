@@ -116,24 +116,23 @@ impl Instance {
         let tmp = dir.join("tmp");
         fs::create_dir_all(&tmp).expect("create instance tmp");
 
-        let log = File::create(dir.join(LOG_FILE)).expect("create instance log");
-        let log_err = log.try_clone().expect("clone instance log handle");
-        let child = Command::new(host_bin())
-            .current_dir(&dir)
-            .env("TMPDIR", &tmp)
-            .env("TMP", &tmp)
-            .env("TEMP", &tmp)
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(log))
-            .stderr(Stdio::from(log_err))
-            .spawn()
-            .expect("spawn newbound");
+        let child = spawn(&dir);
 
         // From here on Drop cleans up, including when waiting panics.
         let mut inst = Instance { dir, port: 0, admin_password, user_password, child };
         inst.port = inst.wait_for_port();
         inst.wait_for_http();
         inst
+    }
+
+    /// Stops the server and starts it again in the same folder (a new log
+    /// and, with http_port 0, a new port). Clients must be made again.
+    pub fn restart(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        self.child = spawn(&self.dir);
+        self.port = self.wait_for_port();
+        self.wait_for_http();
     }
 
     pub fn base_url(&self) -> String {
@@ -230,6 +229,24 @@ impl Drop for Instance {
         }
         eprintln!("warning: could not remove {}", self.dir.display());
     }
+}
+
+/// Starts the host's binary in `dir` with a fresh log; temp files stay in
+/// the instance folder.
+fn spawn(dir: &Path) -> Child {
+    let tmp = dir.join("tmp");
+    let log = File::create(dir.join(LOG_FILE)).expect("create instance log");
+    let log_err = log.try_clone().expect("clone instance log handle");
+    Command::new(host_bin())
+        .current_dir(dir)
+        .env("TMPDIR", &tmp)
+        .env("TMP", &tmp)
+        .env("TEMP", &tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err))
+        .spawn()
+        .expect("spawn newbound")
 }
 
 // ---------------------------------------------------------------- fixture
