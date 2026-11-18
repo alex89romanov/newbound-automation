@@ -289,6 +289,17 @@ fn m06_m07_refusals_happen_before_any_call() {
     ok(&call(&mut c, &id, "echo", json!({"message": "real"}), Value::Null, Value::Null));
     wait_until("the fake server logs the call", || calls_in(&log, "echo") == 1);
     assert_eq!(calls_in(&log, "nope"), 0);
+
+    // a call with a fingerprint checks it against a fresh tools/list (a
+    // server may change a tool without sending list_changed); without one
+    // the cache is used
+    let lists = |l: &Path| fs::read_to_string(l).unwrap_or_default().lines().filter(|x| *x == "list").count();
+    let t = ok(&mcp(&mut c, "tools", json!({"server": id, "refresh": null})));
+    let before = lists(&log);
+    ok(&call(&mut c, &id, "echo", json!({"message": "cached"}), Value::Null, Value::Null));
+    ok(&call(&mut c, &id, "echo", json!({"message": "fresh"}), tool(&t, "echo")["fingerprint"].clone(), Value::Null));
+    wait_until("the fake server logs both calls", || calls_in(&log, "echo") == 3);
+    assert_eq!(lists(&log), before + 1);
 }
 
 #[cfg(unix)]

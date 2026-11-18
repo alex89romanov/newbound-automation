@@ -1007,11 +1007,15 @@ pub fn map_result(r: &Value) -> Map<String, Value> {
 pub const CHANGED: &str = "{tool} on {server} changed since this automation was saved. Open the automation, check the step, and save it again.";
 
 /// The `call` reply fields, or a sentence for a refusal (before any call).
+/// With a fingerprint the tool list is fetched fresh first; without one
+/// (a test call from the editor) the 5-minute cache is used.
 pub fn call(def: &ServerDef, tool: &str, args: Value, want_fp: Option<String>, timeout: Duration) -> Result<Map<String, Value>, String> {
     let d = def.clone();
     let tool = tool.to_string();
     block(async move {
-        let (tools, _) = tools_async(&d, false).await?;
+        // With a fingerprint (a saved step) the definition is listed fresh, so
+        // a tool changed without a list_changed notice is still caught.
+        let (tools, _) = tools_async(&d, want_fp.is_some()).await?;
         let t = tools
             .iter()
             .find(|t| s_of(t, "name") == tool)
