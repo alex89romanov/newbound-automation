@@ -607,9 +607,13 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-tbsw { margin-left: auto; padding-left: 16px; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px 20px; flex-wrap: wrap; }
 .au-helpsw { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font: 400 12px/18px var(--sans); letter-spacing: 0;
   cursor: pointer; user-select: none; white-space: nowrap; }
-.au-page:not(.au-details) .au-hint { display: none; }
+/* A dialog has its own details switch: it starts in the page's state when the
+   dialog opens, then governs only that dialog (forgotten on close). */
+.au-page:not(.au-details) .au-hint:not(.au-dlg *),
+.au-dlg:not(.au-details) .au-hint { display: none; }
 .au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-faint); white-space: nowrap; }
-.au-page.au-details .au-k { display: inline; }
+.au-page.au-details .au-k:not(.au-dlg *),
+.au-dlg.au-details .au-k { display: inline; }
 /* flex rows already space their items; inline text gets the 8px margin */
 .au-lbl > .au-k, .au-step-head > .au-k, .au-tglabel > .au-k { margin-left: 0; }
 .au-step-head > .au-k { flex: none; margin-left: -2px; } /* the head's 10px gap → the labels' 8px */
@@ -1379,9 +1383,13 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     var b = document.createElement('button'); b.textContent = p[1]; b.dataset.s = p[0];
     b.onclick = function () { state[p[0]] = !state[p[0]]; go(); }; sbar.appendChild(b);
   });
-  // the details switch in the titlebar and in dialog heads drives the same state
+  // the titlebar details switch is the page's (and the remembered one); a
+  // dialog's switch changes only its dialog
   document.addEventListener('change', function (e) {
-    if (e.target.classList.contains('au-details-in')) { state.details = e.target.checked; go(); }
+    if (!e.target.classList.contains('au-details-in')) return;
+    var dlg = e.target.closest('.au-dlg');
+    if (dlg) dlg.classList.toggle('au-details', e.target.checked);
+    else { state.details = e.target.checked; go(); }
   });
   frames.forEach(function (f) {
     var b = document.createElement('button'); b.textContent = f.getAttribute('data-label'); b.dataset.f = f.getAttribute('data-frame');
@@ -1404,6 +1412,8 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   function go() {
     location.replace('#' + state.frame + '@' + state.w + (state.details ? '&details' : '') + (state.shot ? '&shot' : ''));
     document.querySelectorAll('.au-page').forEach(function (p) { p.classList.toggle('au-details', state.details); });
+    // showing a view = opening its dialog: the dialog starts in the page's state
+    document.querySelectorAll('.au-dlg').forEach(function (d) { d.classList.toggle('au-details', state.details); });
     document.querySelectorAll('.au-details-in').forEach(function (i) { i.checked = state.details; });
     sbar.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', !!state[b.dataset.s]); });
     var stage = document.getElementById('mk-stage');
