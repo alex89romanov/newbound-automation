@@ -194,9 +194,23 @@ def main():
                                          "groups": "", "label": "", "author": "", "nn_sessionid": ""})
             if m.get("status") != "ok":
                 print("set_command_meta:", json.dumps(m))
-        if r.get("status") != "ok":
+        if r.get("status") != "ok" or r.get("kind") == "compile_error":
             print(r.get("msg") or json.dumps(r))
             sys.exit(1)
+        # upsert_command's compile answers the last cached result when the
+        # command's own code is unchanged, and it can miss an error in
+        # another file of the crate. Build the crate itself to be sure.
+        crate = inst / meta.get("root", lib)
+        if (crate / "Cargo.toml").is_file():
+            import subprocess
+            b = subprocess.run(["cargo", "build", "--release", "--features=serde_support",
+                                "--message-format=short"], cwd=crate,
+                               capture_output=True, text=True)
+            if b.returncode != 0:
+                errs = [l for l in b.stderr.splitlines() if "error" in l]
+                print(f"{lib}.{ctl}.{cmd}: stored, but the crate does not compile:")
+                print("\n".join(errs[:40]) or b.stderr[-4000:])
+                sys.exit(1)
         print(f"{lib}.{ctl}.{cmd}: stored and compiled")
     elif verb == "call":
         lib, ctl, cmd = sys.argv[3:6]
