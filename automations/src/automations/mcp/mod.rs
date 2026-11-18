@@ -1,5 +1,6 @@
 // This file is auto-generated and managed by the flowlang build script.
 use flowlang::rustcmd::Transform;
+pub mod oauth_start;
 pub mod test_mcp;
 pub mod call;
 pub mod tools;
@@ -17,4 +18,5 @@ pub fn cmdinit(cmds: &mut Vec<(String, Transform, String)>) {
     cmds.push(("xtmxkn1a1f0393d8er63".to_string(), tools::execute, "".to_string()));
     cmds.push(("mzmptv1a1f03963cem68".to_string(), call::execute, "".to_string()));
     cmds.push(("gingjl1a1f0398a0eh6d".to_string(), test_mcp::execute, "".to_string()));
+    cmds.push(("sloqvp1a1f04f500enaa".to_string(), oauth_start::execute, "".to_string()));
 }

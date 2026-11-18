@@ -59,9 +59,13 @@ if !valid_id(&id) || !all.has(&id) {
     return reply_err(&format!("There is no MCP server with id {}.", id));
 }
 stop(&id);
+let was_oauth = ServerDef::from_record(&id, &all.get_object(&id)).auth_kind == "oauth";
 all.remove_property(&id);
 if let Err(e) = save_servers(&all) {
     return reply_err(&e);
+}
+if was_oauth {
+    oauth_forget(&id);
 }
 if let Ok(d) = mcp_dir() {
     let _ = std::fs::remove_file(d.join(format!("{}.log", id)));

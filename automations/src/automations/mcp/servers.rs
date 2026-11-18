@@ -49,7 +49,7 @@ for id in all.get_keys() {
     let def = ServerDef::from_record(&id, &rec);
     let mut v = rec.to_json();
     v["id"] = json!(id);
-    v["status"] = status(&def);
+    v["status"] = full_status(&def);
     if def.transport == "stdio" {
         v["log"] = json!(format!("runtime/automations/mcp/{}.log", id));
     }

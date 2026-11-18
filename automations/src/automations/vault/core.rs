@@ -471,6 +471,18 @@ pub fn store(name: &str, kind: &str, value: &str, note: &str, by: &str) -> Resul
     set_in(&root_dir()?, &os_keychain(), &wanted_store(), name, kind, value, note, by)
 }
 
+/// Removes a secret on this instance (MCP sign-in tokens when a server is
+/// removed). Ok(false) when there was none.
+pub fn forget(name: &str) -> Result<bool, String> {
+    let _g = lock();
+    delete_in(&root_dir()?, &os_keychain(), name)
+}
+
+/// True if this instance's vault has a secret by that name.
+pub fn exists(name: &str) -> bool {
+    exists_in(&root(), name)
+}
+
 // ---- where secrets are used ----
 
 /// The secret names `{{secret:name}}` templates in a text refer to.

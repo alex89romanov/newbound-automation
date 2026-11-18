@@ -1,5 +1,6 @@
 // This file is auto-generated and managed by the flowlang build script.
 use flowlang::rustcmd::Transform;
+pub mod mcp_oauth_callback;
 pub mod catalog;
 pub mod delete;
 pub mod duplicate;
@@ -15,4 +16,5 @@ pub fn cmdinit(cmds: &mut Vec<(String, Transform, String)>) {
     cmds.push(("oljmph1a1f00c294em49".to_string(), duplicate::execute, "".to_string()));
     cmds.push(("vwnlyy1a1f00c510fq4e".to_string(), delete::execute, "".to_string()));
     cmds.push(("kuxvgw1a1f00c78ceg53".to_string(), catalog::execute, "".to_string()));
+    cmds.push(("rkvqsr1a1f0502a4ewb2".to_string(), mcp_oauth_callback::execute, "".to_string()));
 }

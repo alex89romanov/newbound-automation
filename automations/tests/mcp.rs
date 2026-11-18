@@ -18,25 +18,33 @@ fn start() -> Instance {
 }
 
 /// target/<profile>/examples/fake_mcp. `cargo test` builds the examples;
-/// `cargo test --test mcp` doesn't, so then it is built here, once.
+/// `cargo test --test mcp` doesn't, so it is built here when it is missing
+/// or older than its source (a nested cargo build is slow: it relinks the
+/// library, so it isn't run when the program is current).
 fn fake_bin() -> PathBuf {
-    static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let exe = std::env::current_exe().unwrap();
-    let profile_dir = exe.parent().unwrap().parent().unwrap().to_path_buf();
-    let p = profile_dir.join("examples").join(if cfg!(windows) { "fake_mcp.exe" } else { "fake_mcp" });
-    let _g = BUILD.lock().unwrap_or_else(|e| e.into_inner());
-    if !p.is_file() {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-        let mut cmd = Command::new(cargo);
-        cmd.current_dir(env!("CARGO_MANIFEST_DIR")).args(["build", "--features=serde_support", "--example", "fake_mcp"]);
-        if profile_dir.file_name().map(|n| n == "release").unwrap_or(false) {
-            cmd.arg("--release");
-        }
-        let st = cmd.status().expect("run cargo to build the fake MCP server");
-        assert!(st.success(), "could not build the fake MCP server");
-    }
-    assert!(p.is_file(), "the fake MCP server isn't at {}", p.display());
-    p
+    static BUILT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    BUILT
+        .get_or_init(|| {
+            let exe = std::env::current_exe().unwrap();
+            let profile_dir = exe.parent().unwrap().parent().unwrap().to_path_buf();
+            let p = profile_dir.join("examples").join(if cfg!(windows) { "fake_mcp.exe" } else { "fake_mcp" });
+            let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("support").join("fake_mcp.rs");
+            let mtime = |f: &Path| fs::metadata(f).and_then(|m| m.modified()).ok();
+            let current = matches!((mtime(&p), mtime(&src)), (Some(b), Some(s)) if b >= s);
+            if !current {
+                let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+                let mut cmd = Command::new(cargo);
+                cmd.current_dir(env!("CARGO_MANIFEST_DIR")).args(["build", "--features=serde_support", "--example", "fake_mcp"]);
+                if profile_dir.file_name().map(|n| n == "release").unwrap_or(false) {
+                    cmd.arg("--release");
+                }
+                let st = cmd.status().expect("run cargo to build the fake MCP server");
+                assert!(st.success(), "could not build the fake MCP server");
+            }
+            assert!(p.is_file(), "the fake MCP server isn't at {}", p.display());
+            p
+        })
+        .clone()
 }
 
 fn scratch(inst: &Instance, name: &str) -> PathBuf {
@@ -54,13 +62,17 @@ struct FakeHttp {
 
 impl FakeHttp {
     fn start(dir: &Path, bearer: Option<&str>) -> FakeHttp {
+        match bearer {
+            Some(b) => FakeHttp::start_with(dir, &["--bearer", b]),
+            None => FakeHttp::start_with(dir, &[]),
+        }
+    }
+
+    fn start_with(dir: &Path, extra: &[&str]) -> FakeHttp {
         let port_file = dir.join("port");
         let log = dir.join("http.log");
         let mut cmd = Command::new(fake_bin());
-        cmd.arg("http").arg("--port-file").arg(&port_file).arg("--log").arg(&log);
-        if let Some(b) = bearer {
-            cmd.arg("--bearer").arg(b);
-        }
+        cmd.arg("http").arg("--port-file").arg(&port_file).arg("--log").arg(&log).args(extra);
         let child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         let t = Instant::now();
         while !port_file.is_file() {
@@ -454,6 +466,7 @@ fn m13_only_admins() {
         ("tools", json!({"server": id, "refresh": null})),
         ("call", json!({"server": id, "tool": "echo", "args": {"message": "x"}, "fingerprint": null, "timeout_secs": null})),
         ("test_mcp", json!({})),
+        ("oauth_start", json!({"server": id, "origin": null, "nn_sessionid": ""})),
     ];
     for who in ["user", "anonymous"] {
         let mut c = if who == "user" { inst.login_user() } else { inst.client() };
@@ -469,4 +482,164 @@ fn m13_only_admins() {
     assert_eq!(j["servers"].as_array().unwrap().len(), 1);
     let j = ok(&mcp(&mut admin, "test_mcp", json!({})));
     assert_eq!(j["all_ok"], json!(true), "{}", j);
+}
+
+// ---- M12: OAuth sign-in against the fake authorization server ----
+
+/// A plain GET to another server (the fake sign-in service), no redirects:
+/// (status, Location).
+fn http_get(url: &str) -> (u16, String) {
+    use std::io::{Read, Write};
+    let rest = url.strip_prefix("http://").expect("an http URL");
+    let (hostport, path) = rest.split_once('/').map(|(h, p)| (h, format!("/{}", p))).unwrap_or((rest, "/".to_string()));
+    let mut s = std::net::TcpStream::connect(hostport).unwrap();
+    write!(s, "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", path, hostport).unwrap();
+    let mut buf = String::new();
+    s.read_to_string(&mut buf).unwrap();
+    let status = buf.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let loc = buf.lines().find_map(|l| l.strip_prefix("Location: ")).unwrap_or("").trim().to_string();
+    (status, loc)
+}
+
+fn http_post(url: &str) -> u16 {
+    use std::io::{Read, Write};
+    let rest = url.strip_prefix("http://").unwrap();
+    let (hostport, path) = rest.split_once('/').map(|(h, p)| (h, format!("/{}", p))).unwrap();
+    let mut s = std::net::TcpStream::connect(hostport).unwrap();
+    write!(s, "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", path, hostport).unwrap();
+    let mut buf = String::new();
+    s.read_to_string(&mut buf).unwrap();
+    buf.split_whitespace().nth(1).unwrap().parse().unwrap()
+}
+
+fn log_count(log: &Path, line: &str) -> usize {
+    fs::read_to_string(log).unwrap_or_default().lines().filter(|l| *l == line).count()
+}
+
+fn vault_names(c: &mut Client) -> Vec<(String, String)> {
+    let r = c.exec_cmd("automations", "vault", "list", "{}");
+    let v: Value = serde_json::from_str(&r.text()).unwrap();
+    v["entries"].as_array().unwrap().iter().map(|e| (e["name"].as_str().unwrap().to_string(), e["kind"].as_str().unwrap().to_string())).collect()
+}
+
+/// The instance-relative path of a callback URL.
+fn local(inst: &Instance, url: &str) -> String {
+    url.strip_prefix(&inst.base_url()).unwrap_or_else(|| panic!("{} isn't on this instance", url)).to_string()
+}
+
+#[test]
+fn m12_oauth_sign_in_stores_tokens_and_refreshes() {
+    let inst = start();
+    let mut c = inst.login_admin();
+    // tokens live 32 s; the client renews them 30 s before expiry
+    let fake = FakeHttp::start_with(&scratch(&inst, "oauth"), &["--oauth", "--expires", "32"]);
+    let fake_pid = fake.child.id();
+    let id = add(&mut c, json!({"name": "Fake OAuth", "transport": "http", "url": fake.url, "auth": {"kind": "oauth"}}));
+    let st = server_status(&mut c, &id);
+    assert_eq!((st["signed_in"].clone(), st["needs_sign_in"].clone()), (json!(false), json!(true)));
+    let m = err(&mcp(&mut c, "connect", json!({"id": id})));
+    assert!(m.contains("isn't signed in yet"), "{}", m);
+
+    let j = ok(&mcp(&mut c, "oauth_start", json!({"server": id, "origin": inst.base_url(), "nn_sessionid": ""})));
+    let redirect = format!("{}/automations/mcp_oauth_callback", inst.base_url());
+    assert_eq!(j["redirect_uri"], json!(redirect));
+    assert_eq!(j["expires_in"], json!(600));
+    let url = j["url"].as_str().unwrap().to_string();
+    assert!(url.contains("code_challenge_method=S256") && url.contains("code_challenge=") && url.contains("state="), "{}", url);
+
+    // the "browser" goes to the sign-in service, which sends it back
+    let (status, loc) = http_get(&url);
+    assert_eq!(status, 302);
+    assert!(loc.starts_with(&redirect) && loc.contains("code=") && loc.contains("state="), "{}", loc);
+    assert_eq!(log_count(&fake.log, "register"), 1, "dynamic client registration");
+    assert_eq!(log_count(&fake.log, "authorize S256"), 1);
+
+    // a wrong state does nothing and says so
+    let r = c.get("/automations/mcp_oauth_callback?code=abc&state=not-the-state");
+    assert_eq!(r.status, 400);
+    assert!(r.text().contains("expired or was already used"), "{}", r.text());
+    // the right state from another browser session does nothing either
+    let r = inst.client().get(&local(&inst, &loc));
+    assert_eq!(r.status, 400);
+    assert!(r.text().contains("another browser session"), "{}", r.text());
+    assert!(vault_names(&mut c).is_empty());
+    assert_eq!(log_count(&fake.log, "token"), 0);
+
+    // the admin's own browser session finishes it
+    let r = c.get(&local(&inst, &loc));
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(r.header("content-type").unwrap_or("").starts_with("text/html"));
+    assert!(r.header("content-security-policy").unwrap_or("").contains("default-src 'none'"));
+    let page = r.text();
+    assert!(page.contains("Signed in to Fake OAuth. You can close this tab."), "{}", page);
+    assert!(!page.to_lowercase().contains("<script"));
+    assert_eq!(log_count(&fake.log, "token"), 1, "code exchanged once, with the PKCE verifier");
+    assert_eq!(log_count(&fake.log, "pkce bad"), 0);
+    let (a, rname) = (format!("mcp_{}_access", id), format!("mcp_{}_refresh", id));
+    let names = vault_names(&mut c);
+    assert!(names.contains(&(a.clone(), "oauth".to_string())) && names.contains(&(rname.clone(), "oauth".to_string())), "{:?}", names);
+    // the same link works once
+    let r = c.get(&local(&inst, &loc));
+    assert!(r.text().contains("expired or was already used"));
+
+    let st = server_status(&mut c, &id);
+    assert_eq!((st["signed_in"].clone(), st["needs_sign_in"].clone()), (json!(true), json!(false)));
+    let r = ok(&call(&mut c, &id, "echo", json!({"message": "signed in"}), Value::Null, Value::Null));
+    assert_eq!(r["ok"], json!(true));
+
+    // 3 s later the token has under 30 s left: the next request renews it
+    std::thread::sleep(Duration::from_secs(3));
+    let r = ok(&call(&mut c, &id, "echo", json!({"message": "renewed"}), Value::Null, Value::Null));
+    assert_eq!(r["ok"], json!(true));
+    assert!(log_count(&fake.log, "refresh") >= 1, "the token was never refreshed");
+    assert_eq!(log_count(&fake.log, "refresh bad"), 0);
+
+    // tokens are only in the vault, encrypted
+    for prefix in [format!("at-{}-", fake_pid), format!("rt-{}-", fake_pid)] {
+        let leaks = files_containing(&inst, &prefix);
+        assert!(leaks.is_empty(), "a token is in {:?}", leaks);
+    }
+
+    // the provider forgets every token: the server says Sign in again
+    assert_eq!(http_post(&fake.url.replace("/mcp", "/fake/revoke")), 200);
+    let m = err(&call(&mut c, &id, "echo", json!({"message": "after revoke"}), Value::Null, Value::Null));
+    assert!(m.starts_with("Sign in again:"), "{}", m);
+    let st = server_status(&mut c, &id);
+    assert_eq!(st["needs_sign_in"], json!(true), "{}", st);
+    assert!(st["last_error"].as_str().unwrap().starts_with("Sign in again:"));
+
+    // the vault refuses to delete the tokens while the server uses them;
+    // removing the server removes them
+    let r = c.exec_cmd("automations", "vault", "delete", &json!({"name": a, "force": false}).to_string());
+    assert!(r.text().contains("Fake OAuth"), "{}", r.text());
+    ok(&mcp(&mut c, "remove_server", json!({"id": id})));
+    assert!(vault_names(&mut c).is_empty());
+}
+
+#[test]
+fn m12_an_expired_state_does_nothing() {
+    std::env::set_var("NEWBOUND_AUTOMATIONS_KEY_STORE", "file");
+    let inst = Instance::start_with_config(&[("automations_oauth_state_secs", "1")]);
+    let mut c = inst.login_admin();
+    let fake = FakeHttp::start_with(&scratch(&inst, "oauth"), &["--oauth"]);
+    let id = add(&mut c, json!({"name": "Fake OAuth", "transport": "http", "url": fake.url, "auth": {"kind": "oauth"}}));
+    let j = ok(&mcp(&mut c, "oauth_start", json!({"server": id, "origin": inst.base_url(), "nn_sessionid": ""})));
+    assert_eq!(j["expires_in"], json!(1));
+    let (_, loc) = http_get(j["url"].as_str().unwrap());
+    std::thread::sleep(Duration::from_millis(1500));
+    let r = c.get(&local(&inst, &loc));
+    assert_eq!(r.status, 400);
+    assert!(r.text().contains("expired or was already used"), "{}", r.text());
+    assert!(vault_names(&mut c).is_empty());
+    assert_eq!(log_count(&fake.log, "token"), 0, "no code was exchanged");
+    // a provider error is shown as a sentence, and nothing is stored
+    let j = ok(&mcp(&mut c, "oauth_start", json!({"server": id, "origin": inst.base_url(), "nn_sessionid": ""})));
+    let state = j["url"].as_str().unwrap().split("state=").nth(1).unwrap().split('&').next().unwrap().to_string();
+    let r = c.get(&format!("/automations/mcp_oauth_callback?error=access_denied&state={}", state));
+    assert!(r.text().contains("cancelled or refused") && r.text().contains("access_denied"), "{}", r.text());
+    assert!(vault_names(&mut c).is_empty());
+    // oauth_start refuses a server without oauth, and a bad origin
+    let plain = add(&mut c, json!({"name": "Plain", "transport": "http", "url": fake.url}));
+    assert!(err(&mcp(&mut c, "oauth_start", json!({"server": plain, "origin": inst.base_url(), "nn_sessionid": ""}))).contains("doesn't use OAuth"));
+    assert!(err(&mcp(&mut c, "oauth_start", json!({"server": id, "origin": "javascript:alert(1)", "nn_sessionid": ""}))).contains("origin"));
 }

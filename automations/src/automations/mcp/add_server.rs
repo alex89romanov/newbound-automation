@@ -74,7 +74,7 @@ let (id, old) = if given.is_empty() {
 };
 let root = root();
 let has = |n: &str| crate::automations::vault::core::exists_in(&root, n);
-let rec = match normalize_server(&input, old.as_ref(), &by, &has) {
+let rec = match normalize_server(&id, &input, old.as_ref(), &by, &has) {
     Ok(r) => r,
     Err(e) => return reply_err(&e),
 };

@@ -188,6 +188,7 @@ pub struct ServerDef {
     pub auth_kind: String,
     pub auth_secret: String,
     pub auth_header: String,
+    pub oauth_client_id: String,
     pub enabled: bool,
 }
 
@@ -213,16 +214,18 @@ impl ServerDef {
             auth_kind: { let k = s_of(&auth, "kind"); if k.is_empty() { "none".to_string() } else { k } },
             auth_secret: s_of(&auth, "secret"),
             auth_header: s_of(&auth, "header"),
+            oauth_client_id: s_of(&auth, "client_id"),
             enabled: v.get("enabled").and_then(|e| e.as_bool()).unwrap_or(true),
         }
     }
 
     /// Changes when anything that affects the connection changes.
     pub fn signature(&self) -> String {
-        sha256_hex(format!("{:?}", (&self.transport, &self.url, &self.command, &self.args, &self.cwd, &self.env, &self.auth_kind, &self.auth_secret, &self.auth_header)).as_bytes())
+        sha256_hex(format!("{:?}", (&self.transport, &self.url, &self.command, &self.args, &self.cwd, &self.env, &self.auth_kind, &self.auth_secret, &self.auth_header, &self.oauth_client_id)).as_bytes())
     }
 
-    /// The vault names this server needs.
+    /// The vault names this server needs when it connects. OAuth tokens are
+    /// not among them: the sign-in's credential store reads those.
     pub fn secret_names(&self) -> Vec<String> {
         let mut n: Vec<String> = self.env.iter().map(|(_, v)| v.clone()).collect();
         if matches!(self.auth_kind.as_str(), "bearer" | "header") && !self.auth_secret.is_empty() {
@@ -323,7 +326,7 @@ fn valid_header_name(h: &str) -> bool {
 
 /// Checks a definition from add_server and returns the stored record.
 /// `old` is the record it replaces, if any (keeps added/by).
-pub fn normalize_server(input: &Value, old: Option<&Value>, by: &str, vault_has: &dyn Fn(&str) -> bool) -> Result<Value, String> {
+pub fn normalize_server(id: &str, input: &Value, old: Option<&Value>, by: &str, vault_has: &dyn Fn(&str) -> bool) -> Result<Value, String> {
     let o = input.as_object().ok_or_else(|| "The server must be a JSON object.".to_string())?;
     let name = o.get("name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
     if name.is_empty() || name.chars().count() > 80 {
@@ -435,7 +438,21 @@ pub fn normalize_server(input: &Value, old: Option<&Value>, by: &str, vault_has:
                 auth.insert("header".into(), json!(auth_header));
             }
         }
-        "oauth" => return Err("OAuth sign-in isn't available yet. Use a bearer token from the vault for now.".to_string()),
+        "oauth" => {
+            if transport != "http" {
+                return Err("Only an HTTP server can use OAuth sign-in.".to_string());
+            }
+            let (access, refresh) = oauth_secret_names(id);
+            auth.insert("secret".into(), json!(access));
+            auth.insert("refresh_secret".into(), json!(refresh));
+            let cid = auth_in.get("client_id").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            if cid.len() > 200 || cid.chars().any(|c| c.is_control() || c.is_whitespace()) {
+                return Err("The client id can't contain spaces (at most 200 characters).".to_string());
+            }
+            if !cid.is_empty() {
+                auth.insert("client_id".into(), json!(cid));
+            }
+        }
         _ => return Err("auth.kind must be none, bearer, header or oauth.".to_string()),
     }
     auth.insert("kind".into(), json!(auth_kind));
@@ -599,6 +616,22 @@ async fn start(def: &ServerDef, stale: Arc<AtomicBool>) -> Result<(Svc, Option<u
                     cfg = cfg.custom_headers(h);
                 }
                 _ => {}
+            }
+            if def.auth_kind == "oauth" {
+                let (manager, token) = oauth_manager(def).await?;
+                let mut secrets = secrets;
+                secrets.push((oauth_secret_names(&def.id).0, token));
+                let http = reqwest::Client::builder()
+                    .pool_max_idle_per_host(0)
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .map_err(|e| format!("Could not make an HTTP client: {}", e))?;
+                let transport = StreamableHttpClientTransport::with_client(rmcp::transport::AuthClient::new(http, manager), cfg);
+                return match tokio::time::timeout(limit, handler.serve(transport)).await {
+                    Err(_) => Err(timed_out()),
+                    Ok(Err(e)) => Err(redact(&oauth_error(def, &describe_init_error(def, &e.to_string())), &secrets)),
+                    Ok(Ok(svc)) => Ok((svc, None, secrets)),
+                };
             }
             let transport = StreamableHttpClientTransport::from_config(cfg);
             match tokio::time::timeout(limit, handler.serve(transport)).await {
@@ -791,6 +824,19 @@ pub fn status(def: &ServerDef) -> Value {
         err = format!("{} stopped; it is started again on next use.", def.label());
     }
     st["last_error"] = json!(err);
+    st
+}
+
+/// `status` plus, for an OAuth server, whether it is signed in and whether
+/// it needs a new sign-in ("Sign in again").
+pub fn full_status(def: &ServerDef) -> Value {
+    let mut st = status(def);
+    if def.auth_kind == "oauth" {
+        let signed_in = vault::exists(&oauth_secret_names(&def.id).0);
+        let again = st["last_error"].as_str().map(|e| e.starts_with(SIGN_IN_AGAIN)).unwrap_or(false);
+        st["signed_in"] = json!(signed_in && !again);
+        st["needs_sign_in"] = json!(!signed_in || again);
+    }
     st
 }
 
@@ -1052,8 +1098,13 @@ pub fn call(def: &ServerDef, tool: &str, args: Value, want_fp: Option<String>, t
                     continue;
                 }
                 Ok(Err(e)) => {
-                    let secrets = conn(&d.id).lock().await.secrets.clone();
-                    return Err(redact(&format!("Calling {} on {} failed: {}", tool, d.label(), e), &secrets));
+                    let c = conn(&d.id);
+                    let mut g = c.lock().await;
+                    let msg = oauth_error(&d, &format!("Calling {} on {} failed: {}", tool, d.label(), e));
+                    if msg.starts_with(SIGN_IN_AGAIN) {
+                        g.last_error = msg.clone();
+                    }
+                    return Err(redact(&msg, &g.secrets));
                 }
                 Ok(Ok(CallToolResponse::Complete(r))) => map_result(&serde_json::to_value(&r).unwrap_or(Value::Null)),
                 Ok(Ok(CallToolResponse::InputRequired(_))) => {
@@ -1075,6 +1126,430 @@ pub fn call(def: &ServerDef, tool: &str, args: Value, want_fp: Option<String>, t
             return Ok(m);
         }
     })?
+}
+
+// ---- OAuth 2.1 sign-in for remote servers (M6) ----
+//
+// rmcp's auth module does the protocol: protected-resource and
+// authorization-server metadata discovery (from the server's 401
+// challenge), dynamic client registration (or a client id the admin
+// enters), authorization code + PKCE S256, the token exchange and refresh
+// (30 s before expiry). This app gives it a credential store that keeps the
+// tokens in the vault (mcp_<server>_access / _refresh, kind oauth) and the
+// non-secret rest (client id, issuer, scopes, times) in mcp/oauth.json.
+// A sign-in's `state` lives in memory only, tied to the admin's browser
+// session, for 10 minutes, and works once.
+
+use rmcp::transport::auth::OAuthTokenResponse;
+use rmcp::transport::{AuthError, AuthorizationManager, AuthorizationRequest, AuthorizationSession, CredentialStore, StoredCredentials};
+
+pub const SIGN_IN_AGAIN: &str = "Sign in again:";
+pub const STATE_SECS: u64 = 600;
+pub const CALLBACK_PATH: &str = "/automations/mcp_oauth_callback";
+pub const EXPIRED: &str = "This sign-in link has expired or was already used. Start the sign-in again from Automations.";
+pub const OTHER_SESSION: &str = "This sign-in was started from another browser session. Start it again from Automations in the browser you are signed in with.";
+
+/// The vault names of a server's OAuth tokens.
+pub fn oauth_secret_names(id: &str) -> (String, String) {
+    let mut base: String = id.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    base.truncate(34);
+    (format!("mcp_{}_access", base), format!("mcp_{}_refresh", base))
+}
+
+fn sign_in_again(def: &ServerDef, why: &str) -> String {
+    format!("{} {} needs you to sign in to it again ({}). Open the server in Automations and choose Sign in.", SIGN_IN_AGAIN, def.label(), why)
+}
+
+/// For an OAuth server, an error about missing or refused authorization
+/// becomes "Sign in again: ...".
+fn oauth_error(def: &ServerDef, msg: &str) -> String {
+    if def.auth_kind != "oauth" {
+        return msg.to_string();
+    }
+    let l = msg.to_lowercase();
+    if l.contains("authorization required") || l.contains("authorizationrequired") || l.contains("auth required") || l.contains("401") || l.contains("invalid_grant") || l.contains("refresh token rejected") {
+        return sign_in_again(def, "the saved sign-in was not accepted");
+    }
+    msg.to_string()
+}
+
+static META_LOCK: Mutex<()> = Mutex::new(());
+
+fn oauth_meta_all() -> Map<String, Value> {
+    let p = match mcp_dir() {
+        Ok(d) => d.join("oauth.json"),
+        Err(_) => return Map::new(),
+    };
+    std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+}
+
+fn oauth_meta(id: &str) -> Option<Value> {
+    let _g = META_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    oauth_meta_all().get(id).cloned()
+}
+
+fn set_oauth_meta(id: &str, v: Option<Value>) -> Result<(), String> {
+    let _g = META_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = oauth_meta_all();
+    match v {
+        Some(v) => {
+            all.insert(id.to_string(), v);
+        }
+        None => {
+            all.remove(id);
+        }
+    }
+    vault::write_private(&mcp_dir()?.join("oauth.json"), Value::Object(all).to_string().as_bytes())
+}
+
+/// Removes a server's OAuth tokens and sign-in details.
+pub fn oauth_forget(id: &str) {
+    let (a, r) = oauth_secret_names(id);
+    for n in [a, r] {
+        if vault::exists(&n) {
+            if let Err(e) = vault::forget(&n) {
+                eprintln!("automations.mcp: could not remove {}: {}", n, e);
+            }
+        }
+    }
+    let _ = set_oauth_meta(id, None);
+}
+
+/// rmcp's credential store, backed by the vault.
+#[derive(Clone)]
+pub struct VaultCredentials {
+    pub id: String,
+    pub label: String,
+    pub by: String,
+}
+
+impl VaultCredentials {
+    fn load_sync(&self) -> Result<Option<StoredCredentials>, String> {
+        let meta = match oauth_meta(&self.id) {
+            Some(m) => m,
+            None => return Ok(None),
+        };
+        let (a, r) = oauth_secret_names(&self.id);
+        if !vault::exists(&a) {
+            return Ok(None);
+        }
+        let mut names = vec![a.clone()];
+        if vault::exists(&r) {
+            names.push(r.clone());
+        }
+        let vals = vault::resolve(&names)?;
+        let mut tok = json!({"access_token": vals.get(&a).cloned().unwrap_or_default(),
+                             "token_type": meta.get("token_type").and_then(|t| t.as_str()).unwrap_or("bearer")});
+        if let Some(rt) = vals.get(&r) {
+            tok["refresh_token"] = json!(rt);
+        }
+        if let Some(e) = meta.get("expires_in").and_then(|e| e.as_u64()) {
+            tok["expires_in"] = json!(e);
+        }
+        if let Some(sc) = meta.get("scope").and_then(|s| s.as_str()) {
+            tok["scope"] = json!(sc);
+        }
+        let tr: OAuthTokenResponse = serde_json::from_value(tok).map_err(|e| format!("The saved sign-in for {} can't be read ({}).", self.label, e))?;
+        let scopes: Vec<String> = meta.get("scopes").and_then(|s| s.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
+        let creds = StoredCredentials::new(s_of(&meta, "client_id"), Some(tr), scopes, meta.get("received_at").and_then(|x| x.as_u64()))
+            .with_issuer(meta.get("issuer").and_then(|i| i.as_str()).map(|s| s.to_string()));
+        Ok(Some(creds))
+    }
+
+    fn save_sync(&self, c: StoredCredentials) -> Result<(), String> {
+        let (a, r) = oauth_secret_names(&self.id);
+        let mut meta = json!({"client_id": c.client_id, "scopes": c.granted_scopes, "received_at": c.token_received_at, "issuer": c.issuer, "server": self.label});
+        match &c.token_response {
+            Some(t) => {
+                let v = serde_json::to_value(t).map_err(|e| e.to_string())?;
+                let at = v.get("access_token").and_then(|x| x.as_str()).unwrap_or("");
+                vault::store(&a, "oauth", at, &format!("OAuth access token for the MCP server {}", self.label), &self.by)?;
+                if let Some(rt) = v.get("refresh_token").and_then(|x| x.as_str()) {
+                    vault::store(&r, "oauth", rt, &format!("OAuth refresh token for the MCP server {}", self.label), &self.by)?;
+                }
+                meta["token_type"] = v.get("token_type").cloned().unwrap_or(json!("bearer"));
+                meta["expires_in"] = v.get("expires_in").cloned().unwrap_or(Value::Null);
+                meta["scope"] = v.get("scope").cloned().unwrap_or(Value::Null);
+            }
+            None => {
+                if vault::exists(&a) {
+                    vault::forget(&a)?;
+                }
+            }
+        }
+        set_oauth_meta(&self.id, Some(meta))
+    }
+}
+
+#[async_trait::async_trait]
+impl CredentialStore for VaultCredentials {
+    async fn load(&self) -> Result<Option<StoredCredentials>, AuthError> {
+        let me = self.clone();
+        tokio::task::spawn_blocking(move || me.load_sync())
+            .await
+            .map_err(|e| AuthError::CredentialStoreError(e.to_string()))?
+            .map_err(AuthError::CredentialStoreError)
+    }
+    async fn save(&self, credentials: StoredCredentials) -> Result<(), AuthError> {
+        let me = self.clone();
+        tokio::task::spawn_blocking(move || me.save_sync(credentials))
+            .await
+            .map_err(|e| AuthError::CredentialStoreError(e.to_string()))?
+            .map_err(AuthError::CredentialStoreError)
+    }
+    async fn clear(&self) -> Result<(), AuthError> {
+        let id = self.id.clone();
+        tokio::task::spawn_blocking(move || oauth_forget(&id))
+            .await
+            .map_err(|e| AuthError::CredentialStoreError(e.to_string()))
+    }
+}
+
+/// An authorization manager for a signed-in server, with a current access
+/// token (refreshed if it was about to expire).
+async fn oauth_manager(def: &ServerDef) -> Result<(AuthorizationManager, String), String> {
+    let mut m = AuthorizationManager::new(def.url.as_str())
+        .await
+        .map_err(|e| format!("Could not set up the sign-in for {}: {}", def.label(), e))?;
+    m.set_credential_store(VaultCredentials { id: def.id.clone(), label: def.label(), by: "automations".to_string() });
+    match m.initialize_from_store().await {
+        Ok(true) => {}
+        Ok(false) => return Err(format!("{} isn't signed in yet. Open the server in Automations and choose Sign in.", def.label())),
+        Err(AuthError::CredentialStoreError(e)) => return Err(e),
+        Err(e) => return Err(format!("Could not reach the sign-in service of {}: {}", def.label(), e)),
+    }
+    match m.get_access_token().await {
+        Ok(t) => Ok((m, t)),
+        Err(AuthError::AuthorizationRequired) | Err(AuthError::TokenRefreshRejected(_)) => Err(sign_in_again(def, "the sign-in expired and couldn't be renewed")),
+        Err(AuthError::CredentialStoreError(e)) => Err(e),
+        Err(e) => Err(format!("Could not renew the sign-in for {}: {}", def.label(), e)),
+    }
+}
+
+/// The server's WWW-Authenticate challenge to an unauthenticated
+/// initialize, if it answers 401.
+async fn oauth_challenge(url: &str) -> Option<String> {
+    let c = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(CONNECT_SECS))
+        .build()
+        .ok()?;
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "newbound-automations", "version": env!("CARGO_PKG_VERSION")}}});
+    let r = c
+        .post(url)
+        .header("Accept", "application/json, text/event-stream")
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .ok()?;
+    if r.status().as_u16() != 401 {
+        return None;
+    }
+    r.headers().get("www-authenticate").and_then(|v| v.to_str().ok()).map(|s| s.to_string())
+}
+
+struct Pending {
+    session: AuthorizationSession,
+    id: String,
+    label: String,
+    sid: String,
+    expires: Instant,
+}
+
+static PENDING: OnceLock<Mutex<HashMap<String, Pending>>> = OnceLock::new();
+
+fn pending() -> std::sync::MutexGuard<'static, HashMap<String, Pending>> {
+    PENDING.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// How long a sign-in's state is valid: 10 minutes, or less with
+/// automations_oauth_state_secs in config.properties (tests).
+fn state_secs() -> u64 {
+    let globals = flowlang::datastore::DataStore::globals();
+    if globals.has("system") {
+        let system = globals.get_object("system");
+        if system.has("config") {
+            let c = system.get_object("config");
+            let v = c.try_get_string("automations_oauth_state_secs").ok().and_then(|s| s.trim().parse::<u64>().ok())
+                .or_else(|| c.try_get_int("automations_oauth_state_secs").ok().map(|i| i.max(0) as u64));
+            if let Some(v) = v {
+                return v.clamp(1, STATE_SECS);
+            }
+        }
+    }
+    STATE_SECS
+}
+
+/// "http(s)://host[:port]" with nothing after it, or a sentence.
+pub fn check_origin(origin: &str) -> Result<String, String> {
+    let o = origin.trim().trim_end_matches('/').to_string();
+    check_url(&o).map_err(|_| "origin must be the address your browser uses for Newbound, like http://localhost:34241.".to_string())?;
+    let rest = o.splitn(2, "://").nth(1).unwrap_or("");
+    if rest.contains('/') || rest.contains('?') || rest.contains('#') {
+        return Err("origin must be only the scheme, host and port, like http://localhost:34241.".to_string());
+    }
+    Ok(o)
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let hex = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push(h * 16 + l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if b[i] == b'+' { b' ' } else { b[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+/// A query parameter of a URL, decoded.
+pub fn query_param(url: &str, key: &str) -> Option<String> {
+    let q = url.split_once('?')?.1;
+    let q = q.split('#').next().unwrap_or("");
+    for pair in q.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if percent_decode(k) == key {
+            return Some(percent_decode(v));
+        }
+    }
+    None
+}
+
+/// Starts a sign-in: returns {url, redirect_uri, expires_in}. `origin` is
+/// the address the admin's browser uses for this instance; `sid` the
+/// admin's session, which the callback must come back with.
+pub fn oauth_start(def: &ServerDef, origin: &str, sid: &str, by: &str) -> Result<Value, String> {
+    if def.transport != "http" || def.auth_kind != "oauth" {
+        return Err(format!("{} doesn't use OAuth sign-in. Set its auth to oauth first.", def.label()));
+    }
+    if !def.enabled {
+        return Err(format!("{} is turned off. Turn it on in its settings first.", def.label()));
+    }
+    if sid.is_empty() {
+        return Err("Sign in to Newbound in your browser first.".to_string());
+    }
+    let origin = check_origin(origin)?;
+    let redirect = format!("{}{}", origin, CALLBACK_PATH);
+    let d = def.clone();
+    let r2 = redirect.clone();
+    let by2 = by.to_string();
+    let session = block(async move {
+        let challenge = oauth_challenge(&d.url).await;
+        let mut m = AuthorizationManager::new(d.url.as_str())
+            .await
+            .map_err(|e| format!("Could not set up the sign-in for {}: {}", d.label(), e))?;
+        m.set_credential_store(VaultCredentials { id: d.id.clone(), label: d.label(), by: by2 });
+        let res = m
+            .resolve_metadata_from_challenge(challenge.as_deref())
+            .await
+            .map_err(|e| format!("{} doesn't say where to sign in (no OAuth metadata was found): {}", d.label(), e))?;
+        m.set_metadata(res.metadata);
+        let mut req = AuthorizationRequest::new(r2).with_client_name("Newbound Automations");
+        if !d.oauth_client_id.is_empty() {
+            req = req.with_preregistered_client(d.oauth_client_id.clone());
+        }
+        AuthorizationSession::new(m, req).await.map_err(|(_, e)| {
+            if matches!(e, AuthError::RegistrationFailed(_)) && d.oauth_client_id.is_empty() {
+                format!("The sign-in service of {} doesn't let apps register themselves ({}). Register Newbound with the provider, then enter its client id in the server's settings.", d.label(), e)
+            } else {
+                format!("Could not start the sign-in for {}: {}", d.label(), e)
+            }
+        })
+    })??;
+    let url = session.get_authorization_url().to_string();
+    let state = query_param(&url, "state").filter(|s| !s.is_empty()).ok_or_else(|| "The sign-in address has no state.".to_string())?;
+    let ttl = state_secs();
+    {
+        let mut p = pending();
+        let now = Instant::now();
+        p.retain(|_, x| x.expires > now);
+        if p.len() >= 50 {
+            return Err("Too many sign-ins are waiting. Try again in a few minutes.".to_string());
+        }
+        p.insert(state, Pending { session, id: def.id.clone(), label: def.label(), sid: sid.to_string(), expires: now + Duration::from_secs(ttl) });
+    }
+    Ok(json!({"url": url, "redirect_uri": redirect, "expires_in": ttl}))
+}
+
+fn clean_word(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_alphanumeric() || "_-. ".contains(*c)).take(60).collect()
+}
+
+/// Finishes a sign-in from the provider's redirect. Does nothing without a
+/// valid, unexpired state from the same browser session. (ok, sentence)
+pub fn oauth_finish(code: &str, state: &str, error: &str, iss: &str, sid: &str) -> (bool, String) {
+    let p = {
+        let mut map = pending();
+        let now = Instant::now();
+        map.retain(|_, x| x.expires > now);
+        match map.get(state) {
+            None => return (false, EXPIRED.to_string()),
+            Some(x) if x.sid.is_empty() || x.sid != sid => return (false, OTHER_SESSION.to_string()),
+            _ => {}
+        }
+        map.remove(state).unwrap()
+    };
+    if !error.is_empty() {
+        return (false, format!("Sign-in to {} was cancelled or refused by its sign-in service ({}).", p.label, clean_word(error)));
+    }
+    if code.is_empty() {
+        return (false, format!("The sign-in service of {} sent no code. Start the sign-in again from Automations.", p.label));
+    }
+    let (id, label) = (p.id.clone(), p.label.clone());
+    let (code, state, iss) = (code.to_string(), state.to_string(), iss.to_string());
+    let session = p.session;
+    let res = block(async move {
+        session
+            .handle_callback_with_issuer(&code, &state, if iss.is_empty() { None } else { Some(iss.as_str()) })
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    });
+    match res {
+        Ok(Ok(())) => {
+            // The next use connects with the new tokens.
+            stop(&id);
+            (true, format!("Signed in to {}. You can close this tab.", label))
+        }
+        Ok(Err(e)) => (false, format!("Sign-in to {} failed: {}. Start it again from Automations.", label, e.chars().take(300).collect::<String>())),
+        Err(e) => (false, e),
+    }
+}
+
+pub fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+/// The page the browser shows after the provider's redirect: text only, no
+/// script, nothing loaded from anywhere (FLAT reply with nn_http).
+pub fn oauth_page(ok: bool, msg: &str) -> DataObject {
+    let title = if ok { "Signed in" } else { "Sign-in didn't finish" };
+    let body = format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{t}</title><style>body{{margin:0;padding:48px 16px;background:#1d1e20;color:#e9e7e4;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}}main{{max-width:520px;margin:0 auto}}h1{{font-size:20px;margin:0 0 8px}}p{{margin:0;color:#bdbab5}}</style></head><body><main><h1>{t}</h1><p>{m}</p></main></body></html>",
+        t = html_escape(title),
+        m = html_escape(msg)
+    );
+    let mut o = DataObject::new();
+    o.put_boolean("nn_http", true);
+    o.put_int("code", if ok { 200 } else { 400 });
+    o.put_string("mimetype", "text/html; charset=utf-8");
+    o.put_string("body", &body);
+    let mut h = DataObject::new();
+    h.put_string("Cache-Control", "no-store");
+    h.put_string("Referrer-Policy", "no-referrer");
+    h.put_string("X-Content-Type-Options", "nosniff");
+    h.put_string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    o.put_object("headers", h);
+    o
 }
 
 /// The checks test_mcp runs (and the unit tests): (check, passed). Pure
@@ -1125,11 +1600,11 @@ pub fn self_checks() -> Vec<(String, bool)> {
     check("a relative path to a program is refused", find_program("./run.sh").is_none());
 
     let has = |n: &str| n == "gh";
-    let ok = normalize_server(&json!({"name": "GitHub", "transport": "http", "url": "https://x.test/mcp", "auth": {"kind": "bearer", "secret": "gh"}}), None, "admin", &has);
+    let ok = normalize_server("srv1", &json!({"name": "GitHub", "transport": "http", "url": "https://x.test/mcp", "auth": {"kind": "bearer", "secret": "gh"}}), None, "admin", &has);
     check("a valid http server is accepted", ok.as_ref().map(|r| r["auth"]["secret"] == json!("gh") && r["enabled"] == json!(true)).unwrap_or(false));
-    check("an auth secret that isn't in the vault is refused", normalize_server(&json!({"name": "G", "transport": "http", "url": "https://x.test", "auth": {"kind": "bearer", "secret": "nope"}}), None, "admin", &has).is_err());
-    check("a stdio command not on PATH is refused", normalize_server(&json!({"name": "S", "transport": "stdio", "command": "no-such-program-automations-test"}), None, "admin", &has).is_err());
-    check("an unknown transport is refused", normalize_server(&json!({"name": "S", "transport": "sse", "url": "https://x"}), None, "admin", &has).is_err());
+    check("an auth secret that isn't in the vault is refused", normalize_server("srv1", &json!({"name": "G", "transport": "http", "url": "https://x.test", "auth": {"kind": "bearer", "secret": "nope"}}), None, "admin", &has).is_err());
+    check("a stdio command not on PATH is refused", normalize_server("srv1", &json!({"name": "S", "transport": "stdio", "command": "no-such-program-automations-test"}), None, "admin", &has).is_err());
+    check("an unknown transport is refused", normalize_server("srv1", &json!({"name": "S", "transport": "sse", "url": "https://x"}), None, "admin", &has).is_err());
 
     let tmp = std::env::temp_dir().join(format!("au-mcp-log-{}-{}", std::process::id(), vault::rand_hex()));
     let _ = std::fs::create_dir_all(&tmp);
@@ -1141,6 +1616,20 @@ pub fn self_checks() -> Vec<(String, bool)> {
     let old = std::fs::metadata(tmp.join("srv.log.1")).map(|m| m.len()).unwrap_or(0);
     check("the server log is capped at 1 MB and rotated once", main <= LOG_LIMIT && old >= LOG_LIMIT && !tmp.join("srv.log.2").exists());
     let _ = std::fs::remove_dir_all(&tmp);
+
+    let o = normalize_server("k3x9", &json!({"name": "Remote", "transport": "http", "url": "https://x.test/mcp", "auth": {"kind": "oauth", "client_id": "abc"}}), None, "admin", &has);
+    check("an oauth server gets its token names and keeps the client id", o.as_ref().map(|r| r["auth"]["secret"] == json!("mcp_k3x9_access") && r["auth"]["refresh_secret"] == json!("mcp_k3x9_refresh") && r["auth"]["client_id"] == json!("abc")).unwrap_or(false));
+    check("oauth is refused for a stdio server", normalize_server("k3x9", &json!({"name": "S", "transport": "stdio", "command": "no-such-program-automations-test", "auth": {"kind": "oauth"}}), None, "admin", &has).is_err());
+    let (a, r) = oauth_secret_names("AbC-1234567890abcdef1234567890abcdefXYZ");
+    check("OAuth token names are valid vault names", vault::valid_name(&a) && vault::valid_name(&r) && a.starts_with("mcp_") && a.ends_with("_access"));
+    check("an origin is scheme, host and port only", check_origin("http://localhost:34241/").ok() == Some("http://localhost:34241".to_string()) && check_origin("http://localhost:1/x").is_err() && check_origin("javascript:alert(1)").is_err());
+    check("query parameters are found and decoded", query_param("https://a.test/authorize?client_id=x&state=a%2Bb%3D&scope=a+b#f", "state") == Some("a+b=".to_string()) && query_param("https://a.test/?scope=a+b", "scope") == Some("a b".to_string()) && query_param("https://a.test/", "state").is_none());
+    let page = oauth_page(true, "Signed in to <img src=x onerror=alert(1)>. You can close this tab.");
+    let html = page.try_get_string("body").unwrap_or_default();
+    check("the sign-in page escapes the server name and has no script", !html.contains("<img") && html.contains("&lt;img") && !html.to_lowercase().contains("<script") && page.try_get_boolean("nn_http").unwrap_or(false));
+    check("the sign-in page forbids scripts and referrers", page.try_get_object("headers").map(|h| h.try_get_string("Content-Security-Policy").unwrap_or_default().contains("default-src 'none'") && h.try_get_string("Referrer-Policy").unwrap_or_default() == "no-referrer").unwrap_or(false));
+    let d = ServerDef { id: "s".into(), name: "Remote".into(), auth_kind: "oauth".into(), ..Default::default() };
+    check("authorization errors on an OAuth server say Sign in again", oauth_error(&d, "Calling x failed: Authorization required").starts_with(SIGN_IN_AGAIN) && oauth_error(&d, "Transport send error: Auth required").starts_with(SIGN_IN_AGAIN) && !oauth_error(&d, "Calling x failed: timeout").starts_with(SIGN_IN_AGAIN));
 
     check("backoff is 1, 2, 4 ... and at most 60 s", backoff_secs(1) == 1 && backoff_secs(2) == 2 && backoff_secs(3) == 4 && backoff_secs(10) == 60);
     out
