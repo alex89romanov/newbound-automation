@@ -39,3 +39,19 @@ dir, starts the host's `newbound` binary there on a free localhost port
 (without the Peers app, so it never announces itself), and deletes the
 folder afterwards. Nothing is written to the host checkout, this repo or a
 running instance. Set `NEWBOUND_TEST_KEEP=1` to keep the folders.
+
+The peer tests (`tests/peers.rs`) start instances with the Peers app,
+whose LAN discovery broadcasts on UDP port 5770, so they are skipped
+unless asked for, and then refuse to run outside an isolated network.
+On Linux, run them in a fresh user + network namespace:
+
+```bash
+unshare -rn sh -c 'ip link set lo up && AUTOMATIONS_TEST_HOST=/path/to/newbound \
+  cargo test --offline --release --features=serde_support --test peers -- --ignored'
+```
+
+Each control with logic also has in-store `test_*` commands
+(`engine.test_templates`, `engine.test_schedule`, `engine.test_run`,
+`automations.test_records`), runnable from the IDE; `tests/instore.rs`
+runs them all.
+
