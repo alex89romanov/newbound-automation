@@ -9,6 +9,10 @@
 //!   fake_mcp http --port-file FILE [--log FILE] [--bearer TOKEN]
 //!   fake_mcp http --port-file FILE [--log FILE] --oauth [--expires SECS]
 //!
+//! Any mode also takes `--echo-v2-file FILE`: while FILE exists, `echo`
+//! lists a second version of its input schema (an extra `loud` property),
+//! so a test can change a tool under a running server (6-QA Q4).
+//!
 //! With --oauth the same process is also a fake OAuth 2.1 authorization
 //! server (MCP authorization spec): /mcp answers 401 with a
 //! resource_metadata challenge unless it gets a token it issued; it serves
@@ -55,10 +59,21 @@ fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
 }
 
+static ECHO_V2_FILE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+fn echo_input_schema() -> Value {
+    let v2 = ECHO_V2_FILE.get().cloned().flatten().map(|f| std::path::Path::new(&f).exists()).unwrap_or(false);
+    if v2 {
+        json!({"type": "object", "properties": {"message": {"type": "string"}, "count": {"type": "integer"}, "loud": {"type": "boolean"}}, "required": ["message"]})
+    } else {
+        json!({"type": "object", "properties": {"message": {"type": "string"}, "count": {"type": "integer"}}, "required": ["message"]})
+    }
+}
+
 fn tools() -> Value {
     json!([
         {"name": "echo", "title": "Echo", "description": "Returns its arguments as structured content.",
-         "inputSchema": {"type": "object", "properties": {"message": {"type": "string"}, "count": {"type": "integer"}}, "required": ["message"]},
+         "inputSchema": echo_input_schema(),
          "outputSchema": {"type": "object"}},
         {"name": "fail", "description": "Always fails.", "inputSchema": {"type": "object", "properties": {}}},
         {"name": "slow", "description": "Sleeps for `seconds`.", "inputSchema": {"type": "object", "properties": {"seconds": {"type": "number"}}}},
@@ -426,6 +441,7 @@ fn http(args: &[String], log: Arc<Log>) {
 pub fn main() {
     let args: Vec<String> = std::env::args().collect();
     let log = Arc::new(Log(arg(&args, "--log")));
+    let _ = ECHO_V2_FILE.set(arg(&args, "--echo-v2-file"));
     match args.get(1).map(|s| s.as_str()) {
         Some("stdio") => stdio(log),
         Some("http") => http(&args, log),
