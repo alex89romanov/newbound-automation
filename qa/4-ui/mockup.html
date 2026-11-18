@@ -124,10 +124,12 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 .au-ta { width: 100%; min-height: 34px; padding: 8px 10px; background: var(--ground); border: 1px solid var(--line);
   border-radius: 6px; color: var(--text); line-height: 1.6; resize: vertical; caret-color: var(--accent); display: block; }
 .au-in.au-bad, .au-ta.au-bad { border-color: var(--danger); }
-.au-lbl { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font: 10px/12px var(--mono);
+.au-lbl { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font: 10px/12px var(--mono);
   letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
 .au-lbl-opt { letter-spacing: .04em; text-transform: none; color: var(--text-faint); }
-.au-hint { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-dim); }
+/* field hint lines; .au-hint on other elements (descriptions, tags) only marks them as help */
+div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--text-dim); }
+.au-hint code { font: 12px var(--mono); color: var(--text); }
 .au-err { margin-top: 6px; font-size: 12.5px; line-height: 17px; color: #e08585; }
 .au-field { min-width: 0; }
 .au-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -149,7 +151,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 .au-tg input:checked + span { background: var(--accent-dim); }
 .au-tg input:checked + span::after { left: 17px; background: var(--text); }
 .au-tg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-.au-tglabel { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }
+.au-tglabel { display: inline-flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }
 
 /* section heading per tab (Security's title + count + description) */
 .au-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -314,7 +316,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   text-align: center; font: 11px/20px var(--mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .au-card-bad .au-num { border-color: var(--danger); color: #e08585; }
 .au-kind { color: var(--text-dim); align-self: center; }
-.au-sname { flex: 1 1 auto; min-width: 60px; height: 32px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px;
+.au-sname { flex: 1 1 0; min-width: 60px; height: 32px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px;
   background: transparent; font: 500 14px/1.3 var(--sans); color: var(--text); text-overflow: ellipsis; }
 .au-sname:hover { border-color: var(--line); }
 .au-sname:focus { outline: none; border-color: var(--accent); background: var(--ground); }
@@ -593,6 +595,37 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   .au-dlg-status { display: none; }
 }
 
+/* ── Show help / Show keys (titlebar; dialogs mirror Show help) ──────
+   Show help copies app.app's .ss-helpsw + .tg ("Show help", Settings
+   dialog); Show keys copies the agent Mind tab's .mx-keys ("Show config
+   keys"). Both labels use the Settings one's 8px gap so the pair matches
+   (the Mind tab's is 10px). Hints hide while help is off; .au-k (the Mind
+   tab's .k: mono 11px, --text-faint) shows only while keys are on. */
+.au-page .titlebar { align-items: baseline; flex-wrap: wrap; row-gap: 10px; }
+.au-tbsw { margin-left: auto; padding-left: 16px; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px 20px; flex-wrap: wrap; }
+.au-helpsw { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font: 400 12px/18px var(--sans); letter-spacing: 0;
+  cursor: pointer; user-select: none; white-space: nowrap; }
+.au-page:not(.au-showhelp) .au-hint { display: none; }
+.au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-faint); white-space: nowrap; }
+.au-page.au-showkeys .au-k { display: inline; }
+.au-lbl > .au-k, .au-step-head > .au-k, .au-tglabel > .au-k, .au-kt > .au-k { margin-left: 0; }
+.au-step-head > .au-k { flex: none; }
+.au-name .au-k, .au-rd-sub .au-k, .au-tln .au-k { overflow: hidden; text-overflow: ellipsis; }
+.au-ebar .au-ename, .au-ebar .au-eid { align-self: baseline; }
+.au-ebar .au-eid { margin: 0 8px 0 -4px; }
+.au-trig-hint { margin-top: 10px; }
+.au-callout-note { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--text-dim); }
+.au-callout-note code { font: 12px var(--mono); color: var(--text); }
+.au-dlg-hr { display: flex; align-items: center; gap: 6px; flex: none; }
+@container au (max-width: 640px) {
+  .au-ebar > .au-emore { order: 1; }
+  /* the id gets its own line under the name, on the name's text edge */
+  .au-ebar .au-eid { order: 2; flex-basis: 100%; margin: -10px 0 0 calc(34px - 9px - 16px * 4 / 24 + 8px + 9px); }
+}
+@container au (max-width: 480px) {
+  .au-tbsw { gap: 8px 14px; padding-left: 12px; }
+}
+
 /* snackbar (kit) */
 .au-snack { position: absolute; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); min-width: 280px; max-width: calc(100% - 32px);
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 12px 20px; font-size: 13px; display: flex; justify-content: space-between; gap: 20px; }
@@ -644,6 +677,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 <div class="mk-bar">
   <div class="mk-row" id="mk-frames"><b>View</b></div>
   <div class="mk-row" id="mk-widths"><b>Width</b></div>
+  <div class="mk-row" id="mk-show"><b>Switches</b></div>
   <div class="mk-cap" id="mk-cap"></div>
 </div>
 <div class="mk-wrap"><div class="mk-stage" id="mk-stage">
@@ -654,7 +688,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   <div class="au-head">
     <div class="au-head-left">
       <div class="au-head-title"><h2 class="au-h2">Automations</h2><span class="au-count">6</span></div>
-      <p class="au-desc">Steps that run on this machine or your other machines when something happens.</p>
+      <p class="au-desc au-hint">Steps that run on this machine or your other machines when something happens.</p>
     </div>
     <div class="au-head-actions"><button class="au-btn au-primary"><svg class="au-i"><use href="#i-add"/></svg>New automation</button></div>
   </div>
@@ -663,7 +697,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-on" title="On"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Nightly backup</div><div class="au-sub au-ell">Dump the database, then tell the team</div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Nightly backup<span class="au-k">vrglsn1a1f07e098dtf</span></div><div class="au-sub au-ell">Dump the database, then tell the team</div></div>
       <div class="au-cell au-c-trig au-trig au-ell">Every day at 02:30</div>
       <div class="au-cell au-c-last"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span><span class="au-when" title="Thu 19 Nov 2026, 02:30:00">11 h ago</span></div>
       <div class="au-cell au-c-next au-dim" title="Fri 20 Nov 2026, 02:30">Fri 02:30</div>
@@ -673,7 +707,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-on" title="On"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Disk check</div><div class="au-sub au-ell">This machine, nas-01 and pi-garage; post to chat over 90%</div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Disk check<span class="au-k">lwmggp1a1f07e214dy12</span></div><div class="au-sub au-ell">This machine, nas-01 and pi-garage; post to chat over 90%</div></div>
       <div class="au-cell au-c-trig au-trig au-ell">Every 6 hours</div>
       <div class="au-cell au-c-last"><span class="au-st au-st-failed"><svg class="au-i"><use href="#i-close"/></svg>Failed</span><span class="au-when" title="Thu 19 Nov 2026, 12:00:04">2 h ago</span></div>
       <div class="au-cell au-c-next au-dim" title="Thu 19 Nov 2026, 18:00">Today 18:00</div>
@@ -683,7 +717,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-on" title="On"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Deploy notice</div><div class="au-sub au-ell">CI calls this when a deploy finishes; posts to the team chat</div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Deploy notice<span class="au-k">lzjvjp1a1f07e390dk15</span></div><div class="au-sub au-ell">CI calls this when a deploy finishes; posts to the team chat</div></div>
       <div class="au-cell au-c-trig au-trig au-ell">Webhook</div>
       <div class="au-cell au-c-last"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span><span class="au-when" title="Thu 19 Nov 2026, 13:51:40">12 min ago</span></div>
       <div class="au-cell au-c-next au-none">—</div>
@@ -693,7 +727,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-on" title="On"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Garage motion alert</div><div class="au-sub au-ell">Snapshot from the garage camera, message me with it</div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Garage motion alert<span class="au-k">ltgtgz1a1f07e510dr18</span></div><div class="au-sub au-ell">Snapshot from the garage camera, message me with it</div></div>
       <div class="au-cell au-c-trig au-trig au-ell">When camera fires motion_begin</div>
       <div class="au-cell au-c-last"><span class="au-st au-st-running"><span class="au-spin"></span>Running</span><span class="au-when" title="Started Thu 19 Nov 2026, 14:03:31">4 s</span></div>
       <div class="au-cell au-c-next au-none">—</div>
@@ -703,7 +737,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-off" title="Off"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Weekly log cleanup</div><div class="au-sub au-ell">Delete logs older than 30 days on every machine</div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Weekly log cleanup<span class="au-k">kqvzdn1a1f07e5a0dm21</span></div><div class="au-sub au-ell">Delete logs older than 30 days on every machine</div></div>
       <div class="au-cell au-c-trig au-trig au-ell">Every week at 03:00</div>
       <div class="au-cell au-c-last"><span class="au-st au-st-skipped"><svg class="au-i"><use href="#i-chevr"/></svg>Skipped</span><span class="au-when" title="Sun 15 Nov 2026, 03:00:00">Sun 03:00</span></div>
       <div class="au-cell au-c-next au-none">Off</div>
@@ -713,7 +747,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-on" title="On"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Rotate the chat token</div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Rotate the chat token<span class="au-k">rrlzlt1a1f07e68cdy1b</span></div></div>
       <div class="au-cell au-c-trig au-trig au-ell">Manual (Run now)</div>
       <div class="au-cell au-c-last au-none">Never run</div>
       <div class="au-cell au-c-next au-none">—</div>
@@ -754,7 +788,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 <template id="t-ebar">
   <div class="au-ebar">
     <button class="au-btn au-iconbtn au-back" aria-label="Back to Automations"><svg class="au-i"><use href="#i-back"/></svg></button>
-    <input class="au-ename" value="Nightly backup" placeholder="Untitled automation" aria-label="Automation name">
+    <input class="au-ename" value="Nightly backup" placeholder="Untitled automation" aria-label="Automation name"><span class="au-k au-eid">vrglsn1a1f07e098dtf</span>
     <div class="au-ebar-r">
       <label class="au-tglabel">On <span class="au-tg"><input type="checkbox" checked aria-label="On"><span></span></span></label>
       <button class="au-btn au-outline"><svg class="au-i"><use href="#i-play"/></svg>Test run</button>
@@ -764,17 +798,18 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   </div>
 </template>
 <template id="t-when-sched">
-  <div class="au-sec-lbl">When</div>
+  <div class="au-sec-lbl">When<span class="au-k">trigger</span></div>
   <div class="au-card"><div class="au-card-body">
     <div class="au-seg au-seg-trig" role="radiogroup" aria-label="Trigger">
       <button role="radio" aria-checked="false">Manual</button><button role="radio" aria-checked="true">Schedule</button><button role="radio" aria-checked="false">Event</button><button role="radio" aria-checked="false">Webhook</button>
     </div>
+    <div class="au-hint au-trig-hint">Runs every N minutes, hours, days or weeks, or on a cron line (local time).</div>
     <div class="au-sched">
       <span>Every</span>
       <input class="au-in au-n" type="number" value="1" min="1" aria-label="Every how many">
       <select class="au-in au-u" aria-label="Unit"><option>minutes</option><option>hours</option><option selected>days</option><option>weeks</option></select>
       <span class="au-at">at <input class="au-in au-t" value="02:30" aria-label="At (local time)"></span>
-      <label class="au-tglabel">Use cron <span class="au-tg"><input type="checkbox" aria-label="Use cron"><span></span></span></label>
+      <label class="au-tglabel">Use cron<span class="au-k">cron</span> <span class="au-tg"><input type="checkbox" aria-label="Use cron"><span></span></span></label>
     </div>
     <div class="au-next"><span class="au-k">Next</span><span class="au-v">Fri 20 Nov 02:30</span><span class="au-sep">·</span><span class="au-v">Sat 21 Nov 02:30</span><span class="au-sep">·</span><span class="au-v">Sun 22 Nov 02:30</span></div>
   </div></div>
@@ -783,7 +818,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   <div class="au-card au-collapsed">
     <div class="au-step-head">
       <span class="au-num">1</span><svg class="au-i au-kind" aria-label="Script"><use href="#i-term"/></svg>
-      <input class="au-sname" value="Dump the database" aria-label="Step 1 name">
+      <input class="au-sname" value="Dump the database" aria-label="Step 1 name"><span class="au-k">s1</span>
       <span class="au-schips"><span class="au-pchip" title="Runs on nas-01"><svg class="au-i"><use href="#i-peer"/></svg>nas-01</span></span>
       <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Expand step 1" aria-expanded="false"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 1 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
     </div>
@@ -794,7 +829,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   <div class="au-card au-collapsed">
     <div class="au-step-head">
       <span class="au-num">2</span><svg class="au-i au-kind" aria-label="Condition"><use href="#i-branch"/></svg>
-      <input class="au-sname" value="Only if the dump worked" aria-label="Step 2 name">
+      <input class="au-sname" value="Only if the dump worked" aria-label="Step 2 name"><span class="au-k">s2</span>
       <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Expand step 2" aria-expanded="false"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 2 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
     </div>
     <div class="au-step-sum">Continue only if {{steps.s1.ok}}</div>
@@ -804,7 +839,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   <div class="au-card au-collapsed">
     <div class="au-step-head">
       <span class="au-num">3</span><svg class="au-i au-kind" aria-label="HTTP request"><use href="#i-link"/></svg>
-      <input class="au-sname" value="Tell the team" aria-label="Step 3 name">
+      <input class="au-sname" value="Tell the team" aria-label="Step 3 name"><span class="au-k">s3</span>
       <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Expand step 3" aria-expanded="false"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 3 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
     </div>
     <div class="au-step-sum">POST https://chat.example.com/hooks/{{secret:chat_hook}}</div>
@@ -822,33 +857,33 @@ select.au-in { padding-right: 6px; cursor: pointer; }
   <div data-use="t-ebar"></div>
   <div data-use="t-when-sched"></div>
 
-  <div class="au-sec-lbl au-then">Then</div>
+  <div class="au-sec-lbl au-then">Then<span class="au-k">steps</span></div>
   <div class="au-steps">
     <div class="au-card">
       <div class="au-step-head">
         <span class="au-num">1</span><svg class="au-i au-kind" aria-label="Script"><use href="#i-term"/></svg>
-        <input class="au-sname" value="Dump the database" aria-label="Step 1 name">
+        <input class="au-sname" value="Dump the database" aria-label="Step 1 name"><span class="au-k">s1</span>
         <span class="au-schips"><span class="au-pchip" title="Runs on nas-01"><svg class="au-i"><use href="#i-peer"/></svg>nas-01</span></span>
         <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Collapse step 1" aria-expanded="true"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 1 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
       </div>
       <div class="au-step-body au-stack">
         <div class="au-grid2">
-          <div class="au-field"><label class="au-lbl" for="m1">Machine</label>
+          <div class="au-field"><label class="au-lbl" for="m1">Machine<span class="au-k">peer</span></label>
             <select class="au-in" id="m1"><option>This machine (studio)</option><option selected>nas-01</option><option>pi-garage</option></select></div>
-          <div class="au-field"><label class="au-lbl" for="sh1">Shell</label>
+          <div class="au-field"><label class="au-lbl" for="sh1">Shell<span class="au-k">shell</span></label>
             <select class="au-in" id="sh1"><option selected>bash (default on nas-01)</option><option>sh</option><option>python</option></select></div>
         </div>
-        <div class="au-field"><label class="au-lbl" for="sc1">Script</label>
+        <div class="au-field"><label class="au-lbl" for="sc1">Script<span class="au-k">script</span></label>
           <div class="au-tplwrap"><textarea class="au-ta" id="sc1" rows="3" wrap="off" spellcheck="false">set -eu
 pg_dump --format=custom --file=/backups/db-$(date +%F).dump mydb
 ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert a field">{ }</button></div></div>
         <div class="au-grid2">
-          <div class="au-field"><label class="au-lbl" for="wd1">Working folder <span class="au-lbl-opt">optional</span></label>
-            <input class="au-in au-mono" id="wd1" value="/backups"></div>
-          <div class="au-field"><label class="au-lbl" for="to1">Timeout, seconds</label>
-            <input class="au-in au-mono" id="to1" value="600" inputmode="numeric"></div>
+          <div class="au-field"><label class="au-lbl" for="wd1">Working folder<span class="au-lbl-opt au-hint">optional</span><span class="au-k">cwd</span></label>
+            <input class="au-in au-mono" id="wd1" value="/backups"><div class="au-hint">Empty: runtime/automations/work on that machine.</div></div>
+          <div class="au-field"><label class="au-lbl" for="to1">Timeout, seconds<span class="au-k">timeout_secs</span></label>
+            <input class="au-in au-mono" id="to1" value="600" inputmode="numeric"><div class="au-hint">The script is stopped, with everything it started, after this.</div></div>
         </div>
-        <div class="au-field"><div class="au-lbl">Environment</div>
+        <div class="au-field"><div class="au-lbl">Environment<span class="au-k">env</span></div>
           <div class="au-kv"><input class="au-in au-mono" value="PGPASSWORD" aria-label="Variable name"><div class="au-tplwrap"><input class="au-in au-hastpl" value="{{secret:pg_password}}" aria-label="PGPASSWORD value"><button class="au-tplbtn" aria-label="Insert a field">{ }</button></div><button class="au-btn au-iconbtn" aria-label="Remove PGPASSWORD"><svg class="au-i"><use href="#i-close"/></svg></button></div>
           <button class="au-btn au-btn-sm au-kv-add"><svg class="au-i"><use href="#i-add"/></svg>Add variable</button>
         </div>
@@ -864,11 +899,11 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     <div style="position:relative">
       <button class="au-addstep" aria-expanded="true"><svg class="au-i"><use href="#i-add"/></svg>Add step</button>
       <div class="au-pop au-addmenu" role="menu" style="left:50%;transform:translateX(-50%);top:46px">
-        <button class="au-kindrow au-hl" role="menuitem"><svg class="au-i"><use href="#i-cmd"/></svg><span><span class="au-kt">Command</span><span class="au-kd" style="display:block">Run any Newbound command, a flow, or a connector.</span></span></button>
-        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-term"/></svg><span><span class="au-kt">Script</span><span class="au-kd" style="display:block">Run a shell or Python script on this or another machine.</span></span></button>
-        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-link"/></svg><span><span class="au-kt">HTTP request</span><span class="au-kd" style="display:block">Call a web address: GET, POST, JSON or a form.</span></span></button>
-        <button class="au-kindrow" role="menuitem" aria-disabled="true"><svg class="au-i"><use href="#i-plug"/></svg><span><span class="au-kt">MCP tool</span><span class="au-kd" style="display:block">No MCP servers yet. Add one in <a href="#">Connections</a>.</span></span></button>
-        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-branch"/></svg><span><span class="au-kt">Condition</span><span class="au-kd" style="display:block">Stop here unless something is true.</span></span></button>
+        <button class="au-kindrow au-hl" role="menuitem"><svg class="au-i"><use href="#i-cmd"/></svg><span><span class="au-kt">Command<span class="au-k">command</span></span><span class="au-kd au-hint" style="display:block">Run any Newbound command, a flow, or a connector.</span></span></button>
+        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-term"/></svg><span><span class="au-kt">Script<span class="au-k">script</span></span><span class="au-kd au-hint" style="display:block">Run a shell or Python script on this or another machine.</span></span></button>
+        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-link"/></svg><span><span class="au-kt">HTTP request<span class="au-k">http</span></span><span class="au-kd au-hint" style="display:block">Call a web address: GET, POST, JSON or a form.</span></span></button>
+        <button class="au-kindrow" role="menuitem" aria-disabled="true"><svg class="au-i"><use href="#i-plug"/></svg><span><span class="au-kt">MCP tool<span class="au-k">mcp</span></span><span class="au-kd" style="display:block">No MCP servers yet. Add one in <a href="#">Connections</a>.</span></span></button>
+        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-branch"/></svg><span><span class="au-kt">Condition<span class="au-k">condition</span></span><span class="au-kd au-hint" style="display:block">Stop here unless something is true.</span></span></button>
       </div>
     </div>
     <div style="height:300px"></div>
@@ -881,7 +916,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
 <div class="au-page" data-tab="0"><div class="au-scroll"><main class="au-main"><div class="au-editor">
   <div data-use="t-ebar"></div>
   <div data-use="t-when-sched"></div>
-  <div class="au-sec-lbl au-then">Then</div>
+  <div class="au-sec-lbl au-then">Then<span class="au-k">steps</span></div>
   <div class="au-steps">
     <div data-use="t-step1-collapsed"></div>
     <div class="au-join"></div>
@@ -890,20 +925,20 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     <div class="au-card">
       <div class="au-step-head">
         <span class="au-num">3</span><svg class="au-i au-kind" aria-label="HTTP request"><use href="#i-link"/></svg>
-        <input class="au-sname" value="Tell the team" aria-label="Step 3 name">
+        <input class="au-sname" value="Tell the team" aria-label="Step 3 name"><span class="au-k">s3</span>
         <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Collapse step 3" aria-expanded="true"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 3 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
       </div>
       <div class="au-step-body au-stack">
-        <div class="au-field"><label class="au-lbl" for="u3">Request</label>
+        <div class="au-field"><label class="au-lbl" for="u3">Request<span class="au-k">method · url</span></label>
           <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px">
             <select class="au-in au-mono" aria-label="Method"><option>GET</option><option selected>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
             <div class="au-tplwrap"><input class="au-in au-hastpl" id="u3" value="https://chat.example.com/hooks/{{secret:chat_hook}}"><button class="au-tplbtn" aria-label="Insert a field">{ }</button></div>
           </div></div>
         <div class="au-grid2">
-          <div class="au-field"><div class="au-lbl">Headers</div><button class="au-btn au-btn-sm au-kv-add" style="margin-top:0"><svg class="au-i"><use href="#i-add"/></svg>Add header</button></div>
-          <div class="au-field"><div class="au-lbl">Query</div><button class="au-btn au-btn-sm au-kv-add" style="margin-top:0"><svg class="au-i"><use href="#i-add"/></svg>Add parameter</button></div>
+          <div class="au-field"><div class="au-lbl">Headers<span class="au-k">headers</span></div><button class="au-btn au-btn-sm au-kv-add" style="margin-top:0"><svg class="au-i"><use href="#i-add"/></svg>Add header</button></div>
+          <div class="au-field"><div class="au-lbl">Query<span class="au-k">query</span></div><button class="au-btn au-btn-sm au-kv-add" style="margin-top:0"><svg class="au-i"><use href="#i-add"/></svg>Add parameter</button></div>
         </div>
-        <div class="au-field"><div class="au-lbl">Body</div>
+        <div class="au-field"><div class="au-lbl">Body<span class="au-k">json</span></div>
           <div class="au-seg" role="radiogroup" aria-label="Body"><button role="radio" aria-checked="false">None</button><button role="radio" aria-checked="true">JSON</button><button role="radio" aria-checked="false">Form</button><button role="radio" aria-checked="false">Text</button></div>
           <div class="au-tplwrap" style="margin-top:8px"><textarea class="au-ta" rows="3" spellcheck="false" aria-label="JSON body">{
   "text": "Backup done in {{steps.s1.ms}} ms. {{|"
@@ -928,12 +963,12 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
                 <button class="au-tplrow" role="option"><code>secret:chat_hook</code><span>token</span></button>
                 <button class="au-tplrow" role="option"><code>secret:pg_password</code><span>password</span></button>
               </div>
-              <div class="au-tplfoot">↑ ↓ move · Enter inserts at the caret · Esc closes</div>
+              <div class="au-tplfoot au-hint">↑ ↓ move · Enter inserts at the caret · Esc closes</div>
             </div>
           </div></div>
         <div class="au-grid2">
-          <div class="au-field"><label class="au-lbl" for="ex3">Expected status codes</label><input class="au-in au-mono" id="ex3" value="200-299"></div>
-          <div class="au-field"><label class="au-lbl" for="tt3">Timeout, seconds</label><input class="au-in au-mono" id="tt3" value="30"></div>
+          <div class="au-field"><label class="au-lbl" for="ex3">Expected status codes<span class="au-k">expect</span></label><input class="au-in au-mono" id="ex3" value="200-299"><div class="au-hint">Any other status fails the step. A range, or a list: 200, 204.</div></div>
+          <div class="au-field"><label class="au-lbl" for="tt3">Timeout, seconds<span class="au-k">timeout_secs</span></label><input class="au-in au-mono" id="tt3" value="30"></div>
         </div>
       </div>
       <button class="au-opts" aria-expanded="false"><svg class="au-i"><use href="#i-chevr"/></svg><span>Options</span><span class="au-opts-sum">this machine · no condition · retries 2</span></button>
@@ -957,12 +992,12 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     </ul>
   </div>
   <div data-use="t-when-sched"></div>
-  <div class="au-sec-lbl au-then">Then</div>
+  <div class="au-sec-lbl au-then">Then<span class="au-k">steps</span></div>
   <div class="au-steps">
     <div class="au-card au-collapsed au-card-bad">
       <div class="au-step-head">
         <span class="au-num">1</span><svg class="au-i au-kind" aria-label="Script"><use href="#i-term"/></svg>
-        <input class="au-sname" value="Dump the database" aria-label="Step 1 name">
+        <input class="au-sname" value="Dump the database" aria-label="Step 1 name"><span class="au-k">s1</span>
         <span class="au-schips"><span class="au-pchip"><svg class="au-i"><use href="#i-peer"/></svg>nas-01</span></span>
         <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Expand step 1"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 1 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
       </div>
@@ -975,7 +1010,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     <div class="au-card au-collapsed au-card-bad">
       <div class="au-step-head">
         <span class="au-num">3</span><svg class="au-i au-kind" aria-label="HTTP request"><use href="#i-link"/></svg>
-        <input class="au-sname" value="Tell the team" aria-label="Step 3 name">
+        <input class="au-sname" value="Tell the team" aria-label="Step 3 name"><span class="au-k">s3</span>
         <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Expand step 3"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 3 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
       </div>
       <div class="au-step-sum">POST https://chat.example.com/hooks/{{secret:chat_hook}}</div>
@@ -993,7 +1028,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
 <div class="au-page" data-tab="0"><div class="au-scroll"><main class="au-main"><div class="au-editor">
   <div class="au-ebar">
     <button class="au-btn au-iconbtn au-back" aria-label="Back to Automations"><svg class="au-i"><use href="#i-back"/></svg></button>
-    <input class="au-ename" value="Deploy notice" aria-label="Automation name">
+    <input class="au-ename" value="Deploy notice" aria-label="Automation name"><span class="au-k au-eid">lzjvjp1a1f07e390dk15</span>
     <div class="au-ebar-r">
       <label class="au-tglabel">On <span class="au-tg"><input type="checkbox" checked aria-label="On"><span></span></span></label>
       <button class="au-btn au-outline"><svg class="au-i"><use href="#i-play"/></svg>Test run</button>
@@ -1001,30 +1036,32 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     </div>
     <button class="au-btn au-iconbtn au-emore" aria-label="More"><svg class="au-i"><use href="#i-more"/></svg></button>
   </div>
-  <div class="au-sec-lbl">When</div>
+  <div class="au-sec-lbl">When<span class="au-k">trigger</span></div>
   <div class="au-card"><div class="au-card-body">
     <div class="au-seg au-seg-trig" role="radiogroup" aria-label="Trigger">
       <button role="radio" aria-checked="false">Manual</button><button role="radio" aria-checked="false">Schedule</button><button role="radio" aria-checked="false">Event</button><button role="radio" aria-checked="true">Webhook</button>
     </div>
+    <div class="au-hint au-trig-hint">Runs when another program calls this automation's URL with its token.</div>
     <div class="au-field" style="margin-top:16px"><label class="au-lbl" for="wu">URL</label>
       <div class="au-urlrow"><input class="au-in au-mono" id="wu" readonly value="http://127.0.0.1:34241/automations/webhook?id=lzjvjp1a1f07e390dk15"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-copy"/></svg>Copy</button></div></div>
     <div class="au-callout" role="status">
       <div class="au-callout-t"><svg class="au-i"><use href="#i-key"/></svg>Copy this token now. It won't be shown again.</div>
       <div class="au-urlrow"><input class="au-in au-mono" readonly aria-label="Webhook token" value="q7Vb2kR9xT4mW8sZ1cN6yH3pL0dF5gJ2aE8uK4oQ7iY"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-copy"/></svg>Copy</button></div>
-      <div class="au-hint">Send it in the header <code>X-Automations-Token</code>, or add <code>&amp;token=…</code> to the URL for services that can only call a URL.</div>
+      <div class="au-callout-note">Send it in the header <code>X-Automations-Token</code>, or add <code>&amp;token=…</code> to the URL for services that can only call a URL.</div>
     </div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px">
-      <label class="au-tglabel">Also accept GET <span class="au-tg"><input type="checkbox" aria-label="Also accept GET"><span></span></span></label>
+      <label class="au-tglabel">Also accept GET<span class="au-k">allow_get</span> <span class="au-tg"><input type="checkbox" aria-label="Also accept GET"><span></span></span></label>
       <button class="au-btn au-outline"><svg class="au-i"><use href="#i-refresh"/></svg>Regenerate token</button>
     </div>
+    <div class="au-hint">GET is for services that can only open a URL; the token then travels in the URL.</div>
     <div class="au-note"><svg class="au-i"><use href="#i-info"/></svg><span>The caller has to be able to reach this machine. Newbound answers only on 127.0.0.1 here, so only programs on this computer can call this URL.</span></div>
   </div></div>
-  <div class="au-sec-lbl au-then">Then</div>
+  <div class="au-sec-lbl au-then">Then<span class="au-k">steps</span></div>
   <div class="au-steps">
     <div class="au-card au-collapsed">
       <div class="au-step-head">
         <span class="au-num">1</span><svg class="au-i au-kind" aria-label="HTTP request"><use href="#i-link"/></svg>
-        <input class="au-sname" value="Post to the team chat" aria-label="Step 1 name">
+        <input class="au-sname" value="Post to the team chat" aria-label="Step 1 name"><span class="au-k">s1</span>
         <span class="au-step-tools"><button class="au-btn au-iconbtn au-caret" aria-label="Expand step 1"><svg class="au-i"><use href="#i-chev"/></svg></button><button class="au-btn au-iconbtn" aria-label="Step 1 menu"><svg class="au-i"><use href="#i-more"/></svg></button></span>
       </div>
       <div class="au-step-sum">POST https://chat.example.com/hooks/{{secret:chat_hook}}</div>
@@ -1041,7 +1078,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-head">
     <div class="au-head-left">
       <div class="au-head-title"><h2 class="au-h2">Runs</h2><span class="au-count">38</span></div>
-      <p class="au-desc">Every run of every automation, newest first. The last 200 of each automation are kept.</p>
+      <p class="au-desc au-hint">Every run of every automation, newest first. The last 200 of each automation are kept.</p>
     </div>
   </div>
   <div class="au-filters">
@@ -1050,15 +1087,15 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   </div>
   <div class="au-table au-rlist" role="table" aria-label="Runs">
     <div class="au-thead" role="row"><span>Status</span><span>Automation</span><span>Trigger</span><span>Started</span><span class="au-c-dur">Duration</span><span>By</span></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-running"><span class="au-spin"></span>Running</span></div><div class="au-cell au-c-name au-name au-ell">Garage motion alert</div><div class="au-cell au-c-kind">event</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 14:03:31">4 s ago</div><div class="au-cell au-c-dur">4 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span></div><div class="au-cell au-c-name au-name au-ell">Deploy notice</div><div class="au-cell au-c-kind">webhook</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 13:51:40">12 min ago</div><div class="au-cell au-c-dur">0.6 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row au-sel" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-failed"><svg class="au-i"><use href="#i-close"/></svg>Failed</span></div><div class="au-cell au-c-name au-name au-ell">Disk check</div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 12:00:04">2 h ago</div><div class="au-cell au-c-dur">3.4 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span></div><div class="au-cell au-c-name au-name au-ell">Nightly backup</div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 02:30:00">11 h ago</div><div class="au-cell au-c-dur">8.1 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span></div><div class="au-cell au-c-name au-name au-ell">Disk check</div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 06:00:03">8 h ago</div><div class="au-cell au-c-dur">2.9 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-cancelled"><svg class="au-i"><use href="#i-stop"/></svg>Cancelled</span></div><div class="au-cell au-c-name au-name au-ell">Nightly backup</div><div class="au-cell au-c-kind">manual</div><div class="au-cell au-c-start" title="Wed 18 Nov 2026, 17:42:10">Yesterday 17:42</div><div class="au-cell au-c-dur">3 min 20 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-queued"><svg class="au-i"><use href="#i-more"/></svg>Queued</span></div><div class="au-cell au-c-name au-name au-ell">Garage motion alert</div><div class="au-cell au-c-kind">event</div><div class="au-cell au-c-start" title="Wed 18 Nov 2026, 16:05:12">Yesterday 16:05</div><div class="au-cell au-c-dur">—</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-skipped"><svg class="au-i"><use href="#i-chevr"/></svg>Skipped</span></div><div class="au-cell au-c-name au-name au-ell">Weekly log cleanup</div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Sun 15 Nov 2026, 03:00:00">Sun 03:00</div><div class="au-cell au-c-dur">—</div><div class="au-cell au-c-by au-ell">admin</div></div>
-    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-failed"><svg class="au-i"><use href="#i-close"/></svg>Failed</span></div><div class="au-cell au-c-name au-name au-ell">Deploy notice</div><div class="au-cell au-c-kind">retry</div><div class="au-cell au-c-start" title="Sat 14 Nov 2026, 09:12:55">Sat 09:12</div><div class="au-cell au-c-dur">30.0 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-running"><span class="au-spin"></span>Running</span></div><div class="au-cell au-c-name au-name au-ell">Garage motion alert<span class="au-k">utyslj1a1f07f410di43</span></div><div class="au-cell au-c-kind">event</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 14:03:31">4 s ago</div><div class="au-cell au-c-dur">4 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span></div><div class="au-cell au-c-name au-name au-ell">Deploy notice<span class="au-k">qnmzxa1a1f07f2c8dr2</span></div><div class="au-cell au-c-kind">webhook</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 13:51:40">12 min ago</div><div class="au-cell au-c-dur">0.6 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row au-sel" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-failed"><svg class="au-i"><use href="#i-close"/></svg>Failed</span></div><div class="au-cell au-c-name au-name au-ell">Disk check<span class="au-k">gssgsn1a1f07f118du33</span></div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 12:00:04">2 h ago</div><div class="au-cell au-c-dur">3.4 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span></div><div class="au-cell au-c-name au-name au-ell">Nightly backup<span class="au-k">jqvvmp1a1f07ee20dt20</span></div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 02:30:00">11 h ago</div><div class="au-cell au-c-dur">8.1 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-ok"><svg class="au-i"><use href="#i-check"/></svg>OK</span></div><div class="au-cell au-c-name au-name au-ell">Disk check<span class="au-k">hrkwpe1a1f07d0a0dq9</span></div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Thu 19 Nov 2026, 06:00:03">8 h ago</div><div class="au-cell au-c-dur">2.9 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-cancelled"><svg class="au-i"><use href="#i-stop"/></svg>Cancelled</span></div><div class="au-cell au-c-name au-name au-ell">Nightly backup<span class="au-k">kvxkqt1a1f07ef9cdv2a</span></div><div class="au-cell au-c-kind">manual</div><div class="au-cell au-c-start" title="Wed 18 Nov 2026, 17:42:10">Yesterday 17:42</div><div class="au-cell au-c-dur">3 min 20 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-queued"><svg class="au-i"><use href="#i-more"/></svg>Queued</span></div><div class="au-cell au-c-name au-name au-ell">Garage motion alert<span class="au-k">iungpu1a1f07f294dt3a</span></div><div class="au-cell au-c-kind">event</div><div class="au-cell au-c-start" title="Wed 18 Nov 2026, 16:05:12">Yesterday 16:05</div><div class="au-cell au-c-dur">—</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-skipped"><svg class="au-i"><use href="#i-chevr"/></svg>Skipped</span></div><div class="au-cell au-c-name au-name au-ell">Weekly log cleanup<span class="au-k">wlpzra1a1f05c1b0dz7</span></div><div class="au-cell au-c-kind">schedule</div><div class="au-cell au-c-start" title="Sun 15 Nov 2026, 03:00:00">Sun 03:00</div><div class="au-cell au-c-dur">—</div><div class="au-cell au-c-by au-ell">admin</div></div>
+    <div class="au-row" role="row" tabindex="0"><div class="au-cell au-c-st"><span class="au-st au-st-failed"><svg class="au-i"><use href="#i-close"/></svg>Failed</span></div><div class="au-cell au-c-name au-name au-ell">Deploy notice<span class="au-k">mtdgya1a1f04a9e8dk1</span></div><div class="au-cell au-c-kind">retry</div><div class="au-cell au-c-start" title="Sat 14 Nov 2026, 09:12:55">Sat 09:12</div><div class="au-cell au-c-dur">30.0 s</div><div class="au-cell au-c-by au-ell">admin</div></div>
   </div>
   <div class="au-more-row"><button class="au-btn au-outline">Load more</button></div>
 </template>
@@ -1069,13 +1106,13 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     <dt>Started</dt><dd title="Thu 19 Nov 2026, 12:00:04">Today 12:00:04 <span class="au-dim">(2 h ago)</span></dd>
     <dt>Duration</dt><dd>3.4 s</dd>
     <dt>Trigger</dt><dd>Schedule · every 6 hours</dd>
-    <dt>Error</dt><dd class="au-errline">Step 3 (s3): The script exited with code 1.</dd>
+    <dt>Error</dt><dd class="au-errline">Step 3 (s3): The script exited with code 1.<span class="au-k">steps.s3.error</span></dd>
   </dl>
   <div class="au-sec-lbl">Steps</div>
   <ol class="au-tl">
-    <li class="au-tli"><span class="au-tlic au-ok" title="OK"><svg class="au-i"><use href="#i-check"/></svg></span><span class="au-tln"><b>Check this machine</b><span class="au-tlm">script · this machine · attempt 1</span></span><span class="au-tlms">1.1 s<button class="au-btn au-iconbtn au-btn-sm" aria-label="Show step 1"><svg class="au-i"><use href="#i-chev"/></svg></button></span></li>
-    <li class="au-tli"><span class="au-tlic au-ok" title="OK"><svg class="au-i"><use href="#i-check"/></svg></span><span class="au-tln"><b>Check nas-01</b><span class="au-tlm">script · nas-01 · attempt 1</span></span><span class="au-tlms">1.4 s<button class="au-btn au-iconbtn au-btn-sm" aria-label="Show step 2"><svg class="au-i"><use href="#i-chev"/></svg></button></span></li>
-    <li class="au-tli"><span class="au-tlic au-failed" title="Failed"><svg class="au-i"><use href="#i-close"/></svg></span><span class="au-tln"><b>Check pi-garage</b><span class="au-tlm">script · pi-garage · attempt 3 of 3</span></span><span class="au-tlms">0.9 s<button class="au-btn au-iconbtn au-btn-sm" aria-label="Hide step 3" aria-expanded="true"><svg class="au-i"><use href="#i-up"/></svg></button></span>
+    <li class="au-tli"><span class="au-tlic au-ok" title="OK"><svg class="au-i"><use href="#i-check"/></svg></span><span class="au-tln"><b>Check this machine</b><span class="au-k">s1</span><span class="au-tlm">script · this machine · attempt 1</span></span><span class="au-tlms">1.1 s<button class="au-btn au-iconbtn au-btn-sm" aria-label="Show step 1"><svg class="au-i"><use href="#i-chev"/></svg></button></span></li>
+    <li class="au-tli"><span class="au-tlic au-ok" title="OK"><svg class="au-i"><use href="#i-check"/></svg></span><span class="au-tln"><b>Check nas-01</b><span class="au-k">s2</span><span class="au-tlm">script · nas-01 · attempt 1</span></span><span class="au-tlms">1.4 s<button class="au-btn au-iconbtn au-btn-sm" aria-label="Show step 2"><svg class="au-i"><use href="#i-chev"/></svg></button></span></li>
+    <li class="au-tli"><span class="au-tlic au-failed" title="Failed"><svg class="au-i"><use href="#i-close"/></svg></span><span class="au-tln"><b>Check pi-garage</b><span class="au-k">s3</span><span class="au-tlm">script · pi-garage · attempt 3 of 3</span></span><span class="au-tlms">0.9 s<button class="au-btn au-iconbtn au-btn-sm" aria-label="Hide step 3" aria-expanded="true"><svg class="au-i"><use href="#i-up"/></svg></button></span>
       <div class="au-tlx">
         <div class="au-errblk">The script exited with code 1.</div>
         <div class="au-blk" style="margin-top:12px"><div class="au-blk-h"><span class="au-lbl">Input</span><button class="au-btn au-btn-sm"><svg class="au-i"><use href="#i-copy"/></svg>Copy</button></div>
@@ -1085,7 +1122,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   "env": { "SMB_PASS": "<span class="au-red">••••(nas_smb)</span>" },
   "timeout_secs": 60
 }</pre></div>
-        <div class="au-blk"><div class="au-blk-h"><span class="au-lbl">Output</span><button class="au-btn au-btn-sm"><svg class="au-i"><use href="#i-copy"/></svg>Copy</button></div>
+        <div class="au-blk"><div class="au-blk-h"><span class="au-lbl">Output<span class="au-k">steps.s3.output</span></span><button class="au-btn au-btn-sm"><svg class="au-i"><use href="#i-copy"/></svg>Copy</button></div>
 <pre class="au-code">{
   "ok": false,
   "exit_code": 1,
@@ -1099,8 +1136,8 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
         <button class="au-btn au-outline au-btn-sm au-loglink"><svg class="au-i"><use href="#i-file"/></svg>Full log</button>
       </div>
     </li>
-    <li class="au-tli"><span class="au-tlic au-skipped" title="Not run"></span><span class="au-tln"><b>Over 90%?</b><span class="au-tlm">condition · not run</span></span><span class="au-tlms">—<button class="au-btn au-iconbtn au-btn-sm" disabled aria-hidden="true" tabindex="-1"></button></span></li>
-    <li class="au-tli"><span class="au-tlic au-skipped" title="Not run"></span><span class="au-tln"><b>Post to the team chat</b><span class="au-tlm">http · not run</span></span><span class="au-tlms">—<button class="au-btn au-iconbtn au-btn-sm" disabled aria-hidden="true" tabindex="-1"></button></span></li>
+    <li class="au-tli"><span class="au-tlic au-skipped" title="Not run"></span><span class="au-tln"><b>Over 90%?</b><span class="au-k">s4</span><span class="au-tlm">condition · not run</span></span><span class="au-tlms">—<button class="au-btn au-iconbtn au-btn-sm" disabled aria-hidden="true" tabindex="-1"></button></span></li>
+    <li class="au-tli"><span class="au-tlic au-skipped" title="Not run"></span><span class="au-tln"><b>Post to the team chat</b><span class="au-k">s5</span><span class="au-tlm">http · not run</span></span><span class="au-tlms">—<button class="au-btn au-iconbtn au-btn-sm" disabled aria-hidden="true" tabindex="-1"></button></span></li>
   </ol>
 </template>
 
@@ -1116,7 +1153,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-runfull">
     <div class="au-ebar" style="align-items:flex-start">
       <button class="au-btn au-iconbtn au-back" aria-label="Back to Runs"><svg class="au-i"><use href="#i-back"/></svg></button>
-      <div class="au-rd-title" style="padding-top:4px"><div class="au-rd-name">Disk check</div><div class="au-rd-sub">Run gssgsn1a1f07f118du33 · by admin</div></div>
+      <div class="au-rd-title" style="padding-top:4px"><div class="au-rd-name">Disk check</div><div class="au-rd-sub">Schedule · by admin<span class="au-k">gssgsn1a1f07f118du33</span></div></div>
     </div>
     <div class="au-rd-acts"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-refresh"/></svg>Retry</button></div>
     <div data-use="t-rundetail"></div>
@@ -1126,7 +1163,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <aside class="au-side" role="dialog" aria-label="Run of Disk check">
     <div class="au-rd-head">
       <button class="au-btn au-iconbtn au-close" style="width:32px;height:32px" aria-label="Close"><svg class="au-i" style="width:20px;height:20px"><use href="#i-close"/></svg></button>
-      <div class="au-rd-title"><div class="au-rd-name">Disk check</div><div class="au-rd-sub">Run gssgsn1a1f07f118du33 · by admin</div></div>
+      <div class="au-rd-title"><div class="au-rd-name">Disk check</div><div class="au-rd-sub">Schedule · by admin<span class="au-k">gssgsn1a1f07f118du33</span></div></div>
       <div class="au-rd-acts"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-refresh"/></svg>Retry</button></div>
     </div>
     <div class="au-rd-body"><div data-use="t-rundetail"></div></div>
@@ -1138,7 +1175,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-head">
     <div class="au-head-left">
       <div class="au-head-title"><h2 class="au-h2">Credentials</h2><span class="au-count">5</span><span class="au-chip" title="The vault key is in runtime/automations/vault.key (readable only by this account)."><svg class="au-i"><use href="#i-lock"/></svg>Key file</span></div>
-      <p class="au-desc">Secrets used by steps as <code>{{secret:name}}</code>. Values are encrypted on this machine and never shown again.</p>
+      <p class="au-desc au-hint">Secrets used by steps as <code>{{secret:name}}</code>. Values are encrypted on this machine and never shown again.</p>
     </div>
     <div class="au-head-actions"><button class="au-btn au-primary"><svg class="au-i"><use href="#i-add"/></svg>Add credential</button></div>
   </div>
@@ -1169,15 +1206,16 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-backdrop"></div>
   <div class="au-dlg" role="dialog" aria-modal="true" aria-labelledby="cd-t"><div class="au-dlg-frame">
     <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="cd-t">Add credential</div><div class="au-dlg-sub">Encrypted on this machine</div></div>
-      <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div>
+      <div class="au-dlg-hr"><label class="au-helpsw" title="Show a short explanation under each setting">Show help <span class="au-tg"><input type="checkbox" class="au-help-in" aria-label="Show help"><span></span></span></label>
+      <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div></div>
     <div class="au-dlg-body"><section class="au-dlg-sec">
-      <div class="au-field"><label class="au-lbl" for="cn">Name</label><input class="au-in au-mono" id="cn" value="chat_hook" autocomplete="off">
+      <div class="au-field"><label class="au-lbl" for="cn">Name<span class="au-k">name</span></label><input class="au-in au-mono" id="cn" value="chat_hook" autocomplete="off">
         <div class="au-hint">Steps use it as <code>{{secret:chat_hook}}</code>. Letters, digits, _ and -.</div></div>
-      <div class="au-field"><label class="au-lbl" for="ck">Kind</label><select class="au-in" id="ck"><option selected>Token</option><option>Password</option><option>Header</option><option>OAuth</option><option>Other</option></select></div>
-      <div class="au-field"><label class="au-lbl" for="cv">Value</label>
+      <div class="au-field"><label class="au-lbl" for="ck">Kind<span class="au-k">kind</span></label><select class="au-in" id="ck"><option selected>Token</option><option>Password</option><option>Header</option><option>OAuth</option><option>Other</option></select></div>
+      <div class="au-field"><label class="au-lbl" for="cv">Value<span class="au-k">value</span></label>
         <div class="au-pw"><input class="au-in" id="cv" type="password" value="xoxb-2611-mock-value-0000" autocomplete="new-password"><button class="au-eye" aria-label="Show value" aria-pressed="false"><svg class="au-i"><use href="#i-eye"/></svg></button></div>
         <div class="au-hint">Shown only while you type. Once saved, nobody can read it back; Replace value sets a new one.</div></div>
-      <div class="au-field"><label class="au-lbl" for="cno">Note <span class="au-lbl-opt">optional</span></label><input class="au-in" id="cno" value="Team chat incoming webhook"></div>
+      <div class="au-field"><label class="au-lbl" for="cno">Note<span class="au-lbl-opt au-hint">optional</span><span class="au-k">note</span></label><input class="au-in" id="cno" value="Team chat incoming webhook"></div>
     </section></div>
     <div class="au-dlg-foot"><div class="au-dlg-status">Not saved yet</div><div class="au-dlg-btns"><button class="au-btn au-outline">Cancel</button><button class="au-btn au-primary">Save</button></div></div>
   </div></div>
@@ -1188,7 +1226,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-head">
     <div class="au-head-left">
       <div class="au-head-title"><h2 class="au-h2">Connections</h2><span class="au-count">3</span></div>
-      <p class="au-desc">MCP servers: programs or services whose tools a step can call. Their sign-in details live in Credentials.</p>
+      <p class="au-desc au-hint">MCP servers: programs or services whose tools a step can call. Their sign-in details live in Credentials.</p>
     </div>
     <div class="au-head-actions"><button class="au-btn au-primary"><svg class="au-i"><use href="#i-add"/></svg>Add server</button></div>
   </div>
@@ -1196,7 +1234,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     <div class="au-thead" role="row"><span>Server</span><span class="au-c-tr">Runs as</span><span class="au-c-where">Address</span><span class="au-c-tools">Tools</span><span></span></div>
     <div class="au-row au-open" role="row">
       <span class="au-dot au-dot-on" title="Connected"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Files</div><div class="au-statusline">Connected · filesystem 2025.8.1</div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Files<span class="au-k">ktkjtu1a1f07d410ds6</span></div><div class="au-statusline">Connected · filesystem 2025.8.1</div></div>
       <div class="au-cell au-c-tr"><span class="au-chip">Local program</span></div>
       <div class="au-cell au-c-where au-ell" title="npx -y @modelcontextprotocol/server-filesystem /srv/share">npx -y @modelcontextprotocol/server-filesystem /srv/share</div>
       <div class="au-cell au-c-tools">11</div>
@@ -1211,7 +1249,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     </div>
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-err" title="Not connected"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Issue tracker</div><div class="au-statusline au-bad"><span>Could not connect: the server answered 503 Service Unavailable.</span><button class="au-link">Reconnect</button></div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Issue tracker<span class="au-k">vnkrly1a1f07d58cdq8</span></div><div class="au-statusline au-bad"><span>Could not connect: the server answered 503 Service Unavailable.</span><button class="au-link">Reconnect</button></div></div>
       <div class="au-cell au-c-tr"><span class="au-chip">Remote</span></div>
       <div class="au-cell au-c-where au-ell">https://mcp.tracker.example.com/mcp</div>
       <div class="au-cell au-c-tools au-none">—</div>
@@ -1219,7 +1257,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     </div>
     <div class="au-row" role="row" tabindex="0">
       <span class="au-dot au-dot-off" title="Needs sign-in"></span>
-      <div class="au-cell au-c-name"><div class="au-name au-ell">Docs</div><div class="au-statusline"><span>Needs sign-in (OAuth)</span><button class="au-link">Sign in</button></div></div>
+      <div class="au-cell au-c-name"><div class="au-name au-ell">Docs<span class="au-k">hlpjpn1a1f07d708dxa</span></div><div class="au-statusline"><span>Needs sign-in (OAuth)</span><button class="au-link">Sign in</button></div></div>
       <div class="au-cell au-c-tr"><span class="au-chip">Remote</span></div>
       <div class="au-cell au-c-where au-ell">https://docs.example.com/mcp</div>
       <div class="au-cell au-c-tools au-none">—</div>
@@ -1242,23 +1280,24 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-backdrop"></div>
   <div class="au-dlg" role="dialog" aria-modal="true" aria-labelledby="sl-t"><div class="au-dlg-frame">
     <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="sl-t">Add server</div><div class="au-dlg-sub">An MCP server whose tools steps can call</div></div>
-      <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div>
+      <div class="au-dlg-hr"><label class="au-helpsw" title="Show a short explanation under each setting">Show help <span class="au-tg"><input type="checkbox" class="au-help-in" aria-label="Show help"><span></span></span></label>
+      <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div></div>
     <div class="au-dlg-body">
       <section class="au-dlg-sec">
-        <div class="au-field"><label class="au-lbl" for="sn">Name</label><input class="au-in" id="sn" value="Home Assistant"></div>
-        <div class="au-field"><div class="au-lbl" id="st-l">Runs as</div>
+        <div class="au-field"><label class="au-lbl" for="sn">Name<span class="au-k">name</span></label><input class="au-in" id="sn" value="Home Assistant"></div>
+        <div class="au-field"><div class="au-lbl" id="st-l">Runs as<span class="au-k">transport</span></div>
           <div class="au-choices" role="radiogroup" aria-labelledby="st-l">
-            <label class="au-choice"><input type="radio" name="st1"><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Remote server</span><span class="au-choice-d">A service at a URL (streamable HTTP).</span></span></span></label>
-            <label class="au-choice"><input type="radio" name="st1" checked><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Local program</span><span class="au-choice-d">A program on this machine that talks over stdin and stdout.</span></span></span></label>
+            <label class="au-choice"><input type="radio" name="st1"><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Remote server</span><span class="au-choice-d au-hint">A service at a URL (streamable HTTP).</span></span></span></label>
+            <label class="au-choice"><input type="radio" name="st1" checked><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Local program</span><span class="au-choice-d au-hint">A program on this machine that talks over stdin and stdout.</span></span></span></label>
           </div></div>
       </section>
       <section class="au-dlg-sec">
         <div class="au-dlg-sec-t">Program</div>
-        <div class="au-field"><label class="au-lbl" for="sc">Command</label><input class="au-in au-mono" id="sc" value="uvx"></div>
-        <div class="au-field"><label class="au-lbl" for="sa">Arguments <span class="au-lbl-opt">one per line</span></label><textarea class="au-ta" id="sa" rows="2" spellcheck="false">mcp-server-home-assistant
+        <div class="au-field"><label class="au-lbl" for="sc">Command<span class="au-k">command</span></label><input class="au-in au-mono" id="sc" value="uvx"></div>
+        <div class="au-field"><label class="au-lbl" for="sa">Arguments<span class="au-lbl-opt au-hint">one per line</span><span class="au-k">args</span></label><textarea class="au-ta" id="sa" rows="2" spellcheck="false">mcp-server-home-assistant
 --url=http://homeassistant.local:8123</textarea></div>
-        <div class="au-field"><label class="au-lbl" for="sw">Working folder <span class="au-lbl-opt">optional</span></label><input class="au-in au-mono" id="sw" placeholder="runtime/automations/work"></div>
-        <div class="au-field"><div class="au-lbl">Environment</div>
+        <div class="au-field"><label class="au-lbl" for="sw">Working folder<span class="au-lbl-opt au-hint">optional</span><span class="au-k">cwd</span></label><input class="au-in au-mono" id="sw" placeholder="runtime/automations/work"></div>
+        <div class="au-field"><div class="au-lbl">Environment<span class="au-k">env</span></div>
           <div class="au-kv"><input class="au-in au-mono" value="HA_TOKEN" aria-label="Variable name"><select class="au-in au-mono" aria-label="HA_TOKEN credential"><option>ha_token</option><option>chat_hook</option></select><button class="au-btn au-iconbtn" aria-label="Remove HA_TOKEN"><svg class="au-i"><use href="#i-close"/></svg></button></div>
           <button class="au-btn au-btn-sm au-kv-add"><svg class="au-i"><use href="#i-add"/></svg>Add variable</button>
         </div>
@@ -1276,22 +1315,23 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-backdrop"></div>
   <div class="au-dlg" role="dialog" aria-modal="true" aria-labelledby="sr-t"><div class="au-dlg-frame">
     <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="sr-t">Add server</div><div class="au-dlg-sub">An MCP server whose tools steps can call</div></div>
-      <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div>
+      <div class="au-dlg-hr"><label class="au-helpsw" title="Show a short explanation under each setting">Show help <span class="au-tg"><input type="checkbox" class="au-help-in" aria-label="Show help"><span></span></span></label>
+      <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div></div>
     <div class="au-dlg-body">
       <section class="au-dlg-sec">
-        <div class="au-field"><label class="au-lbl" for="rn">Name</label><input class="au-in" id="rn" value="Issue tracker"></div>
-        <div class="au-field"><div class="au-lbl" id="rt-l">Runs as</div>
+        <div class="au-field"><label class="au-lbl" for="rn">Name<span class="au-k">name</span></label><input class="au-in" id="rn" value="Issue tracker"></div>
+        <div class="au-field"><div class="au-lbl" id="rt-l">Runs as<span class="au-k">transport</span></div>
           <div class="au-choices" role="radiogroup" aria-labelledby="rt-l">
-            <label class="au-choice"><input type="radio" name="st2" checked><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Remote server</span><span class="au-choice-d">A service at a URL (streamable HTTP).</span></span></span></label>
-            <label class="au-choice"><input type="radio" name="st2"><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Local program</span><span class="au-choice-d">A program on this machine that talks over stdin and stdout.</span></span></span></label>
+            <label class="au-choice"><input type="radio" name="st2" checked><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Remote server</span><span class="au-choice-d au-hint">A service at a URL (streamable HTTP).</span></span></span></label>
+            <label class="au-choice"><input type="radio" name="st2"><span class="au-choice-box"><span class="au-radio"></span><span><span class="au-choice-t">Local program</span><span class="au-choice-d au-hint">A program on this machine that talks over stdin and stdout.</span></span></span></label>
           </div></div>
       </section>
       <section class="au-dlg-sec">
         <div class="au-dlg-sec-t">Server</div>
-        <div class="au-field"><label class="au-lbl" for="ru">URL</label><input class="au-in au-mono" id="ru" value="https://mcp.tracker.example.com/mcp"></div>
-        <div class="au-field"><div class="au-lbl">Sign-in</div>
+        <div class="au-field"><label class="au-lbl" for="ru">URL<span class="au-k">url</span></label><input class="au-in au-mono" id="ru" value="https://mcp.tracker.example.com/mcp"></div>
+        <div class="au-field"><div class="au-lbl">Sign-in<span class="au-k">auth.kind</span></div>
           <div class="au-seg au-seg-full" role="radiogroup" aria-label="Sign-in"><button role="radio" aria-checked="false">None</button><button role="radio" aria-checked="true">Bearer token</button><button role="radio" aria-checked="false">Header</button><button role="radio" aria-checked="false">OAuth</button></div></div>
-        <div class="au-field"><label class="au-lbl" for="rc">Credential</label><select class="au-in au-mono" id="rc"><option>tracker_token</option><option>github_deploy</option><option>New credential…</option></select>
+        <div class="au-field"><label class="au-lbl" for="rc">Credential<span class="au-k">auth.secret</span></label><select class="au-in au-mono" id="rc"><option>tracker_token</option><option>github_deploy</option><option>New credential…</option></select>
           <div class="au-hint">Sent as <code>Authorization: Bearer …</code>. The value stays in the vault.</div></div>
       </section>
     </div>
@@ -1314,7 +1354,11 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   document.querySelectorAll('.au-page').forEach(function (p) {
     var sel = +p.getAttribute('data-tab');
     var tb = document.createElement('div'); tb.className = 'titlebar';
-    tb.innerHTML = "<a class='nb-home' href='#' title='All apps' aria-label='All apps'>&#8962;</a><span class='nb-title'>Automations</span>";
+    tb.innerHTML = "<a class='nb-home' href='#' title='All apps' aria-label='All apps'>&#8962;</a><span class='nb-title'>Automations</span>" +
+      "<div class='au-tbsw'>" +
+      "<label class='au-helpsw' title='Show a short explanation under each setting'>Show help <span class='au-tg'><input type='checkbox' class='au-help-in' aria-label='Show help'><span></span></span></label>" +
+      "<label class='au-helpsw' title='Show the names to use in {{…}} templates'>Show keys <span class='au-tg'><input type='checkbox' class='au-keys-in' aria-label='Show keys'><span></span></span></label>" +
+      "</div>";
     var nb = document.createElement('div'); nb.className = 'navbar'; nb.setAttribute('role', 'tablist');
     TABS.forEach(function (t, i) {
       var a = document.createElement('a'); a.className = 'navbar-tab' + (i === sel ? ' selected' : '');
@@ -1327,8 +1371,17 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   var frames = [].slice.call(document.querySelectorAll('.mk-frame'));
   var WIDTHS = [1440, 768, 375];
   var HEIGHTS = { 1440: 900, 768: 1024, 375: 812 };
-  var state = { frame: frames[0].getAttribute('data-frame'), w: 1440, shot: false };
-  var fbar = document.getElementById('mk-frames'), wbar = document.getElementById('mk-widths');
+  var state = { frame: frames[0].getAttribute('data-frame'), w: 1440, shot: false, help: false, keys: false };
+  var fbar = document.getElementById('mk-frames'), wbar = document.getElementById('mk-widths'), sbar = document.getElementById('mk-show');
+  [['help', 'Show help'], ['keys', 'Show keys']].forEach(function (p) {
+    var b = document.createElement('button'); b.textContent = p[1]; b.dataset.s = p[0];
+    b.onclick = function () { state[p[0]] = !state[p[0]]; go(); }; sbar.appendChild(b);
+  });
+  // the page's own switches (titlebar, dialog heads) drive the same state
+  document.addEventListener('change', function (e) {
+    if (e.target.classList.contains('au-help-in')) { state.help = e.target.checked; go(); }
+    if (e.target.classList.contains('au-keys-in')) { state.keys = e.target.checked; go(); }
+  });
   frames.forEach(function (f) {
     var b = document.createElement('button'); b.textContent = f.getAttribute('data-label'); b.dataset.f = f.getAttribute('data-frame');
     b.onclick = function () { state.frame = b.dataset.f; go(); }; fbar.appendChild(b);
@@ -1348,7 +1401,11 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     });
   }
   function go() {
-    location.replace('#' + state.frame + '@' + state.w + (state.shot ? '&shot' : ''));
+    location.replace('#' + state.frame + '@' + state.w + (state.help ? '&help' : '') + (state.keys ? '&keys' : '') + (state.shot ? '&shot' : ''));
+    document.querySelectorAll('.au-page').forEach(function (p) { p.classList.toggle('au-showhelp', state.help); p.classList.toggle('au-showkeys', state.keys); });
+    document.querySelectorAll('.au-help-in').forEach(function (i) { i.checked = state.help; });
+    document.querySelectorAll('.au-keys-in').forEach(function (i) { i.checked = state.keys; });
+    sbar.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', !!state[b.dataset.s]); });
     var stage = document.getElementById('mk-stage');
     if (state.shot) { stage.style.width = '100vw'; stage.style.height = '100vh'; }
     else { stage.style.width = state.w + 'px'; stage.style.height = HEIGHTS[state.w] + 'px'; }
@@ -1360,8 +1417,9 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     document.body.classList.toggle('mk-shot', state.shot);
     if (on) requestAnimationFrame(function () { anchor(on); });
   }
-  var m = /^#([\w-]+)(?:@(\d+))?(&shot)?/.exec(location.hash);
-  if (m) { state.frame = m[1]; if (m[2]) state.w = +m[2]; state.shot = !!m[3]; }
+  var m = /^#([\w-]+)(?:@(\d+))?/.exec(location.hash);
+  if (m) { state.frame = m[1]; if (m[2]) state.w = +m[2]; }
+  state.help = /&help/.test(location.hash); state.keys = /&keys/.test(location.hash); state.shot = /&shot/.test(location.hash);
   window.addEventListener('resize', function () { go(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
   go();
