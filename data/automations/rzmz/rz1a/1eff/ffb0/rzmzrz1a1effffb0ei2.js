@@ -29,10 +29,15 @@ function h(tag, props) {
   for (var i = 2; i < arguments.length; i++) add(e, arguments[i]);
   return e;
 }
-function add(e, c) {
-  if (c == null || c === false) return;
-  if (Array.isArray(c)) { c.forEach(function(x) { add(e, x); }); return; }
-  e.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+// add(parent, …children): arrays flatten, null/false skip, strings are text.
+function add(e) {
+  for (var i = 1; i < arguments.length; i++) {
+    var c = arguments[i];
+    if (c == null || c === false) continue;
+    if (Array.isArray(c)) { c.forEach(function(x) { add(e, x); }); continue; }
+    e.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+  }
+  return e;
 }
 function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
 var SVGNS = 'http://www.w3.org/2000/svg';
@@ -504,9 +509,820 @@ var STARTERS = [
   } }
 ];
 
-// ---------------------------------------------------------------- (later phases)
+// ---------------------------------------------------------------- editor
+
 var EDIT = null;
-function openEditor(r) { add(clear(tabView('automations')), h('p', { class: 'au-desc' }, 'The editor comes in the next phase.')); }
+var KIND = {
+  command: { label: 'Command', icon: 'cmd', desc: 'Run any Newbound command, a flow, or a connector.' },
+  script: { label: 'Script', icon: 'term', desc: 'Run a shell or Python script on this or another machine.' },
+  http: { label: 'HTTP request', icon: 'link', desc: 'Call a web address: GET, POST, JSON or a form.' },
+  mcp: { label: 'MCP tool', icon: 'plug', desc: 'Call a tool on an MCP server from Connections.' },
+  condition: { label: 'Condition', icon: 'branch', desc: 'Stop here unless something is true.' }
+};
+var TRIGGERS = [['manual', 'Manual'], ['schedule', 'Schedule'], ['event', 'Event'], ['webhook', 'Webhook']];
+
+function blankAutomation() {
+  return { name: '', description: '', enabled: true, trigger: { kind: 'manual' }, concurrency: 'skip', timeout_secs: 3600, on_failure: null, steps: [] };
+}
+function ensureVault(cb) {
+  if (STATE.vault) { cb(); return; }
+  call('vault', 'list', {}, function(r) { if (!fail(r)) STATE.vault = r; cb(); });
+}
+function ensureServers(cb) {
+  if (STATE.servers) { cb(); return; }
+  call('mcp', 'servers', {}, function(r) { if (!fail(r)) STATE.servers = r.servers || []; cb(); });
+}
+function ensureList(cb) { if (STATE.list) cb(); else loadList(function() { cb(); }); }
+
+function openEditor(r) {
+  var view = tabView('automations');
+  if (EDIT && r.id && EDIT.routeId === r.id) { renderEditor(); return; }
+  clear(view);
+  add(view, h('p', { class: 'au-desc' }, 'Loading…'));
+  var left = 3;
+  var rec = null, err = null;
+  function done() {
+    if (--left) return;
+    if (STATE.route.view !== 'edit') return;
+    if (err) { clear(view); add(view, h('div', { class: 'au-editor' }, h('div', { class: 'au-ebar' }, iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back')), h('p', { class: 'au-err', role: 'alert' }, err))); return; }
+    startEditor(rec, r.id || null, !r.id && !!r.starter);
+  }
+  ensureVault(function() { ensureServers(function() { ensureList(done); }); });
+  ensureCatalog(done);
+  if (r.id) call('automations', 'get', { id: r.id }, function(res) { err = fail(res); if (!err) rec = res.data; done(); });
+  else {
+    var st = STARTERS.filter(function(s) { return s.id === r.starter; })[0];
+    rec = st ? st.make() : blankAutomation();
+    done();
+  }
+}
+function ensureCatalog(cb) { if (STATE.catalog) cb(); else loadCatalog(cb); }
+
+function startEditor(rec, id, prefilled) {
+  rec = Object.assign(blankAutomation(), rec);
+  rec.steps = (rec.steps || []).map(function(s) { return Object.assign({ peer: null, when: null, continue_on_error: false, retries: 0, timeout_secs: 300, params: {} }, s); });
+  EDIT = {
+    rec: rec, routeId: id, saved: prefilled ? null : JSON.stringify(rec), open: {}, opts: {}, autoOpts: false,
+    problems: [], token: null, lastRun: null, preview: null, previewErr: null, trigCache: {},
+    dirty: function() { return JSON.stringify(EDIT.rec) !== EDIT.saved; },
+    discard: function() { EDIT = null; }
+  };
+  // A new automation opens its first step; a saved one opens collapsed.
+  if (!id && rec.steps[0]) EDIT.open[rec.steps[0].id] = true;
+  renderEditor();
+  if (id) loadLastRun(id);
+  previewSchedule();
+  if (!id) { var n = ROOT.querySelector('.au-ename'); if (n) n.focus(); }
+}
+function loadLastRun(id) {
+  call('runs', 'list', { automation: id, status: null, limit: 1, before: null }, function(r) {
+    if (fail(r) || !r.data || !r.data.length) return;
+    call('runs', 'get', { run: r.data[0].id }, function(g) { if (!fail(g) && EDIT && EDIT.routeId === id) EDIT.lastRun = g.data; });
+  });
+}
+
+// Inputs write straight into EDIT.rec; only structural changes re-render.
+function changed() {
+  if (!EDIT) return;
+  var save = ROOT.querySelector('.au-save');
+  if (save) {
+    var d = EDIT.dirty();
+    save.classList.toggle('au-dirty', d);
+    save.title = d ? 'Unsaved changes' : 'Saved';
+  }
+}
+function renderEditor() {
+  if (!EDIT) return;
+  var view = tabView('automations');
+  var scroller = ROOT.querySelector('.au-scroll'), top = scroller.scrollTop;
+  var focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.f : null;
+  clear(view);
+  var rec = EDIT.rec;
+  var ed = h('div', { class: 'au-editor' });
+  // top bar
+  var name = h('input', { class: 'au-ename', value: rec.name, placeholder: 'Untitled automation', 'aria-label': 'Automation name', dataset: { f: 'name' },
+    on: { input: function() { rec.name = name.value; changed(); } } });
+  var more = iconBtn('more', 'More', function(e) {
+    e.stopPropagation();
+    openMenu(more, [
+      { label: 'Duplicate', icon: 'dup', disabled: !EDIT.routeId, run: function() { duplicate(EDIT.routeId); } },
+      '-',
+      { label: 'Delete…', icon: 'delete', danger: true, disabled: !EDIT.routeId, run: function() {
+        removeAutomation({ id: EDIT.routeId, name: rec.name }, function() { EDIT = null; go('#'); });
+      } }
+    ]);
+  }, 'au-emore');
+  more.setAttribute('aria-haspopup', 'menu');
+  var saveBtn = btn('Save', 'au-primary au-save', function() { saveAutomation(false); });
+  add(ed, h('div', { class: 'au-ebar' },
+    iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back'),
+    name,
+    rec.id ? h('span', { class: 'au-k au-eid' }, rec.id) : null,
+    h('div', { class: 'au-ebar-r' },
+      h('label', { class: 'au-tglabel' }, 'On', key('enabled'), ' ',
+        h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: rec.enabled, 'aria-label': 'On', dataset: { f: 'enabled' },
+          on: { change: function() { rec.enabled = this.checked; changed(); } } }), h('span'))),
+      btn('Test run', 'au-outline', function() { testRun(); }, 'play'),
+      saveBtn),
+    more));
+  // problems from save
+  if (EDIT.problems.length) add(ed, problemsBox());
+  // When
+  add(ed, h('div', { class: 'au-sec-lbl' }, 'When', key('trigger')), triggerCard());
+  // Then
+  add(ed, h('div', { class: 'au-sec-lbl au-then' }, 'Then', key('steps')), stepsBlock());
+  add(ed, automationOptions());
+  add(view, ed);
+  changed();
+  scroller.scrollTop = top;
+  if (focusKey) { var f = view.querySelector('[data-f="' + focusKey + '"]'); if (f) f.focus(); }
+}
+
+// ---------------------------------------------------------------- save
+
+function saveAutomation(regen, cb) {
+  var rec = deep(EDIT.rec);
+  var btnEl = ROOT.querySelector('.au-save');
+  if (btnEl) btnEl.disabled = true;
+  call('automations', 'save', { automation: rec, regenerate_token: !!regen }, function(r) {
+    if (btnEl) btnEl.disabled = false;
+    var e = fail(r);
+    if (e) {
+      EDIT.problems = (r && (r.problems || (r.data && r.data.problems))) || [e];
+      renderEditor();
+      var box = ROOT.querySelector('.au-problems');
+      if (box) { box.scrollIntoView({ block: 'nearest' }); box.focus(); }
+      if (cb) cb(false);
+      return;
+    }
+    var wasNew = !EDIT.routeId;
+    EDIT.problems = [];
+    EDIT.rec = Object.assign(blankAutomation(), r.data);
+    EDIT.saved = JSON.stringify(EDIT.rec);
+    EDIT.routeId = r.data.id;
+    if (r.token) EDIT.token = r.token;   // shown once, never again
+    STATE.list = null;
+    if (wasNew) { history.replaceState(null, '', '#edit/' + r.data.id); lastHash = location.hash; STATE.route = parseHash(); }
+    renderEditor();
+    previewSchedule();
+    toast('Saved.');
+    if (cb) cb(true);
+  });
+}
+
+// "Step 2 (s2) "Name": sentence" → {sid, msg}
+function problemOf(p) {
+  var m = /^Step (\d+) \(([^)]+)\)(?: "(?:[^"\\]|\\.)*")?: ([\s\S]*)$/.exec(p);
+  return m ? { n: +m[1], sid: m[2], msg: m[3] } : { msg: p };
+}
+function stepProblems(sid) {
+  return EDIT.problems.map(problemOf).filter(function(p) { return p.sid === sid; }).map(function(p) { return p.msg; });
+}
+function problemsBox() {
+  var list = h('ul');
+  EDIT.problems.forEach(function(p) {
+    var q = problemOf(p);
+    var step = q.sid ? EDIT.rec.steps.filter(function(s) { return s.id === q.sid; })[0] : null;
+    if (step) {
+      add(list, h('li', null, h('a', { href: '#', on: { click: function(e) {
+        e.preventDefault();
+        EDIT.open[step.id] = true;
+        renderEditor();
+        var card = ROOT.querySelector('[data-step="' + step.id + '"]');
+        if (card) { card.scrollIntoView({ block: 'center' }); var n = card.querySelector('.au-sname'); if (n) n.focus(); }
+      } } }, 'Step ' + q.n + ' · ' + (step.name || KIND[step.kind].label)), ': ' + q.msg));
+    } else add(list, h('li', null, q.msg));
+  });
+  var n = EDIT.problems.length;
+  return h('div', { class: 'au-problems', role: 'alert', tabindex: '-1' },
+    h('div', { class: 'au-problems-t' }, n === 1 ? '1 problem. Fix it, then save again.' : n + ' problems. Fix them, then save again.'), list);
+}
+
+// ---------------------------------------------------------------- trigger
+
+function seg(options, value, label, onpick, cls) {
+  var s = h('div', { class: 'au-seg' + (cls ? ' ' + cls : ''), role: 'radiogroup', 'aria-label': label });
+  options.forEach(function(o) {
+    var b = h('button', { type: 'button', role: 'radio', 'aria-checked': o[0] === value ? 'true' : 'false', tabindex: o[0] === value ? '0' : '-1',
+      on: { click: function() { onpick(o[0]); } } }, o[1]);
+    add(s, b);
+  });
+  s.addEventListener('keydown', function(e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    var bs = [].slice.call(s.querySelectorAll('button')), i = bs.indexOf(document.activeElement);
+    var j = (i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length;
+    e.preventDefault(); bs[j].click();
+    var again = ROOT.querySelector('[aria-label="' + label + '"] [aria-checked="true"]'); if (again) again.focus();
+  });
+  return s;
+}
+function catalogTrigger(kind) { return ((STATE.catalog && STATE.catalog.triggers) || []).filter(function(t) { return t.kind === kind; })[0] || {}; }
+
+function triggerCard() {
+  var t = EDIT.rec.trigger || (EDIT.rec.trigger = { kind: 'manual' });
+  var body = h('div', { class: 'au-card-body' });
+  add(body, seg(TRIGGERS, t.kind, 'Trigger', function(kind) {
+    if (kind === t.kind) return;
+    EDIT.trigCache[t.kind] = t;
+    var next = EDIT.trigCache[kind] || ({ schedule: { kind: 'schedule', every: { n: 1, unit: 'days' }, at: '02:00' }, event: { kind: 'event', app: '', event: '', match: {} } }[kind]) || { kind: kind };
+    EDIT.rec.trigger = next;
+    changed(); renderEditor(); previewSchedule();
+  }, 'au-seg-trig'));
+  var desc = catalogTrigger(t.kind).description;
+  if (desc) add(body, h('div', { class: 'au-hint au-trig-hint' }, desc));
+  if (t.kind === 'schedule') scheduleForm(body, t);
+  else if (t.kind === 'event') eventForm(body, t);
+  else if (t.kind === 'webhook') webhookForm(body, t);
+  else add(body, h('p', { class: 'au-manual' }, 'Runs only when you press Run now or Test run.'));
+  return h('div', { class: 'au-card au-trigger' }, body);
+}
+
+function scheduleForm(body, t) {
+  var useCron = t.cron != null && t.cron !== false;
+  var row = h('div', { class: 'au-sched' });
+  if (useCron) {
+    add(row, h('span', null, 'Cron'), h('input', { class: 'au-in au-mono au-cron', value: t.cron || '', placeholder: '0 2 * * *', 'aria-label': 'Cron line (minute hour day month weekday)', dataset: { f: 'cron' },
+      on: { input: function() { t.cron = this.value; changed(); previewSchedule(); } } }));
+  } else {
+    if (!t.every) t.every = { n: 1, unit: 'days' };
+    var units = [['minutes', 'minutes'], ['hours', 'hours'], ['days', 'days'], ['weeks', 'weeks']];
+    if (t.every.unit === 'seconds') units.unshift(['seconds', 'seconds']);
+    var unit = h('select', { class: 'au-in au-u', 'aria-label': 'Unit', dataset: { f: 'unit' }, on: { change: function() {
+      t.every.unit = this.value;
+      if (this.value !== 'days' && this.value !== 'weeks') delete t.at;
+      else if (!t.at) t.at = '02:00';
+      changed(); renderEditor(); previewSchedule();
+    } } }, units.map(function(u) { return h('option', { value: u[0], selected: t.every.unit === u[0] }, u[1]); }));
+    add(row, h('span', null, 'Every'),
+      h('input', { class: 'au-in au-n', type: 'number', min: '1', value: String(t.every.n || 1), 'aria-label': 'Every how many', dataset: { f: 'n' },
+        on: { input: function() { var v = parseInt(this.value, 10); t.every.n = isNaN(v) ? this.value : v; changed(); previewSchedule(); } } }),
+      unit,
+      (t.every.unit === 'days' || t.every.unit === 'weeks') ? h('span', { class: 'au-at' }, 'at ',
+        h('input', { class: 'au-in au-t', value: t.at || '', placeholder: 'HH:MM', 'aria-label': 'At (local time, HH:MM)', dataset: { f: 'at' },
+          on: { input: function() { t.at = this.value; changed(); previewSchedule(); } } })) : null);
+  }
+  add(row, h('label', { class: 'au-tglabel' }, 'Use cron', key('cron'), ' ',
+    h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: useCron, 'aria-label': 'Use cron', dataset: { f: 'usecron' }, on: { change: function() {
+      if (this.checked) { t.cron = t.cron || '0 2 * * *'; } else { delete t.cron; if (!t.every) t.every = { n: 1, unit: 'days' }; }
+      changed(); renderEditor(); previewSchedule();
+    } } }), h('span'))));
+  add(body, row);
+  var next = h('div', { class: 'au-next', 'aria-live': 'polite' });
+  fillPreview(next);
+  add(body, next);
+}
+function fillPreview(next) {
+  clear(next);
+  add(next, h('span', { class: 'au-nl' }, 'Next'));
+  if (EDIT.previewErr) { add(next, h('span', { class: 'au-errtext' }, EDIT.previewErr)); return; }
+  if (!EDIT.preview) { add(next, h('span', { class: 'au-v au-dim' }, '…')); return; }
+  if (!EDIT.preview.length) { add(next, h('span', { class: 'au-v au-dim' }, 'Never within a year')); return; }
+  EDIT.preview.forEach(function(ms, i) {
+    if (i) add(next, h('span', { class: 'au-sep', 'aria-hidden': 'true' }, '·'));
+    add(next, h('span', { class: 'au-v', title: absTime(ms) }, dayTime(ms)));
+  });
+}
+// The preview comes from the engine (preview_schedule), so it can't disagree
+// with the real schedule. Unsaved changes count from now, like a save would.
+function previewSchedule() {
+  if (!EDIT || !EDIT.rec.trigger || EDIT.rec.trigger.kind !== 'schedule') return;
+  debounce('preview', function() {
+    if (!EDIT) return;
+    var t = EDIT.rec.trigger;
+    var saved = EDIT.saved ? JSON.parse(EDIT.saved) : null;
+    var same = saved && JSON.stringify(saved.trigger) === JSON.stringify(t);
+    call('automations', 'preview_schedule', { trigger: t, updated: same ? (saved.updated || null) : null, count: 3 }, function(r) {
+      if (!EDIT) return;
+      var e = fail(r);
+      EDIT.previewErr = e;
+      EDIT.preview = e ? null : (r.data.times || []);
+      var next = ROOT.querySelector('.au-next');
+      if (next) fillPreview(next);
+    });
+  }, 250);
+}
+
+function eventForm(body, t) {
+  var events = (STATE.catalog && STATE.catalog.events) || [];
+  var apps = [];
+  events.forEach(function(e) { if (apps.indexOf(e.app) === -1) apps.push(e.app); });
+  apps.sort();
+  var custom = (t.app && apps.indexOf(t.app) === -1) || EDIT.customEvent;
+  var grid = h('div', { class: 'au-grid2', style: 'margin-top:16px' });
+  if (!custom) {
+    var appSel = h('select', { class: 'au-in au-mono', id: 'au-ev-app', dataset: { f: 'evapp' }, on: { change: function() {
+      if (this.value === '__other') { EDIT.customEvent = true; renderEditor(); return; }
+      t.app = this.value; t.event = ''; changed(); renderEditor();
+    } } }, h('option', { value: '', selected: !t.app }, 'Choose an app'),
+      apps.map(function(a) { return h('option', { value: a, selected: a === t.app }, a); }), h('option', { value: '__other' }, 'Another app…'));
+    var evs = events.filter(function(e) { return e.app === t.app; }).map(function(e) { return e.event; }).sort();
+    var evSel = h('select', { class: 'au-in au-mono', id: 'au-ev-ev', disabled: !t.app, dataset: { f: 'evev' }, on: { change: function() { t.event = this.value; changed(); } } },
+      h('option', { value: '', selected: !t.event }, t.app ? 'Choose an event' : 'Choose an app first'),
+      evs.map(function(e) { return h('option', { value: e, selected: e === t.event }, e); }));
+    add(grid, field('App', 'app', appSel, 'au-ev-app'), field('Event', 'event', evSel, 'au-ev-ev'));
+  } else {
+    add(grid,
+      field('App', 'app', h('input', { class: 'au-in au-mono', id: 'au-ev-app', value: t.app || '', dataset: { f: 'evapp' }, on: { input: function() { t.app = this.value; changed(); } } }), 'au-ev-app'),
+      field('Event', 'event', h('input', { class: 'au-in au-mono', id: 'au-ev-ev', value: t.event || '', dataset: { f: 'evev' }, on: { input: function() { t.event = this.value; changed(); } } }), 'au-ev-ev'));
+  }
+  add(body, grid);
+  if (STATE.catalog && STATE.catalog.events_note) add(body, h('div', { class: 'au-hint' }, STATE.catalog.events_note));
+  if (!t.match) t.match = {};
+  var f = h('div', { class: 'au-field', style: 'margin-top:14px' }, h('div', { class: 'au-lbl' }, 'Only when', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('match')));
+  add(f, kvRows(t.match, { keyLabel: 'Data field', valueLabel: 'equals', addLabel: 'Add a condition', typed: true, prefix: 'match' }));
+  add(f, h('div', { class: 'au-hint' }, 'Runs only when every field of the event data equals its value.'));
+  add(body, f);
+}
+
+function webhookForm(body, t) {
+  var id = EDIT.rec.id;
+  var url = id ? location.origin + '/automations/webhook?id=' + id : '';
+  add(body, h('div', { class: 'au-field', style: 'margin-top:16px' },
+    h('label', { class: 'au-lbl', for: 'au-wh-url' }, 'URL'),
+    id ? h('div', { class: 'au-urlrow' }, h('input', { class: 'au-in au-mono', id: 'au-wh-url', readOnly: true, value: url }), copyBtn(function() { return url; }))
+      : h('p', { class: 'au-dim au-small' }, 'Save the automation to get its URL and token.')));
+  if (EDIT.token) {
+    var tok = EDIT.token;
+    add(body, h('div', { class: 'au-callout', role: 'status' },
+      h('div', { class: 'au-callout-t' }, ic('key'), 'Copy this token now. It won’t be shown again.'),
+      h('div', { class: 'au-urlrow' }, h('input', { class: 'au-in au-mono', readOnly: true, 'aria-label': 'Webhook token', value: tok }), copyBtn(function() { return tok; })),
+      h('div', { class: 'au-callout-note' }, 'Send it in the header ', h('code', null, 'X-Automations-Token'), ', or add ', h('code', null, '&token=…'), ' to the URL for services that can only call a URL.')));
+  } else if (id && t.has_token) {
+    add(body, h('div', { class: 'au-hint' }, 'The token was shown once when it was made. Regenerate makes a new one; callers using the old one stop working.'));
+  }
+  add(body, h('div', { class: 'au-whrow' },
+    h('label', { class: 'au-tglabel' }, 'Also accept GET', key('allow_get'), ' ',
+      h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: !!t.allow_get, 'aria-label': 'Also accept GET', dataset: { f: 'allowget' },
+        on: { change: function() { t.allow_get = this.checked; changed(); } } }), h('span'))),
+    id ? btn('Regenerate token', 'au-outline', function() {
+      UI.confirm({ title: 'Regenerate the token?', text: 'Callers using the current token stop working until they use the new one.', ok: 'Regenerate', cancel: 'Cancel',
+        cb: function(yes) { if (yes) saveAutomation(true); } });
+    }, 'refresh') : null));
+  add(body, h('div', { class: 'au-hint' }, 'GET is for services that can only open a URL; the token then travels in the URL.'));
+  var host = location.hostname;
+  var local = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  add(body, h('div', { class: 'au-note' }, ic('info'), h('span', null, local
+    ? 'The caller has to be able to reach this machine. Newbound answers only on ' + host + ' here, so only programs on this computer can call this URL.'
+    : 'The caller has to be able to reach this machine at ' + host + '.')));
+}
+
+function copyBtn(get) {
+  return btn('Copy', 'au-outline', function() {
+    var text = get();
+    var done = function() { toast('Copied.'); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function() { fallbackCopy(text); done(); });
+    else { fallbackCopy(text); done(); }
+  }, 'copy');
+}
+function fallbackCopy(text) {
+  var ta = h('textarea', { style: 'position:fixed;left:-9999px;top:0' }); ta.value = text;
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (x) {}
+  ta.remove();
+}
+
+// A labelled field: label text + its key (details switch) above the control.
+function field(label, k, control, id, hintText, opt) {
+  if (id && !control.id) control.id = id;
+  return h('div', { class: 'au-field' },
+    h('label', { class: 'au-lbl', for: control.id || null }, label, opt ? h('span', { class: 'au-lbl-opt au-hint' }, opt) : null, k ? key(k) : null),
+    control, hintText ? h('div', { class: 'au-hint' }, hintText) : null);
+}
+
+// Rows of name → value (env, headers, query, match). Values may hold templates.
+function kvRows(obj, o) {
+  var wrap = h('div', { class: 'au-kvs' });
+  function redraw() { var n = kvRows(obj, o); wrap.replaceWith(n); }
+  Object.keys(obj).forEach(function(k, i) {
+    var v = obj[k];
+    var shown = o.typed && typeof v !== 'string' ? JSON.stringify(v) : (v == null ? '' : String(v));
+    var nameIn = h('input', { class: 'au-in au-mono', value: k, 'aria-label': o.keyLabel, dataset: { f: o.prefix + '-k-' + i } });
+    nameIn.addEventListener('change', function() {
+      var nk = nameIn.value.trim();
+      if (!nk || nk === k) { nameIn.value = k; return; }
+      if (obj.hasOwnProperty(nk)) { toast('There is already a ' + nk + '.'); nameIn.value = k; return; }
+      var copy = {}; Object.keys(obj).forEach(function(x) { copy[x === k ? nk : x] = obj[x]; });
+      Object.keys(obj).forEach(function(x) { delete obj[x]; }); Object.assign(obj, copy);
+      changed(); redraw();
+    });
+    var valIn;
+    if (o.secretPick) {
+      valIn = o.secretPick(obj, k);
+    } else {
+      valIn = h('input', { class: 'au-in' + (/\{\{/.test(shown) ? ' au-hastpl' : ''), value: shown, 'aria-label': (k || o.keyLabel) + ' ' + o.valueLabel, dataset: { f: o.prefix + '-v-' + i },
+        on: { input: function() {
+          var s = this.value;
+          if (o.typed) { try { obj[k] = /^(true|false|null|-?\d+(\.\d+)?)$/.test(s.trim()) ? JSON.parse(s.trim()) : s; } catch (x) { obj[k] = s; } }
+          else obj[k] = s;
+          this.classList.toggle('au-hastpl', /\{\{/.test(s));
+          changed();
+        } } });
+      if (o.templates !== false) valIn = tplWrap(valIn, o.sources);
+    }
+    add(wrap, h('div', { class: 'au-kv' }, nameIn, valIn,
+      iconBtn('close', 'Remove ' + k, function() { delete obj[k]; changed(); redraw(); })));
+  });
+  add(wrap, h('button', { type: 'button', class: 'au-btn au-btn-sm au-kv-add', on: { click: function() {
+    var base = o.newKey || 'NAME', k = base, n = 2;
+    while (obj.hasOwnProperty(k)) k = base + '_' + n++;
+    obj[k] = '';
+    changed(); redraw();
+    var rows = ROOT.querySelectorAll('[data-f^="' + o.prefix + '-k-"]'); if (rows.length) { rows[rows.length - 1].focus(); rows[rows.length - 1].select(); }
+  } } }, ic('add'), o.addLabel));
+  return wrap;
+}
+
+// ---------------------------------------------------------------- steps
+
+function peerName(id) {
+  if (!id) return 'this machine';
+  var p = ((STATE.catalog && STATE.catalog.peers) || []).filter(function(x) { return x.id === id; })[0];
+  return p ? (p.name || p.id) : id;
+}
+function newStepId() {
+  var used = {}; EDIT.rec.steps.forEach(function(s) { used[s.id] = true; });
+  for (var i = 1; ; i++) if (!used['s' + i]) return 's' + i;
+}
+var STEP_NAMES = { command: 'Run a command', script: 'Run a script', http: 'Call a URL', mcp: 'Use a tool', condition: 'Only if' };
+function newStep(kind) {
+  var s = { id: newStepId(), name: STEP_NAMES[kind], kind: kind, peer: null, when: null, continue_on_error: false, retries: 0,
+    timeout_secs: kind === 'script' ? 600 : kind === 'http' ? 30 : 300, params: {} };
+  if (kind === 'command') s.params = { lib: '', ctl: '', cmd: '', params: {} };
+  if (kind === 'script') s.params = { shell: '', script: '', cwd: '', env: {} };
+  if (kind === 'http') s.params = { method: 'GET', url: '', headers: {}, query: {} };
+  if (kind === 'mcp') s.params = { server: '', tool: '', args: {}, fingerprint: null };
+  if (kind === 'condition') { s.when = ''; delete s.peer; }
+  return s;
+}
+
+function stepsBlock() {
+  var wrap = h('div', { class: 'au-steps' });
+  var steps = EDIT.rec.steps;
+  steps.forEach(function(s, i) {
+    if (i) add(wrap, joinRow(i));
+    add(wrap, stepCard(s, i));
+  });
+  if (steps.length) add(wrap, h('div', { class: 'au-join' }));
+  var addWrap = h('div', { class: 'au-addwrap' });
+  var addBtn = h('button', { type: 'button', class: 'au-addstep', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    on: { click: function(e) { e.stopPropagation(); openAddMenu(addWrap, addBtn, steps.length); } } }, ic('add'), 'Add step');
+  add(addWrap, addBtn);
+  add(wrap, addWrap);
+  if (!steps.length) add(wrap, h('p', { class: 'au-hint', style: 'margin-top:10px' }, 'Steps run in order. A failed step stops the run unless it may fail.'));
+  return wrap;
+}
+function joinRow(i) {
+  var j = h('div', { class: 'au-join' });
+  var b = h('button', { type: 'button', class: 'au-join-add', 'aria-haspopup': 'menu', 'aria-label': 'Add a step before step ' + (i + 1),
+    on: { click: function(e) { e.stopPropagation(); openAddMenu(j, b, i); } } }, ic('add'), 'Add step');
+  add(j, b);
+  return j;
+}
+
+// The Add step menu: every kind with one line; one that can't be used here
+// is disabled and says why.
+var POP = null;
+function closePop(refocus) {
+  if (!POP) return;
+  var p = POP; POP = null;
+  p.el.remove();
+  if (p.button) { p.button.setAttribute('aria-expanded', 'false'); if (refocus) p.button.focus(); }
+  document.removeEventListener('mousedown', p.outside, true);
+}
+function openPop(anchorWrap, button, el, firstFocus) {
+  closePop();
+  anchorWrap.appendChild(el);
+  var outside = function(e) { if (!el.contains(e.target) && e.target !== button && !button.contains(e.target)) closePop(); };
+  POP = { el: el, button: button, outside: outside };
+  button.setAttribute('aria-expanded', 'true');
+  document.addEventListener('mousedown', outside, true);
+  el.addEventListener('keydown', function(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(true); } });
+  if (firstFocus) firstFocus.focus();
+}
+function kindAvailable(kind) {
+  var c = ((STATE.catalog && STATE.catalog.steps) || []).filter(function(s) { return s.kind === kind; })[0];
+  if (c && !c.available) return 'Not available on this instance.';
+  if (kind === 'mcp' && !(STATE.servers || []).length) return 'mcp-none';
+  return null;
+}
+function openAddMenu(anchorWrap, button, index) {
+  var menu = h('div', { class: 'au-pop au-addmenu', role: 'menu', 'aria-label': 'Add step' });
+  ['command', 'script', 'http', 'mcp', 'condition'].forEach(function(kind) {
+    var why = kindAvailable(kind);
+    var k = KIND[kind];
+    var d;
+    if (why === 'mcp-none') d = h('span', { class: 'au-kd' }, 'No MCP servers yet. Add one in ', h('a', { href: '#connections', on: { click: function(e) { e.stopPropagation(); closePop(); } } }, 'Connections'), '.');
+    else if (why) d = h('span', { class: 'au-kd' }, why);
+    else d = h('span', { class: 'au-kd au-hint' }, k.desc);
+    add(menu, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow', 'aria-disabled': why ? 'true' : null,
+      on: { click: function(e) {
+        if (why) { e.preventDefault(); return; }
+        closePop();
+        var s = newStep(kind);
+        EDIT.rec.steps.splice(index, 0, s);
+        EDIT.open[s.id] = true;
+        changed(); renderEditor();
+        var card = ROOT.querySelector('[data-step="' + s.id + '"] .au-sname'); if (card) { card.focus(); card.select(); }
+      } } }, ic(k.icon), h('span', null, h('span', { class: 'au-kt' }, k.label, key(kind)), d)));
+  });
+  menu.addEventListener('keydown', function(e) {
+    var items = [].slice.call(menu.querySelectorAll('.au-kindrow:not([aria-disabled])'));
+    var i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+  menu.style.top = (button.offsetTop + button.offsetHeight + 6) + 'px';
+  if (button.classList.contains('au-join-add')) { menu.style.left = '0'; }
+  else { menu.style.left = '50%'; menu.style.transform = 'translateX(-50%)'; }
+  anchorWrap.classList.add('au-popanchor');
+  openPop(anchorWrap, button, menu, menu.querySelector('.au-kindrow:not([aria-disabled])'));
+}
+
+function stepSummary(s) {
+  var p = s.params || {};
+  switch (s.kind) {
+    case 'script': return (p.shell || 'default shell') + ' · ' + (String(p.script || '').split('\n').filter(function(l) { return l.trim(); })[0] || 'no script yet');
+    case 'http': return (p.method || 'GET') + ' ' + (p.url || 'no URL yet');
+    case 'command': return p.cmd ? p.lib + '.' + p.ctl + '.' + p.cmd : 'no command yet';
+    case 'mcp': return p.tool ? serverName(p.server) + ' · ' + p.tool : 'no tool yet';
+    case 'condition': return 'Continue only if ' + (s.when || '…');
+  }
+  return '';
+}
+function serverName(id) {
+  var s = (STATE.servers || []).filter(function(x) { return x.id === id; })[0];
+  return s ? s.name : (id || '?');
+}
+
+function stepCard(s, i) {
+  var open = !!EDIT.open[s.id];
+  var probs = stepProblems(s.id);
+  var name = h('input', { class: 'au-sname', value: s.name || '', placeholder: KIND[s.kind].label, 'aria-label': 'Step ' + (i + 1) + ' name', dataset: { f: 'sname-' + s.id },
+    on: { input: function() { s.name = this.value; changed(); } } });
+  var chips = h('span', { class: 'au-schips' });
+  if (s.kind !== 'condition' && s.peer) add(chips, h('span', { class: 'au-pchip', title: 'Runs on ' + peerName(s.peer) }, ic('peer'), peerName(s.peer)));
+  if (s.kind !== 'condition' && s.when) add(chips, h('span', { class: 'au-pchip au-cchip', title: 'Only if ' + s.when }, ic('branch'), 'only if ' + s.when));
+  var more = iconBtn('more', 'Step ' + (i + 1) + ' menu', function(e) {
+    e.stopPropagation();
+    var steps = EDIT.rec.steps;
+    openMenu(more, [
+      { label: 'Move up', icon: 'up', disabled: i === 0, run: function() { steps.splice(i - 1, 0, steps.splice(i, 1)[0]); changed(); renderEditor(); } },
+      { label: 'Move down', icon: 'chev', disabled: i === steps.length - 1, run: function() { steps.splice(i + 1, 0, steps.splice(i, 1)[0]); changed(); renderEditor(); } },
+      { label: 'Duplicate', icon: 'dup', run: function() {
+        var c = deep(s); c.id = newStepId(); c.name = (s.name || KIND[s.kind].label) + ' (copy)';
+        steps.splice(i + 1, 0, c); EDIT.open[c.id] = true; changed(); renderEditor();
+      } },
+      '-',
+      { label: 'Delete', icon: 'delete', danger: true, run: function() { steps.splice(i, 1); changed(); renderEditor(); } }
+    ]);
+  });
+  more.setAttribute('aria-haspopup', 'menu');
+  var caret = h('button', { type: 'button', class: 'au-btn au-iconbtn au-caret', 'aria-expanded': open ? 'true' : 'false',
+    'aria-label': (open ? 'Collapse' : 'Expand') + ' step ' + (i + 1), title: open ? 'Collapse' : 'Expand',
+    on: { click: function() { EDIT.open[s.id] = !open; renderEditor(); } } }, ic('chev'));
+  var card = h('div', { class: 'au-card au-step' + (open ? '' : ' au-collapsed') + (probs.length ? ' au-card-bad' : ''), dataset: { step: s.id } },
+    h('div', { class: 'au-step-head' },
+      h('span', { class: 'au-num', 'aria-hidden': 'true' }, String(i + 1)),
+      ic(KIND[s.kind].icon, 'au-kind'), name, key(s.id), chips,
+      h('span', { class: 'au-step-tools' }, caret, more)));
+  if (!open) add(card, h('div', { class: 'au-step-sum', title: stepSummary(s) }, stepSummary(s)));
+  probs.forEach(function(p) { add(card, h('div', { class: 'au-step-err', role: 'alert' }, p)); });
+  if (open) {
+    add(card, h('div', { class: 'au-step-body au-stack' }, stepForm(s, i)));
+    if (s.kind !== 'condition') add(card, stepOptions(s, i));
+  }
+  return card;
+}
+
+// Options (collapsed): machine (not for scripts: their form has it),
+// condition, continue on error, retries, timeout.
+function stepOptions(s, i) {
+  var open = !!EDIT.opts[s.id];
+  var sum = [];
+  if (s.kind !== 'script') sum.push(s.peer ? 'on ' + peerName(s.peer) : 'this machine');
+  sum.push(s.when ? 'only if ' + s.when : 'no condition');
+  sum.push(s.continue_on_error ? 'may fail' : 'stop the run on error');
+  sum.push(s.retries ? 'retries ' + s.retries : 'no retries');
+  var head = h('button', { type: 'button', class: 'au-opts', 'aria-expanded': open ? 'true' : 'false',
+    on: { click: function() { EDIT.opts[s.id] = !open; renderEditor(); } } },
+    ic(open ? 'chev' : 'chevr'), h('span', null, 'Options'), h('span', { class: 'au-opts-sum' }, sum.join(' · ')));
+  if (!open) return head;
+  var body = h('div', { class: 'au-optsbody au-stack' });
+  var row = h('div', { class: 'au-grid2' });
+  if (s.kind !== 'script') add(row, field('Machine', 'peer', machineSelect(s, 'au-m-' + s.id), 'au-m-' + s.id));
+  add(row, field('Retries', 'retries', h('select', { class: 'au-in', id: 'au-r-' + s.id, dataset: { f: 'retries-' + s.id }, on: { change: function() { s.retries = +this.value; changed(); } } },
+    [0, 1, 2, 3, 4, 5].map(function(n) { return h('option', { value: String(n), selected: (s.retries || 0) === n }, n ? String(n) : 'None'); })), 'au-r-' + s.id, 'Waits 2, 4, 8… seconds between tries.'));
+  if (s.kind !== 'script') add(row, field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-t-' + s.id, 1, 3600), 'au-t-' + s.id));
+  add(body, row);
+  add(body, field('Only if', 'when', tplWrap(h('input', { class: 'au-in' + (/\{\{/.test(s.when || '') ? ' au-hastpl' : ''), id: 'au-w-' + s.id, value: s.when || '', placeholder: 'Always', dataset: { f: 'when-' + s.id },
+    on: { input: function() { s.when = this.value || null; this.classList.toggle('au-hastpl', /\{\{/.test(this.value)); changed(); } } }), sourcesFor(i)), null,
+    'Skipped unless this is true. False is false, 0, null, empty or "false".', 'optional'));
+  add(body, h('label', { class: 'au-tglabel' }, 'May fail without stopping the run', key('continue_on_error'), ' ',
+    h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: !!s.continue_on_error, 'aria-label': 'May fail without stopping the run', dataset: { f: 'coe-' + s.id },
+      on: { change: function() { s.continue_on_error = this.checked; changed(); } } }), h('span'))));
+  if (s.peer && s.kind !== 'script') add(body, peerNote(s.peer));
+  return h('div', null, head, body);
+}
+function machineSelect(s, id, onchange) {
+  var peers = (STATE.catalog && STATE.catalog.peers) || [];
+  return h('select', { class: 'au-in', id: id, dataset: { f: id }, on: { change: function() {
+    s.peer = this.value || null; changed(); if (onchange) onchange(); else renderEditor();
+  } } }, h('option', { value: '', selected: !s.peer }, 'This machine'),
+    peers.map(function(p) { return h('option', { value: p.id, selected: p.id === s.peer }, p.name || p.id); }),
+    s.peer && !peers.some(function(p) { return p.id === s.peer; }) ? h('option', { value: s.peer, selected: true }, s.peer + ' (not connected)') : null);
+}
+function peerNote(peer) {
+  return h('div', { class: 'au-note' }, ic('lock'), h('span', null, 'Credentials go to ' + peerName(peer) + ' only as part of this step, over the encrypted peer link.'));
+}
+function numberInput(obj, k, id, min, max) {
+  return h('input', { class: 'au-in au-mono', id: id, type: 'number', min: String(min), max: String(max), value: obj[k] == null ? '' : String(obj[k]), inputmode: 'numeric', dataset: { f: id },
+    on: { input: function() { var v = parseInt(this.value, 10); obj[k] = isNaN(v) ? null : v; changed(); } } });
+}
+
+// Options of the whole automation (collapsed under the steps).
+function automationOptions() {
+  var rec = EDIT.rec;
+  var open = EDIT.autoOpts;
+  var others = (STATE.list || []).filter(function(a) { return a.id !== rec.id; });
+  var fail_ = rec.on_failure ? (others.filter(function(a) { return a.id === rec.on_failure; })[0] || { name: rec.on_failure }).name : 'nothing';
+  var head = h('button', { type: 'button', class: 'au-opts au-opts-top', 'aria-expanded': open ? 'true' : 'false', on: { click: function() { EDIT.autoOpts = !open; renderEditor(); } } },
+    ic(open ? 'chev' : 'chevr'), h('span', null, 'Automation options'),
+    h('span', { class: 'au-opts-sum' }, 'if already running: ' + (rec.concurrency || 'skip') + ' · run timeout ' + duration((rec.timeout_secs || 3600) * 1000) + ' · on failure: ' + fail_));
+  var card = h('div', { class: 'au-card au-autoopts' }, head);
+  if (!open) return card;
+  var body = h('div', { class: 'au-optsbody au-stack' });
+  add(body, h('div', { class: 'au-grid2' },
+    field('If it’s already running', 'concurrency', h('select', { class: 'au-in', id: 'au-conc', dataset: { f: 'conc' }, on: { change: function() { rec.concurrency = this.value; changed(); } } },
+      h('option', { value: 'skip', selected: rec.concurrency !== 'queue' }, 'Skip this run'), h('option', { value: 'queue', selected: rec.concurrency === 'queue' }, 'Queue it (at most 10)')), 'au-conc'),
+    field('Run timeout, seconds', 'timeout_secs', numberInput(rec, 'timeout_secs', 'au-rto', 1, 86400), 'au-rto')));
+  add(body, field('On failure, start', 'on_failure', h('select', { class: 'au-in', id: 'au-onf', dataset: { f: 'onf' }, on: { change: function() { rec.on_failure = this.value || null; changed(); } } },
+    h('option', { value: '', selected: !rec.on_failure }, 'Nothing'),
+    others.map(function(a) { return h('option', { value: a.id, selected: a.id === rec.on_failure }, a.name || a.id); })), 'au-onf',
+    'That automation gets this run as {{trigger.data.run}}, with the automation and the error.'));
+  add(card, body);
+  return card;
+}
+
+// ---------------------------------------------------------------- template picker
+
+// Every field that takes templates gets a { } button. The picker lists the
+// trigger's fields, each earlier step's outputs (values from the last run
+// when there is one), the run, and credential names; Enter inserts {{…}} at
+// the caret. A field holding a template switches to Newbound Mono.
+function tplWrap(input, sources) {
+  var wrap = h('div', { class: 'au-tplwrap' });
+  var sel = { s: null, e: null };
+  var b = h('button', { type: 'button', class: 'au-tplbtn', 'aria-label': 'Insert a field', title: 'Insert a field', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+    on: { mousedown: function() { sel.s = input.selectionStart; sel.e = input.selectionEnd; },
+      click: function(e) {
+        e.stopPropagation();
+        if (POP && POP.button === b) { closePop(true); return; }
+        if (sel.s == null) { sel.s = input.selectionStart; sel.e = input.selectionEnd; }
+        openPicker(wrap, input, b, sources || sourcesFor(EDIT ? EDIT.rec.steps.length : 0), sel);
+      } } }, '{ }');
+  add(wrap, input, b);
+  input.addEventListener('keydown', function(e) {
+    // Ctrl/Cmd + Space opens the picker from the keyboard too.
+    if ((e.ctrlKey || e.metaKey) && e.key === ' ') { e.preventDefault(); b.click(); }
+  });
+  return wrap;
+}
+function short(v) {
+  if (v === undefined) return '';
+  var s = typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v);
+  if (s == null) return '';
+  return s.length > 34 ? s.slice(0, 33) + '…' : s;
+}
+function flatten(obj, prefix, out, depth) {
+  Object.keys(obj).forEach(function(k) {
+    if (!/^[A-Za-z0-9_-]+$/.test(k)) return;
+    var v = obj[k], p = prefix + '.' + k;
+    out.push({ path: p, hint: Array.isArray(v) ? 'list of ' + v.length : (v && typeof v === 'object') ? 'object' : short(v) });
+    if (depth > 1 && v && typeof v === 'object' && !Array.isArray(v)) flatten(v, p, out, depth - 1);
+  });
+}
+var KNOWN_OUTPUT = {
+  script: ['stdout', 'stderr', 'exit_code', 'timed_out'],
+  http: ['http_status', 'json', 'body_text', 'headers'],
+  mcp: ['structured', 'text', 'content'],
+  command: [],
+  condition: ['value']
+};
+function stepFields(s) {
+  var base = 'steps.' + s.id;
+  var lr = EDIT.lastRun && (EDIT.lastRun.steps || []).filter(function(x) { return x.id === s.id; })[0];
+  var out = [
+    { path: base + '.ok', hint: lr ? short(lr.status === 'ok') : 'true or false' },
+    { path: base + '.ms', hint: lr ? short(lr.ms) : 'milliseconds' },
+    { path: base + '.error', hint: lr ? short(lr.error) : 'text or null' }
+  ];
+  if (lr && lr.output && typeof lr.output === 'object') flatten(lr.output, base + '.output', out, 2);
+  else if (s.kind === 'command') out.push({ path: base + '.output', hint: 'the command’s reply' });
+  else KNOWN_OUTPUT[s.kind].forEach(function(k) { out.push({ path: base + '.output.' + k, hint: '' }); });
+  return out;
+}
+function sourcesFor(i) {
+  return function() {
+    var groups = [];
+    var t = EDIT.rec.trigger || {};
+    var lt = EDIT.lastRun && EDIT.lastRun.trigger;
+    var trig;
+    if (t.kind === 'schedule') trig = [{ path: 'trigger.at', hint: 'when it fired (ms)' }];
+    else if (t.kind === 'webhook') trig = [{ path: 'trigger.body', hint: 'the request body' }, { path: 'trigger.query', hint: 'URL parameters' },
+      { path: 'trigger.headers', hint: 'selected headers' }, { path: 'trigger.method', hint: 'GET, POST…' }];
+    else if (t.kind === 'event') {
+      trig = [{ path: 'trigger.data', hint: 'the event data' }];
+      Object.keys(t.match || {}).forEach(function(k) { trig.push({ path: 'trigger.data.' + k, hint: short(t.match[k]) }); });
+      if (lt && lt.data && typeof lt.data === 'object') flatten(lt.data, 'trigger.data', trig, 1);
+    } else trig = [{ path: 'trigger.data', hint: 'what Run now was given' }];
+    groups.push({ title: 'Trigger', items: dedupe(trig) });
+    EDIT.rec.steps.slice(0, i).forEach(function(s, k) {
+      groups.push({ title: 'Step ' + (k + 1) + ' · ' + (s.name || KIND[s.kind].label), items: stepFields(s) });
+    });
+    groups.push({ title: 'Run', items: [{ path: 'run.id', hint: '' }, { path: 'automation.name', hint: short(EDIT.rec.name) }] });
+    var creds = ((STATE.vault && STATE.vault.entries) || []).map(function(e) { return { path: 'secret:' + e.name, hint: e.kind }; });
+    if (creds.length) groups.push({ title: 'Credentials', items: creds });
+    return groups;
+  };
+}
+function dedupe(items) { var seen = {}; return items.filter(function(it) { if (seen[it.path]) return false; seen[it.path] = 1; return true; }); }
+
+var TPLSEQ = 0;
+function openPicker(wrap, input, b, sources, sel) {
+  var groups = sources();
+  var lid = 'au-tpl-' + (++TPLSEQ);
+  var search = h('input', { class: 'au-in', placeholder: 'Search fields', 'aria-label': 'Search fields', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': lid, 'aria-autocomplete': 'list' });
+  var list = h('div', { class: 'au-tpllist', role: 'listbox', id: lid, 'aria-label': 'Fields' });
+  var pop = h('div', { class: 'au-pop au-tplpick', role: 'dialog', 'aria-label': 'Insert a field' },
+    h('div', { class: 'au-tplsearch' }, ic('search'), search), list,
+    h('div', { class: 'au-tplfoot au-hint' }, '↑ ↓ move · Enter inserts at the caret · Esc closes'));
+  var rows = [], cur = 0;
+  function hl(i) {
+    if (!rows.length) return;
+    cur = (i + rows.length) % rows.length;
+    rows.forEach(function(r, k) { r.classList.toggle('au-hl', k === cur); r.setAttribute('aria-selected', k === cur ? 'true' : 'false'); });
+    search.setAttribute('aria-activedescendant', rows[cur].id);
+    rows[cur].scrollIntoView({ block: 'nearest' });
+  }
+  function draw() {
+    var q = search.value.trim().toLowerCase();
+    clear(list); rows = [];
+    groups.forEach(function(g) {
+      var m = g.items.filter(function(it) { return !q || it.path.toLowerCase().indexOf(q) !== -1; });
+      if (!m.length) return;
+      add(list, h('div', { class: 'au-tplgrp', role: 'presentation' }, g.title));
+      m.forEach(function(it) {
+        var row = h('div', { class: 'au-tplrow', role: 'option', id: lid + '-' + rows.length, on: { mousedown: function(e) { e.preventDefault(); pick(it.path); } } },
+          h('code', null, it.path), h('span', null, it.hint || ''));
+        rows.push(row); add(list, row);
+      });
+    });
+    if (!rows.length) add(list, h('div', { class: 'au-tplempty' }, 'Nothing matches.'));
+    hl(0);
+  }
+  function pick(path) {
+    var text = '{{' + path + '}}';
+    var s = sel.s == null ? input.value.length : sel.s, e = sel.e == null ? s : sel.e;
+    input.value = input.value.slice(0, s) + text + input.value.slice(e);
+    closePop();
+    input.focus();
+    input.setSelectionRange(s + text.length, s + text.length);
+    sel.s = sel.e = null;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  search.addEventListener('input', draw);
+  search.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); hl(cur + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); hl(cur - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[cur]) pick(rows[cur].querySelector('code').textContent); }
+    else if (e.key === 'Tab') { closePop(); }
+  });
+  pop.style.top = (input.offsetTop + input.offsetHeight + 6) + 'px';
+  draw();
+  openPop(wrap, b, pop, search);
+}
+
+// ---------------------------------------------------------------- step forms (Phase 2: params as JSON)
+function stepForm(s, i) {
+  if (s.kind === 'condition') return conditionForm(s, i);
+  var ta = h('textarea', { class: 'au-ta', rows: '6', spellcheck: 'false', 'aria-label': 'Parameters (JSON)', dataset: { f: 'params-' + s.id } });
+  ta.value = JSON.stringify(s.params || {}, null, 2);
+  var err = h('div', { class: 'au-err', hidden: true });
+  ta.addEventListener('input', function() {
+    try { s.params = JSON.parse(ta.value || '{}'); err.hidden = true; ta.classList.remove('au-bad'); changed(); }
+    catch (x) { err.textContent = 'Not valid JSON yet: ' + x.message; err.hidden = false; ta.classList.add('au-bad'); }
+  });
+  return [field('Parameters', 'params', tplWrap(ta, sourcesFor(i))), err];
+}
+function conditionForm(s, i) {
+  var inp = h('input', { class: 'au-in' + (/\{\{/.test(s.when || '') ? ' au-hastpl' : ''), id: 'au-c-' + s.id, value: s.when || '', placeholder: '{{steps.s1.ok}}', dataset: { f: 'cond-' + s.id },
+    on: { input: function() { s.when = this.value; this.classList.toggle('au-hastpl', /\{\{/.test(this.value)); changed(); } } });
+  return field('Continue only if', 'when', tplWrap(inp, sourcesFor(i)), 'au-c-' + s.id,
+    'The run stops here (as OK) when this is false, 0, null, empty or "false"; anything else continues.');
+}
+
+// ---------------------------------------------------------------- (later phases)
+function testRun() { toast('Test run comes in a later phase.'); }
 function showRuns() { add(clear(tabView('runs')), h('p', { class: 'au-desc' }, 'Runs come in a later phase.')); }
 function showCredentials() { add(clear(tabView('credentials')), h('p', { class: 'au-desc' }, 'Credentials come in a later phase.')); }
 function showConnections() { add(clear(tabView('connections')), h('p', { class: 'au-desc' }, 'Connections come in a later phase.')); }
@@ -514,7 +1330,7 @@ function openRun(id) { go('#runs/' + id); }
 function closeRunPanel() {}
 function onRunEvent() { if (STATE.route.tab === 'automations' && !STATE.route.view) debounce('list', showList, 300); }
 function onStepOutput() {}
-function onGlobalKey() {}
+function onGlobalKey(e) { if (e.key === 'Escape' && POP) closePop(true); }
 var TIMERS = {};
 function debounce(k, f, ms) { clearTimeout(TIMERS[k]); TIMERS[k] = setTimeout(f, ms); }
 

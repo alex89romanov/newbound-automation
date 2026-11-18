@@ -574,3 +574,29 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
   .au-main { padding-top: 22px; }
   .au-page .titlebar { padding: 16px; }
 }
+
+/* ── real-page additions (states the mockup didn't draw) ───────────── */
+.au-errtext { color: #e08585; }
+.au-sub.au-errtext { color: #e08585; }
+.au-manual { margin-top: 14px; font-size: 13px; line-height: 18px; color: var(--text-dim); }
+.au-small { font-size: 13px; line-height: 18px; }
+.au-whrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.au-addwrap, .au-popanchor { position: relative; }
+.au-join .au-join-add:focus-visible { opacity: 1; }
+.au-addmenu { z-index: 20; }
+.au-tplpick { right: 0; }
+.au-tplrow { cursor: pointer; }
+.au-tplempty { padding: 12px 8px; font-size: 13px; color: var(--text-dim); }
+.au-optsbody { padding: 4px 16px 16px; }
+.au-opts-top { border-top: 0; border-radius: 8px; }
+.au-autoopts { margin-top: 28px; }
+.au-autoopts .au-optsbody { border-top: 1px solid var(--line-soft); padding-top: 16px; }
+.au-step .au-opts[aria-expanded="true"] { border-radius: 0; }
+.au-mi[disabled] { color: var(--text-faint); cursor: not-allowed; }
+.au-mi[disabled] .au-i { color: var(--text-faint); }
+.au-mi[disabled]:hover { background: none; }
+.au-btn:disabled { opacity: .55; cursor: progress; }
+@media (max-width: 640px) { .au-optsbody { padding-left: 12px; padding-right: 12px; } }
+
+.au-kindrow:focus-visible { background: var(--panel-3); }
+.au-kindrow:focus-visible .au-i { color: var(--accent); }
