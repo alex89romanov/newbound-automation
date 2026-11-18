@@ -636,3 +636,13 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-page .au-dlg.au-dlg-wide.modal { width: 760px; }
 .au-logpre { max-height: 60vh; min-height: 120px; }
 .au-rd-head .au-back { margin-left: -12px; }
+
+/* credentials and connections (U5) */
+.au-row.au-row-static { cursor: default; }
+.au-row.au-row-static:hover { background: none; }
+.au-tool.au-tool-msg { grid-template-columns: 1fr; font-size: 13px; line-height: 20px; color: var(--text-dim); }
+.au-tool.au-tool-more { grid-template-columns: 1fr; }
+.au-statusline .au-link { padding: 0; }
+.au-usedpop { z-index: 20; }
+.au-used[tabindex] { cursor: default; }
+.au-head-title .au-chip { align-self: baseline; }

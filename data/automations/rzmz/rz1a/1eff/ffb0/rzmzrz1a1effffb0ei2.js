@@ -2054,9 +2054,430 @@ function startTest(id, sample) {
 }
 function loadLastRunSoon(id) { setTimeout(function() { if (EDIT && EDIT.routeId === id) loadLastRun(id); }, 3000); }
 
-// ---------------------------------------------------------------- (later phases)
-function showCredentials() { add(clear(tabView('credentials')), h('p', { class: 'au-desc' }, 'Credentials come in a later phase.')); }
-function showConnections() { add(clear(tabView('connections')), h('p', { class: 'au-desc' }, 'Connections come in a later phase.')); }
+// ---------------------------------------------------------------- Credentials tab (U5)
+
+var CRED_KINDS = [['token', 'Token'], ['password', 'Password'], ['header', 'Header'], ['oauth', 'OAuth'], ['other', 'Other']];
+function kindLabel(k) { return (CRED_KINDS.filter(function(x) { return x[0] === k; })[0] || [k, k])[1]; }
+function reloadVault(cb) {
+  call('vault', 'list', {}, function(r) {
+    var e = fail(r);
+    if (!e) STATE.vault = r;
+    if (cb) cb(e);
+  });
+}
+function showCredentials() {
+  var view = tabView('credentials');
+  if (!STATE.vault) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  reloadVault(function(e) {
+    if (STATE.route.tab !== 'credentials') return;
+    if (e) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, e)); return; }
+    renderCredentials();
+  });
+}
+function usedLabel(list) {
+  var a = list.filter(function(u) { return u.automation; }).length, s = list.length - a;
+  var parts = [];
+  if (a) parts.push(a + (a === 1 ? ' automation' : ' automations'));
+  if (s) parts.push(s + (s === 1 ? ' connection' : ' connections'));
+  return parts.join(', ') || 'Not used';
+}
+function renderCredentials() {
+  var view = clear(tabView('credentials'));
+  var v = STATE.vault || {};
+  var entries = (v.entries || []).slice().sort(function(a, b) { return a.name < b.name ? -1 : 1; });
+  var store = { keychain: 'OS keychain', file: 'Key file', none: 'No key yet' }[v.key_store] || v.key_store || '';
+  add(view, sectionHead('Credentials', entries.length,
+    h('span', null, 'Secrets used by steps as ', h('code', null, '{{secret:name}}'), '. Values are encrypted on this machine and never shown again.'),
+    btn('Add credential', 'au-primary', function() { credDialog(null); }, 'add'),
+    store ? h('span', { class: 'au-chip', title: v.key_store_note || '', tabindex: '0', 'aria-label': 'Key store: ' + store + (v.key_store_note ? '. ' + v.key_store_note : '') }, ic('lock'), store) : null));
+  if (!entries.length) {
+    add(view, h('div', { class: 'au-table au-clist' }, h('div', { class: 'au-emptyrow' }, 'No credentials yet. Add one, then use it in a step as {{secret:name}}.')));
+    return;
+  }
+  var table = h('div', { class: 'au-table au-clist', role: 'table', 'aria-label': 'Credentials' },
+    h('div', { class: 'au-thead', role: 'row' }, h('span', null, 'Name'), h('span', { class: 'au-c-kind' }, 'Kind'), h('span', { class: 'au-c-note' }, 'Note'),
+      h('span', null, 'Used by'), h('span', { class: 'au-c-upd' }, 'Updated'), h('span')));
+  var now = Date.now();
+  entries.forEach(function(c) {
+    var used = c.used_by || [];
+    var usedChip = h('span', { class: 'au-used' + (used.length ? '' : ' au-zero'), tabindex: used.length ? '0' : null, 'aria-haspopup': used.length ? 'true' : null }, usedLabel(used));
+    var cell = h('div', { class: 'au-cell au-c-used' }, usedChip);
+    if (used.length) usedPopover(cell, usedChip, used);
+    var more = iconBtn('more', 'More: ' + c.name, function(e) {
+      e.stopPropagation();
+      openMenu(more, [
+        { label: 'Replace value', icon: 'key', run: function() { credDialog(c); } },
+        '-',
+        { label: 'Delete…', icon: 'delete', danger: true, run: function() { deleteCred(c); } }
+      ]);
+    }, 'au-more');
+    more.setAttribute('aria-haspopup', 'menu');
+    add(table, h('div', { class: 'au-row au-row-static', role: 'row' },
+      h('div', { class: 'au-cell au-c-n au-ell', title: c.name }, c.name),
+      h('div', { class: 'au-cell au-c-kind' }, kindLabel(c.kind)),
+      c.note ? h('div', { class: 'au-cell au-c-note au-dim au-ell', title: c.note }, c.note) : h('div', { class: 'au-cell au-c-note au-none' }, '—'),
+      cell,
+      h('div', { class: 'au-cell au-c-upd au-dim', title: absTime(c.updated) + (c.by ? ' · by ' + c.by : '') }, relTime(c.updated, now).replace(/ ago$/, '')),
+      more));
+  });
+  add(view, table);
+}
+// Hover or focus lists what uses a credential.
+function usedPopover(cell, chip, used) {
+  var pop = null;
+  function show() {
+    if (pop) return;
+    pop = h('div', { class: 'au-pop au-usedpop', role: 'tooltip' }, h('div', { class: 'au-tplgrp' }, 'Used by'),
+      used.map(function(u) {
+        return u.automation
+          ? h('a', { href: '#edit/' + u.automation }, u.name || u.automation, h('span', null, 'step ' + u.step))
+          : h('a', { href: '#connections' }, u.name || u.server, h('span', null, u.field));
+      }));
+    pop.style.top = (chip.offsetTop + chip.offsetHeight + 6) + 'px';
+    pop.style.left = chip.offsetLeft + 'px';
+    cell.appendChild(pop);
+  }
+  function hide() { setTimeout(function() { if (pop && !cell.matches(':hover') && !cell.contains(document.activeElement)) { pop.remove(); pop = null; } }, 120); }
+  cell.style.position = 'relative';
+  cell.addEventListener('mouseenter', show); cell.addEventListener('mouseleave', hide);
+  chip.addEventListener('focus', show); cell.addEventListener('focusout', hide);
+  chip.addEventListener('keydown', function(e) { if (e.key === 'Escape' && pop) { e.stopPropagation(); pop.remove(); pop = null; } });
+}
+
+var NAME_RE = /^[A-Za-z0-9_-]+$/;
+// Add a credential, or replace one's value (the name stays).
+function credDialog(c, after) {
+  var replacing = !!c;
+  var nameIn = h('input', { class: 'au-in au-mono', id: 'au-cr-name', value: c ? c.name : '', autocomplete: 'off', spellcheck: 'false', disabled: replacing });
+  var nameHint = h('div', { class: 'au-hint' }, 'Steps use it as ', h('code', null, '{{secret:' + (c ? c.name : 'name') + '}}'), '. Letters, digits, _ and -.');
+  nameIn.addEventListener('input', function() { nameHint.querySelector('code').textContent = '{{secret:' + (nameIn.value || 'name') + '}}'; });
+  var kindSel = h('select', { class: 'au-in', id: 'au-cr-kind' }, CRED_KINDS.map(function(k) { return h('option', { value: k[0], selected: (c ? c.kind : 'token') === k[0] }, k[1]); }));
+  var val = h('input', { class: 'au-in', id: 'au-cr-val', type: 'password', autocomplete: 'new-password', spellcheck: 'false' });
+  var eye = h('button', { type: 'button', class: 'au-eye', 'aria-label': 'Show the value', 'aria-pressed': 'false', on: { click: function() {
+    var shown = val.type === 'text';
+    val.type = shown ? 'password' : 'text';
+    eye.setAttribute('aria-pressed', shown ? 'false' : 'true');
+    eye.setAttribute('aria-label', shown ? 'Show the value' : 'Hide the value');
+  } } }, ic('eye'));
+  var note = h('input', { class: 'au-in', id: 'au-cr-note', value: c ? (c.note || '') : '' });
+  var nameErr = h('div', { class: 'au-err', hidden: true }), valErr = h('div', { class: 'au-err', hidden: true });
+  var d = openDialog({ title: replacing ? 'Replace value' : 'Add credential', sub: replacing ? c.name : 'Encrypted on this machine',
+    focus: replacing ? '#au-cr-val' : '#au-cr-name',
+    body: h('section', { class: 'au-dlg-sec' },
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-name' }, 'Name', key('name')), nameIn, nameErr, nameHint),
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-kind' }, 'Kind', key('kind')), kindSel),
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-val' }, replacing ? 'New value' : 'Value', key('value')), h('div', { class: 'au-pw' }, val, eye), valErr,
+        h('div', { class: 'au-hint' }, 'Shown only while you type. Once saved, nobody can read it back; Replace value sets a new one.')),
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-note' }, 'Note', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('note')), note)),
+    status: replacing ? 'Steps using it get the new value' : 'Not saved yet',
+    onClose: function() { val.value = ''; },
+    buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
+      { label: 'Save', cls: 'au-primary', run: function(dd, b) {
+        var name = nameIn.value.trim();
+        nameErr.hidden = valErr.hidden = true; nameIn.classList.remove('au-bad'); val.classList.remove('au-bad'); dd.setError('');
+        if (!NAME_RE.test(name)) { nameErr.textContent = 'Use letters, digits, _ and - only.'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return; }
+        if (!replacing && ((STATE.vault && STATE.vault.entries) || []).some(function(x) { return x.name === name; })) {
+          nameErr.textContent = 'There is already a credential named ' + name + '. Use Replace value on it instead.'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return;
+        }
+        if (!val.value) { valErr.textContent = 'Give the value.'; valErr.hidden = false; val.classList.add('au-bad'); val.focus(); return; }
+        b.disabled = true;
+        call('vault', 'set', { name: name, kind: kindSel.value, value: val.value, note: note.value || null }, function(r) {
+          b.disabled = false;
+          var e = fail(r);
+          if (e) { dd.setError(e); return; }
+          val.value = '';
+          dd.close();
+          toast(replacing ? 'Replaced the value of ' + name + '.' : 'Added ' + name + '.');
+          reloadVault(function() { if (STATE.route.tab === 'credentials') renderCredentials(); if (after) after(name); });
+        });
+      } }] });
+}
+
+// In use: the first confirm lists what uses it, a second one deletes.
+function deleteCred(c) {
+  var used = c.used_by || [];
+  function doDelete() {
+    call('vault', 'delete', { name: c.name, force: used.length > 0 }, function(r) {
+      var e = fail(r);
+      if (e) { toast(e); return; }
+      toast('Deleted ' + c.name + '.');
+      reloadVault(function() { if (STATE.route.tab === 'credentials') renderCredentials(); });
+    });
+  }
+  if (!used.length) {
+    UI.confirm({ title: 'Delete credential?', text: '<b>' + esc(c.name) + '</b> is deleted from the vault. This can’t be undone.', ok: 'Delete', cancel: 'Cancel', cb: function(y) { if (y) doDelete(); } });
+    return;
+  }
+  var list = used.map(function(u) { return '<li>' + esc(u.name || u.automation || u.server) + ' <span style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">' + esc(u.automation ? 'step ' + u.step : u.field) + '</span></li>'; }).join('');
+  UI.confirm({ title: 'This credential is in use', ok: 'Continue', cancel: 'Keep it',
+    text: '<b>' + esc(c.name) + '</b> is used by:<ul style="margin:8px 0 0 18px">' + list + '</ul><div style="margin-top:8px">Those steps fail until they use another credential.</div>',
+    cb: function(y) {
+      if (!y) return;
+      setTimeout(function() {
+        UI.confirm({ title: 'Delete ' + esc(c.name) + ' anyway?', text: 'It’s deleted from the vault and can’t be brought back.', ok: 'Delete', cancel: 'Cancel', cb: function(y2) { if (y2) doDelete(); } });
+      }, 350);
+    } });
+}
+
+// ---------------------------------------------------------------- Connections tab (U5)
+
+var CONN = { open: {}, all: {} };
+function reloadServers(cb) {
+  call('mcp', 'servers', {}, function(r) {
+    var e = fail(r);
+    if (!e) STATE.servers = r.servers || [];
+    if (cb) cb(e);
+  });
+}
+function showConnections() {
+  var view = tabView('connections');
+  if (!STATE.servers) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  reloadServers(function(e) {
+    if (STATE.route.tab !== 'connections') return;
+    if (e) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, e)); return; }
+    renderConnections();
+  });
+}
+// After an OAuth sign-in in another tab, coming back refreshes the list.
+window.addEventListener('focus', function() { if (STATE.route.tab === 'connections' && CONN.signing) { CONN.signing = false; showConnections(); } });
+
+function renderConnections() {
+  var view = clear(tabView('connections'));
+  var list = STATE.servers || [];
+  add(view, sectionHead('Connections', list.length, 'MCP servers: programs or services whose tools a step can call. Their sign-in details live in Credentials.',
+    btn('Add server', 'au-primary', function() { serverDialog(null); }, 'add')));
+  if (!list.length) {
+    add(view, h('div', { class: 'au-table au-xlist' }, h('div', { class: 'au-emptyrow' }, 'No MCP servers yet. Add one to use its tools in a step.')));
+    return;
+  }
+  var table = h('div', { class: 'au-table au-xlist', role: 'table', 'aria-label': 'MCP servers' },
+    h('div', { class: 'au-thead', role: 'row' }, h('span', null, 'Server'), h('span', { class: 'au-c-tr' }, 'Runs as'), h('span', { class: 'au-c-where' }, 'Address'),
+      h('span', { class: 'au-c-tools' }, 'Tools'), h('span')));
+  list.forEach(function(sv) { add(table, serverRow(sv)); });
+  add(view, table);
+}
+function serverAddress(sv) { return sv.transport === 'stdio' ? [sv.command].concat(sv.args || []).join(' ') : sv.url; }
+function serverRow(sv) {
+  var st = sv.status || {};
+  var open = !!CONN.open[sv.id];
+  var dot = st.connected ? 'on' : st.state === 'error' ? 'err' : 'off';
+  var line;
+  if (st.needs_sign_in) line = h('div', { class: 'au-statusline' }, h('span', null, 'Needs sign-in (OAuth)'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); signIn(sv); } } }, 'Sign in'));
+  else if (st.connected) line = h('div', { class: 'au-statusline' }, 'Connected' + (st.server_name ? ' · ' + st.server_name + (st.server_version ? ' ' + st.server_version : '') : ''));
+  else if (st.state === 'error' || st.last_error) line = h('div', { class: 'au-statusline au-bad' }, h('span', null, st.last_error || 'Could not connect.'),
+    h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Reconnect'));
+  else line = h('div', { class: 'au-statusline' }, h('span', null, 'Not connected'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Connect'));
+  var T = TOOLS[sv.id];
+  var count = T && T.tools ? T.tools.length : st.tool_count;
+  var more = iconBtn('more', 'More: ' + sv.name, function(e) {
+    e.stopPropagation();
+    var items = [{ label: st.connected ? 'Reconnect' : 'Connect', icon: 'refresh', run: function() { reconnect(sv); } }];
+    if (sv.auth && sv.auth.kind === 'oauth') items.push({ label: 'Sign in', icon: 'key', run: function() { signIn(sv); } });
+    items.push({ label: 'Edit', icon: 'edit', run: function() { serverDialog(sv); } }, '-', { label: 'Remove…', icon: 'delete', danger: true, run: function() { removeServer(sv); } });
+    openMenu(more, items);
+  }, 'au-more');
+  more.setAttribute('aria-haspopup', 'menu');
+  var row = h('div', { class: 'au-row' + (open ? ' au-open' : ''), role: 'row', tabindex: '0', 'aria-expanded': open ? 'true' : 'false', 'aria-label': sv.name + ', ' + (st.connected ? 'connected' : 'not connected') + '. Show its tools' },
+    h('span', { class: 'au-dot au-dot-' + dot, title: st.connected ? 'Connected' : st.needs_sign_in ? 'Needs sign-in' : st.state === 'error' ? 'Not connecting' : 'Not connected' }),
+    h('div', { class: 'au-cell au-c-name' }, h('div', { class: 'au-name au-ell', title: sv.name }, sv.name, key(sv.id)), line),
+    h('div', { class: 'au-cell au-c-tr' }, h('span', { class: 'au-chip' }, sv.transport === 'stdio' ? 'Local program' : 'Remote')),
+    h('div', { class: 'au-cell au-c-where au-ell', title: serverAddress(sv) }, serverAddress(sv)),
+    h('div', { class: 'au-cell au-c-tools' + (count == null ? ' au-none' : '') }, count == null ? '—' : String(count)),
+    more);
+  if (open) add(row, toolsBlock(sv));
+  rowKeys(row, function(e) {
+    if (e && e.target && e.target.closest('.au-tools')) return;
+    CONN.open[sv.id] = !open;
+    if (!open) loadToolsFor(sv);
+    renderConnections();
+    var again = ROOT.querySelector('.au-xlist .au-row[aria-label^="' + CSS.escape(sv.name) + ',"]'); if (again) again.focus();
+  });
+  return row;
+}
+function loadToolsFor(sv) {
+  if (TOOLS[sv.id] && TOOLS[sv.id].tools) return;
+  TOOLS[sv.id] = { loading: true };
+  call('mcp', 'tools', { server: sv.id, refresh: false }, function(r) {
+    var e = fail(r);
+    TOOLS[sv.id] = e ? { error: e } : { tools: r.tools || [] };
+    if (STATE.route.tab === 'connections') renderConnections();
+  });
+}
+// The server's tools: names and descriptions as text only (they come from
+// the server, so they are untrusted).
+function toolsBlock(sv) {
+  var T = TOOLS[sv.id] || { loading: true };
+  var box = h('div', { class: 'au-tools' });
+  if (T.loading) { add(box, h('div', { class: 'au-tool au-tool-msg' }, 'Asking ' + sv.name + ' for its tools…')); return box; }
+  if (T.error) { add(box, h('div', { class: 'au-tool au-tool-msg au-errtext' }, T.error)); return box; }
+  if (!T.tools.length) { add(box, h('div', { class: 'au-tool au-tool-msg' }, 'This server offers no tools.')); return box; }
+  var all = !!CONN.all[sv.id], shown = all ? T.tools : T.tools.slice(0, 6);
+  shown.forEach(function(t) {
+    var req = ((t.input_schema && t.input_schema.required) || []);
+    add(box, h('div', { class: 'au-tool' }, h('code', null, t.name),
+      h('div', { class: 'au-tool-d' }, t.description || h('span', { class: 'au-none' }, 'No description.'),
+        req.length ? h('span', { class: 'au-tool-req' }, 'needs ', req.map(function(n, k) { return [k ? ', ' : '', h('b', null, n)]; })) : null)));
+  });
+  if (T.tools.length > 6) add(box, h('div', { class: 'au-tool au-tool-more' }, h('button', { type: 'button', class: 'au-link', on: { click: function(e) {
+    e.stopPropagation(); CONN.all[sv.id] = !all; renderConnections();
+  } } }, all ? 'Show fewer' : 'Show all ' + T.tools.length + ' tools')));
+  return box;
+}
+function reconnect(sv) {
+  toast('Connecting to ' + sv.name + '…');
+  call('mcp', 'connect', { id: sv.id }, function(r) {
+    var e = fail(r);
+    delete TOOLS[sv.id];
+    if (e) toast(e); else toast('Connected to ' + sv.name + '.');
+    reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
+  });
+}
+function signIn(sv) {
+  call('mcp', 'oauth_start', { server: sv.id, origin: location.origin }, function(r) {
+    var e = fail(r);
+    if (e) { toast(e); return; }
+    var url = r.url || (r.data && r.data.url);
+    if (!url || !/^https?:\/\//i.test(url)) { toast('The server gave no sign-in page.'); return; }
+    CONN.signing = true;
+    window.open(url, '_blank', 'noopener');
+    toast('Finish signing in on the page that opened, then come back here.');
+  });
+}
+function removeServer(sv) {
+  UI.confirm({ title: 'Remove server?', text: '<b>' + esc(sv.name) + '</b> is removed. Steps that use its tools fail until you pick another server.', ok: 'Remove', cancel: 'Cancel',
+    cb: function(y) {
+      if (!y) return;
+      call('mcp', 'remove_server', { id: sv.id }, function(r) {
+        var e = fail(r);
+        if (e) { toast(e); return; }
+        var used = r.used_by || (r.data && r.data.used_by) || [];
+        toast('Removed ' + sv.name + '.' + (used.length ? ' ' + used.length + (used.length === 1 ? ' step uses' : ' steps use') + ' it.' : ''));
+        delete TOOLS[sv.id];
+        reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
+      });
+    } });
+}
+
+// Add or edit a server: name, how it runs (remote URL or local program),
+// and its sign-in; secrets are credential names from the vault.
+function credSelect(id, value, onchange) {
+  var names = ((STATE.vault && STATE.vault.entries) || []).map(function(e) { return e.name; });
+  var sel = h('select', { class: 'au-in au-mono', id: id, on: { change: function() {
+    if (this.value === '__new') {
+      var s = this;
+      s.value = value || '';
+      credDialog(null, function(name) { refill(name); onchange(name); });
+      return;
+    }
+    value = this.value; onchange(this.value);
+  } } });
+  function refill(v) {
+    value = v;
+    clear(sel);
+    var list = ((STATE.vault && STATE.vault.entries) || []).map(function(e) { return e.name; });
+    add(sel, h('option', { value: '', selected: !v }, list.length ? 'Choose a credential' : 'No credentials yet'),
+      list.map(function(n) { return h('option', { value: n, selected: n === v }, n); }),
+      v && list.indexOf(v) === -1 ? h('option', { value: v, selected: true }, v + ' (missing)') : null,
+      h('option', { value: '__new' }, 'New credential…'));
+  }
+  refill(value);
+  return sel;
+}
+function serverDialog(sv) {
+  var editing = !!sv;
+  var m = sv ? deep(sv) : { name: '', transport: 'http', url: '', command: '', args: [], cwd: '', env: {}, auth: { kind: 'none' } };
+  if (!m.auth) m.auth = { kind: 'none' };
+  if (!m.env) m.env = {};
+  var body = h('div');
+  var d;
+  function draw() {
+    clear(body);
+    var nameIn = h('input', { class: 'au-in', id: 'au-sv-name', value: m.name, on: { input: function() { m.name = this.value; } } });
+    var choice = function(val, title, desc) {
+      return h('label', { class: 'au-choice' }, h('input', { type: 'radio', name: 'au-sv-tr', value: val, checked: m.transport === val, on: { change: function() { m.transport = val; if (val === 'stdio' && m.auth.kind !== 'none') m.auth = { kind: 'none' }; draw(); var r = body.querySelector('input[value="' + val + '"]'); if (r) r.focus(); } } }),
+        h('span', { class: 'au-choice-box' }, h('span', { class: 'au-radio' }), h('span', null, h('span', { class: 'au-choice-t' }, title), h('span', { class: 'au-choice-d au-hint' }, desc))));
+    };
+    add(body, h('section', { class: 'au-dlg-sec' },
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-name' }, 'Name', key('name')), nameIn),
+      h('div', { class: 'au-field' }, h('div', { class: 'au-lbl', id: 'au-sv-tr-l' }, 'Runs as', key('transport')),
+        h('div', { class: 'au-choices', role: 'radiogroup', 'aria-labelledby': 'au-sv-tr-l' },
+          choice('http', 'Remote server', 'A service at a URL (streamable HTTP).'),
+          choice('stdio', 'Local program', 'A program on this machine that talks over stdin and stdout.')))));
+    var sec = h('section', { class: 'au-dlg-sec' });
+    if (m.transport === 'http') {
+      add(sec, h('div', { class: 'au-dlg-sec-t' }, 'Server'),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-url' }, 'URL', key('url')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-url', value: m.url || '', placeholder: 'https://example.com/mcp', on: { input: function() { m.url = this.value; } } })),
+        h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Sign-in', key('auth.kind')),
+          seg([['none', 'None'], ['bearer', 'Bearer token'], ['header', 'Header'], ['oauth', 'OAuth']], m.auth.kind || 'none', 'Sign-in', function(k) {
+            m.auth = { kind: k, secret: k === 'bearer' || k === 'header' ? (m.auth.secret || '') : undefined, header: k === 'header' ? (m.auth.header || '') : undefined };
+            draw();
+          }, 'au-seg-full')));
+      if (m.auth.kind === 'bearer' || m.auth.kind === 'header') {
+        if (m.auth.kind === 'header') add(sec, h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-hn' }, 'Header name', key('auth.header')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-hn', value: m.auth.header || '', placeholder: 'X-Api-Key', on: { input: function() { m.auth.header = this.value; } } })));
+        add(sec, h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cred' }, 'Credential', key('auth.secret')),
+          credSelect('au-sv-cred', m.auth.secret, function(v) { m.auth.secret = v; }),
+          h('div', { class: 'au-hint' }, m.auth.kind === 'bearer' ? 'Sent as Authorization: Bearer …. The value stays in the vault.' : 'Sent in that header. The value stays in the vault.')));
+      }
+      if (m.auth.kind === 'oauth') add(sec,
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cid' }, 'Client id', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('auth.client_id')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-cid', value: m.auth.client_id || '', placeholder: 'Registered automatically when empty', on: { input: function() { m.auth.client_id = this.value; } } })),
+        h('div', { class: 'au-hint' }, 'After saving, use Sign in: the provider’s page opens, and the tokens go into Credentials.'));
+    } else {
+      add(sec, h('div', { class: 'au-dlg-sec-t' }, 'Program'),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cmd' }, 'Command', key('command')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-cmd', value: m.command || '', placeholder: 'npx', on: { input: function() { m.command = this.value; } } })),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-args' }, 'Arguments', h('span', { class: 'au-lbl-opt au-hint' }, 'one per line'), key('args')),
+          codeArea((m.args || []).join('\n'), 'au-sv-args', function(t) { m.args = t.split('\n').map(function(x) { return x.trim(); }).filter(Boolean); }, { rows: 2 })),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cwd' }, 'Working folder', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('cwd')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-cwd', value: m.cwd || '', placeholder: 'runtime/automations/work', on: { input: function() { m.cwd = this.value; } } })),
+        h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Environment', key('env')),
+          kvRows(m.env, { keyLabel: 'Variable name', valueLabel: 'credential', addLabel: 'Add variable', newKey: 'NAME', prefix: 'svenv', templates: false,
+            secretPick: function(obj, k) { return credSelect('au-sv-env-' + k, obj[k], function(v) { obj[k] = v; }); } }),
+          h('div', { class: 'au-hint' }, 'Each variable gets the value of a credential, filled in when the program starts.')),
+        h('div', { class: 'au-warn' }, 'This runs a program on this machine with Newbound’s permissions: it can read and change anything Newbound can. Add only programs you trust.'));
+    }
+    add(body, sec);
+  }
+  draw();
+  d = openDialog({ title: editing ? 'Edit server' : 'Add server', sub: editing ? sv.name : 'Tools that steps can call', body: body,
+    status: 'Connects when you save',
+    buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
+      { label: editing ? 'Save' : 'Add server', cls: 'au-primary', run: function(dd, b) {
+        dd.setError('');
+        if (!m.name.trim()) { dd.setError('Give the server a name.'); body.querySelector('#au-sv-name').focus(); return; }
+        var out = { name: m.name.trim(), transport: m.transport, auth: { kind: m.auth.kind || 'none' } };
+        if (editing) out.id = sv.id;
+        if (m.transport === 'http') {
+          out.url = (m.url || '').trim();
+          if (!/^https?:\/\//i.test(out.url)) { dd.setError('The URL must start with http:// or https://.'); return; }
+          if (out.auth.kind === 'bearer' || out.auth.kind === 'header') {
+            if (!m.auth.secret) { dd.setError('Choose the credential to send.'); return; }
+            out.auth.secret = m.auth.secret;
+            if (out.auth.kind === 'header') { if (!(m.auth.header || '').trim()) { dd.setError('Give the header name.'); return; } out.auth.header = m.auth.header.trim(); }
+          }
+          if (out.auth.kind === 'oauth' && (m.auth.client_id || '').trim()) out.auth.client_id = m.auth.client_id.trim();
+        } else {
+          out.command = (m.command || '').trim();
+          if (!out.command) { dd.setError('Give the program to run.'); return; }
+          out.args = m.args || []; out.cwd = (m.cwd || '').trim(); out.env = {};
+          for (var k in m.env) { if (!m.env[k]) { dd.setError('Choose a credential for ' + k + ', or remove it.'); return; } out.env[k] = m.env[k]; }
+        }
+        b.disabled = true;
+        dd.setStatus('Saving and connecting…');
+        call('mcp', 'add_server', { server: out }, function(r) {
+          b.disabled = false;
+          var e = fail(r);
+          if (e) { dd.setStatus('Connects when you save'); dd.setError(e); return; }
+          var id = r.id || (r.server && r.server.id);
+          dd.close();
+          toast((editing ? 'Saved ' : 'Added ') + out.name + '.');
+          if (id) { delete TOOLS[id]; call('mcp', 'connect', { id: id }, function() { reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); }); }); }
+          reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
+        });
+      } }] });
+}
 
 // ---------------------------------------------------------------- page keys
 
