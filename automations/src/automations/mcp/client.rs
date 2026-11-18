@@ -125,6 +125,181 @@ pub fn redact(text: &str, secrets: &[(String, String)]) -> String {
     crate::automations::engine::check::redact(text, secrets)
 }
 
+// ---- errors: a plain sentence, with the raw text as detail ----
+//
+// An error string may carry the raw transport text after DETAIL_SEP: the
+// commands answer the sentence in msg (or error) and the raw text in
+// detail, which the UI shows only with the details switch on. Strings
+// without DETAIL_SEP have no detail.
+
+pub const DETAIL_SEP: char = '\u{1e}';
+
+/// A sentence with the raw text behind it.
+pub fn with_detail(sentence: &str, raw: &str) -> String {
+    if raw.is_empty() { sentence.to_string() } else { format!("{}{}{}", sentence, DETAIL_SEP, raw) }
+}
+
+/// (sentence, raw detail or "").
+pub fn split_detail(e: &str) -> (String, String) {
+    match e.split_once(DETAIL_SEP) {
+        Some((s, d)) => (s.to_string(), d.to_string()),
+        None => (e.to_string(), String::new()),
+    }
+}
+
+/// {status: err, msg: the sentence, detail: the raw text}.
+pub fn mcp_reply_err(e: &str) -> DataObject {
+    let (msg, detail) = split_detail(e);
+    let mut o = reply_err(&msg);
+    o.put_string("detail", &detail);
+    o
+}
+
+/// An error and every cause under it (reqwest's own text stops at "error
+/// sending request"; the reason, such as a refused connection, is a source).
+pub fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = e.to_string();
+    add_sources(&mut out, e);
+    out
+}
+
+fn add_sources(out: &mut String, e: &(dyn std::error::Error + 'static)) {
+    let mut cur = e.source();
+    while let Some(s) = cur {
+        let t = s.to_string();
+        if !t.is_empty() && !out.contains(&t) {
+            out.push_str(": ");
+            out.push_str(&t);
+        }
+        cur = s.source();
+    }
+}
+
+/// rmcp keeps the HTTP client's error inside its transport error without
+/// making it a source; reach it so the cause (refused, DNS, TLS) is in
+/// the text.
+fn add_transport(out: &mut String, t: &rmcp::transport::DynamicTransportError) {
+    use rmcp::transport::streamable_http_client::StreamableHttpError;
+    let inner: &(dyn std::error::Error + Send + Sync + 'static) = t.error.as_ref();
+    if let Some(StreamableHttpError::Client(c)) = inner.downcast_ref::<StreamableHttpError<reqwest::Error>>() {
+        add_sources(out, c);
+    } else {
+        add_sources(out, inner);
+    }
+}
+
+/// The raw text of a failed initialize, with its causes.
+pub fn init_chain(e: &rmcp::service::ClientInitializeError) -> String {
+    let mut out = error_chain(e);
+    if let rmcp::service::ClientInitializeError::TransportError { error, .. } = e {
+        add_transport(&mut out, error);
+    }
+    out
+}
+
+/// The raw text of a failed request (tools/list, tools/call), with causes.
+pub fn service_chain(e: &ServiceError) -> String {
+    let mut out = error_chain(e);
+    if let ServiceError::TransportSend(t) = e {
+        add_transport(&mut out, t);
+    }
+    out
+}
+
+/// The host part of a URL, for sentences.
+pub fn host_of(url: &str) -> String {
+    reqwest::Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h.to_string())).unwrap_or_else(|| url.to_string())
+}
+
+/// An HTTP status the server answered, read from the raw error text.
+/// rmcp writes it as "HTTP 404 Not Found" or "HTTP 500".
+pub fn http_status_in(low: &str) -> Option<u16> {
+    for (i, _) in low.match_indices("http ") {
+        let rest = &low[i + 5..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if digits.len() == 3 {
+            if let Ok(n) = digits.parse::<u16>() {
+                if (100..600).contains(&n) {
+                    return Some(n);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Why a TLS connection failed, in words (rustls names the reason with an
+/// identifier such as UnknownIssuer; the identifier stays in the detail).
+pub fn tls_reason(raw: &str) -> String {
+    let low = raw.to_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| low.contains(x));
+    if has(&["invalidcontenttype", "corrupt message", "wrong version number"]) {
+        return "the server there doesn't speak TLS (is the address http rather than https?)".to_string();
+    }
+    if has(&["unknownissuer", "causedasendentity", "self-signed", "self signed", "selfsigned"]) {
+        return "its certificate isn't signed by an authority this computer trusts".to_string();
+    }
+    if has(&["notvalidforname", "notvalidfornamecontext", "hostname mismatch"]) {
+        return "its certificate is for a different name".to_string();
+    }
+    if has(&["expired"]) {
+        return "its certificate has expired".to_string();
+    }
+    if has(&["notvalidyet"]) {
+        return "its certificate isn't valid yet".to_string();
+    }
+    if has(&["revoked"]) {
+        return "its certificate was revoked".to_string();
+    }
+    if has(&["handshake failure", "received fatal alert", "protocolversion", "peerincompatible"]) {
+        return "the server and this computer couldn't agree on a secure connection".to_string();
+    }
+    raw.rsplit(": ").next().unwrap_or(raw).trim().trim_end_matches('.').to_string()
+}
+
+/// The plain sentence for a raw connection, listing or call error.
+/// `stderr` is a stdio server's first stderr line ("" if none), `secs` the
+/// time limit that applied, `fallback` the sentence when no cause is known.
+pub fn plain_error(def: &ServerDef, raw: &str, stderr: &str, secs: u64, fallback: &str) -> String {
+    let low = raw.to_lowercase();
+    let label = def.label();
+    let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
+    if def.transport == "stdio" {
+        let stopped = !stderr.trim().is_empty()
+            || has(&["connection closed", "transport closed", "unexpected end of file", "eof", "broken pipe", "process exited", "exit status"]);
+        if stopped {
+            let first = stderr.trim();
+            return if first.is_empty() {
+                format!("{} stopped without saying why.", def.command)
+            } else {
+                format!("{} stopped: {}.", def.command, first.trim_end_matches('.'))
+            };
+        }
+    }
+    if has(&["timed out", "timeout", "deadline has elapsed"]) {
+        return format!("{} didn't answer within {} s.", label, secs);
+    }
+    if has(&["connection refused", "actively refused", "os error 111)", "os error 61)", "os error 10061)"]) {
+        return format!("Couldn't reach {}: nothing is listening there.", def.url);
+    }
+    if has(&["dns error", "failed to lookup address", "name or service not known", "nodename nor servname", "no such host is known", "name resolution", "no address associated"]) {
+        return format!("Couldn't find {}.", host_of(&def.url));
+    }
+    if has(&["invalid peer certificate", "certificate", "tls handshake", "handshake failure", "invalidcontenttype", "corrupt message", "received fatal alert", "tls"]) {
+        return format!("The secure connection to {} failed: {}.", host_of(&def.url), tls_reason(raw));
+    }
+    let status = http_status_in(&low);
+    let auth = matches!(status, Some(401) | Some(403)) || has(&["auth required", "authrequired", "authorization required", "unauthorized", "forbidden"]);
+    if auth && def.auth_kind != "oauth" {
+        return format!("{} refused the credentials.", label);
+    }
+    if let Some(code) = status {
+        let reason = http::StatusCode::from_u16(code).ok().and_then(|s| s.canonical_reason()).unwrap_or("");
+        return format!("{} answered {} {}.", label, code, reason).replace(" .", ".");
+    }
+    fallback.to_string()
+}
+
 // ---- server definitions ----
 
 static DEFS_LOCK: Mutex<()> = Mutex::new(());
@@ -550,15 +725,28 @@ pub fn append_log(dir: &Path, id: &str, line: &str) {
     }
 }
 
-fn describe_init_error(def: &ServerDef, e: &str) -> String {
-    let low = e.to_lowercase();
-    if low.contains("401") || low.contains("unauthorized") || low.contains("auth required") || low.contains("authrequired") {
-        return format!("{} asked for sign-in (HTTP 401). Save its token in the vault and choose it as the server's auth.", def.label());
+/// A failed connection: the plain sentence (or, for an OAuth server whose
+/// sign-in was refused, "Sign in again: ..."), with the raw text as detail.
+fn init_error(def: &ServerDef, raw: &str, stderr: &str) -> String {
+    let again = oauth_error(def, raw);
+    let sentence = if again.starts_with(SIGN_IN_AGAIN) {
+        again
+    } else {
+        plain_error(def, raw, stderr, CONNECT_SECS, &format!("Couldn't connect to {}.", def.label()))
+    };
+    with_detail(&sentence, raw)
+}
+
+/// The first line a stdio server wrote to stderr, waiting a moment for it
+/// (the process may have just exited).
+async fn first_stderr(first: &Arc<Mutex<Option<String>>>) -> String {
+    for _ in 0..10 {
+        if let Some(l) = first.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            return l;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    if low.contains("403") || low.contains("forbidden") {
-        return format!("{} refused the token (HTTP 403). Check that the token in the vault is right and has the needed permissions.", def.label());
-    }
-    format!("Could not connect to {}: {}", def.label(), e)
+    String::new()
 }
 
 /// Starts a connection: resolves the server's secrets from the vault,
@@ -605,14 +793,14 @@ async fn start(def: &ServerDef, stale: Arc<AtomicBool>) -> Result<(Svc, Option<u
                 let transport = StreamableHttpClientTransport::with_client(rmcp::transport::AuthClient::new(http, manager), cfg);
                 return match tokio::time::timeout(limit, handler.serve(transport)).await {
                     Err(_) => Err(timed_out()),
-                    Ok(Err(e)) => Err(redact(&oauth_error(def, &describe_init_error(def, &e.to_string())), &secrets)),
+                    Ok(Err(e)) => Err(redact(&init_error(def, &init_chain(&e), ""), &secrets)),
                     Ok(Ok(svc)) => Ok((svc, None, secrets)),
                 };
             }
             let transport = StreamableHttpClientTransport::from_config(cfg);
             match tokio::time::timeout(limit, handler.serve(transport)).await {
                 Err(_) => Err(timed_out()),
-                Ok(Err(e)) => Err(redact(&describe_init_error(def, &e.to_string()), &secrets)),
+                Ok(Err(e)) => Err(redact(&init_error(def, &init_chain(&e), ""), &secrets)),
                 Ok(Ok(svc)) => Ok((svc, None, secrets)),
             }
         }
@@ -643,22 +831,35 @@ async fn start(def: &ServerDef, stale: Arc<AtomicBool>) -> Result<(Svc, Option<u
                 .spawn()
                 .map_err(|e| format!("Could not start {}: {}", def.command, e))?;
             let pid = proc.id();
+            let first: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
             if let Some(err) = stderr {
                 let id = def.id.clone();
                 let sec = secrets.clone();
                 let d = dir.clone();
+                let first = first.clone();
                 tokio::spawn(async move {
                     use tokio::io::AsyncBufReadExt;
                     let mut lines = tokio::io::BufReader::new(err).lines();
                     while let Ok(Some(l)) = lines.next_line().await {
-                        append_log(&d, &id, &redact(&l, &sec));
+                        let l = redact(&l, &sec);
+                        {
+                            let mut f = first.lock().unwrap_or_else(|e| e.into_inner());
+                            if f.is_none() && !l.trim().is_empty() {
+                                *f = Some(l.trim().chars().take(300).collect());
+                            }
+                        }
+                        append_log(&d, &id, &l);
                     }
                 });
             }
             append_log(&dir, &def.id, &format!("-- started {} (pid {})", def.command, pid.map(|p| p.to_string()).unwrap_or_default()));
             match tokio::time::timeout(limit, handler.serve(proc)).await {
                 Err(_) => Err(timed_out()),
-                Ok(Err(e)) => Err(redact(&describe_init_error(def, &e.to_string()), &secrets)),
+                Ok(Err(e)) => {
+                    let raw = init_chain(&e);
+                    let line = first_stderr(&first).await;
+                    Err(redact(&init_error(def, &raw, &line), &secrets))
+                }
                 Ok(Ok(svc)) => Ok((svc, pid, secrets)),
             }
         }
@@ -768,7 +969,7 @@ pub fn stop(id: &str) {
 /// What `servers` shows about a connection, without connecting.
 pub fn status(def: &ServerDef) -> Value {
     let c = conns().get(&def.id).cloned();
-    let mut st = json!({"connected": false, "state": if def.enabled { "not connected" } else { "off" }, "server_name": "", "server_version": "", "protocol_version": "", "tool_count": null, "last_error": "", "process_id": null});
+    let mut st = json!({"connected": false, "state": if def.enabled { "not connected" } else { "off" }, "server_name": "", "server_version": "", "protocol_version": "", "tool_count": null, "last_error": "", "last_error_detail": "", "process_id": null});
     let c = match c {
         Some(c) => c,
         None => return st,
@@ -799,7 +1000,9 @@ pub fn status(def: &ServerDef) -> Value {
     if g.svc.as_ref().map(dead).unwrap_or(false) && err.is_empty() {
         err = format!("{} stopped; it is started again on next use.", def.label());
     }
-    st["last_error"] = json!(err);
+    let (sentence, detail) = split_detail(&err);
+    st["last_error"] = json!(sentence);
+    st["last_error_detail"] = json!(detail);
     st
 }
 
@@ -845,7 +1048,13 @@ async fn tools_async(def: &ServerDef, refresh: bool) -> Result<(Vec<Value>, bool
     }
     let list = match tokio::time::timeout(Duration::from_secs(30), peer.list_all_tools()).await {
         Err(_) => return Err(format!("{} didn't list its tools within 30 s.", def.label())),
-        Ok(Err(e)) => return Err(format!("{} couldn't list its tools: {}", def.label(), e)),
+        Ok(Err(e)) => {
+            let raw = service_chain(&e);
+            let sentence = plain_error(def, &raw, "", 30, &format!("{} couldn't list its tools.", def.label()));
+            let c = conn(&def.id);
+            let g = c.lock().await;
+            return Err(redact(&with_detail(&sentence, &raw), &g.secrets));
+        }
         Ok(Ok(l)) => l,
     };
     let tools: Vec<Value> = list.iter().map(|t| tool_entry(&serde_json::to_value(t).unwrap_or(Value::Null))).collect();
@@ -1062,7 +1271,8 @@ pub fn call(def: &ServerDef, tool: &str, args: Value, want_fp: Option<String>, t
                 Err(_) => {
                     let mut m = Map::new();
                     m.insert("ok".into(), json!(false));
-                    m.insert("error".into(), json!(format!("{} on {} timed out after {} s.", tool, d.label(), timeout.as_secs())));
+                    m.insert("error".into(), json!(format!("{} didn't answer within {} s.", d.label(), timeout.as_secs())));
+                    m.insert("detail".into(), json!(format!("no answer to tools/call {} within {} s", tool, timeout.as_secs())));
                     m.insert("structured".into(), Value::Null);
                     m.insert("text".into(), json!(""));
                     m.insert("content".into(), json!([]));
@@ -1076,8 +1286,15 @@ pub fn call(def: &ServerDef, tool: &str, args: Value, want_fp: Option<String>, t
                 Ok(Err(e)) => {
                     let c = conn(&d.id);
                     let mut g = c.lock().await;
-                    let msg = oauth_error(&d, &format!("Calling {} on {} failed: {}", tool, d.label(), e));
-                    if msg.starts_with(SIGN_IN_AGAIN) {
+                    let raw = service_chain(&e);
+                    let again = oauth_error(&d, &raw);
+                    let sentence = if again.starts_with(SIGN_IN_AGAIN) {
+                        again
+                    } else {
+                        plain_error(&d, &raw, "", timeout.as_secs(), &format!("Calling {} on {} failed.", tool, d.label()))
+                    };
+                    let msg = with_detail(&sentence, &raw);
+                    if sentence.starts_with(SIGN_IN_AGAIN) {
                         g.last_error = msg.clone();
                     }
                     return Err(redact(&msg, &g.secrets));
@@ -1608,7 +1825,75 @@ pub fn self_checks() -> Vec<(String, bool)> {
     check("authorization errors on an OAuth server say Sign in again", oauth_error(&d, "Calling x failed: Authorization required").starts_with(SIGN_IN_AGAIN) && oauth_error(&d, "Transport send error: Auth required").starts_with(SIGN_IN_AGAIN) && !oauth_error(&d, "Calling x failed: timeout").starts_with(SIGN_IN_AGAIN));
 
     check("backoff is 1, 2, 4 ... and at most 60 s", backoff_secs(1) == 1 && backoff_secs(2) == 2 && backoff_secs(3) == 4 && backoff_secs(10) == 60);
+    for (case, got, want) in error_mapping_cases() {
+        check(&format!("error sentence: {}", case), got == want);
+    }
+    let (s, d) = split_detail(&with_detail("Couldn't find x.", "dns error"));
+    check("an error splits into its sentence and its detail", s == "Couldn't find x." && d == "dns error" && split_detail("plain").1.is_empty());
     out
+}
+
+/// The error mapping against raw texts recorded from real failures with
+/// rmcp 3.10 / reqwest / rustls on Linux (2026-11-19, local fakes), plus
+/// the same causes in the macOS and Windows wording of the OS. Each is
+/// (case, sentence produced, sentence wanted).
+pub fn error_mapping_cases() -> Vec<(String, String, String)> {
+    const W: &str = "Send message error Transport [rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<reqwest::async_impl::client::Client>>] error: ";
+    let http = |name: &str, url: &str| ServerDef { id: "s".into(), name: name.into(), transport: "http".into(), url: url.into(), ..Default::default() };
+    let stdio = ServerDef { id: "s".into(), name: "Crashy".into(), transport: "stdio".into(), command: "sh".into(), ..Default::default() };
+    let oauth = ServerDef { auth_kind: "oauth".into(), ..http("Signed", "https://mcp.example.com/mcp") };
+    let fb = "FALLBACK";
+    let mut v: Vec<(String, String, String)> = Vec::new();
+    let mut case = |name: &str, def: &ServerDef, raw: String, stderr: &str, want: &str| {
+        v.push((name.to_string(), plain_error(def, &raw, stderr, 15, fb), want.to_string()));
+    };
+    let refused = http("QA remote", "http://127.0.0.1:9/mcp");
+    case("refused (Linux, recorded)", &refused,
+        format!("{}Client error: error sending request for url (http://127.0.0.1:9/mcp), when send initialize request: client error (Connect): tcp connect error: Connection refused (os error 111)", W), "",
+        "Couldn't reach http://127.0.0.1:9/mcp: nothing is listening there.");
+    case("refused (macOS)", &refused, format!("{}Client error: error sending request for url (http://127.0.0.1:9/mcp), when send initialize request: client error (Connect): tcp connect error: Connection refused (os error 61)", W), "",
+        "Couldn't reach http://127.0.0.1:9/mcp: nothing is listening there.");
+    case("refused (Windows)", &refused, format!("{}Client error: error sending request for url (http://127.0.0.1:9/mcp), when send initialize request: client error (Connect): tcp connect error: No connection could be made because the target machine actively refused it. (os error 10061)", W), "",
+        "Couldn't reach http://127.0.0.1:9/mcp: nothing is listening there.");
+    let nowhere = http("Nowhere", "http://no-such-host.invalid/mcp");
+    case("DNS (Linux, recorded)", &nowhere,
+        format!("{}Client error: error sending request for url (http://no-such-host.invalid/mcp), when send initialize request: client error (Connect): dns error: error resolving DNS: failed to lookup address information: Name or service not known", W), "",
+        "Couldn't find no-such-host.invalid.");
+    case("DNS (macOS)", &nowhere, format!("{}Client error: error sending request for url (http://no-such-host.invalid/mcp), when send initialize request: client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known", W), "",
+        "Couldn't find no-such-host.invalid.");
+    case("DNS (Windows)", &nowhere, format!("{}Client error: error sending request for url (http://no-such-host.invalid/mcp), when send initialize request: client error (Connect): dns error: No such host is known. (os error 11001)", W), "",
+        "Couldn't find no-such-host.invalid.");
+    case("TLS to a plain HTTP port (recorded)", &http("Plain", "https://127.0.0.1:34283/mcp"),
+        format!("{}Client error: error sending request for url (https://127.0.0.1:34283/mcp), when send initialize request: client error (Connect): received corrupt message of type InvalidContentType", W), "",
+        "The secure connection to 127.0.0.1 failed: the server there doesn't speak TLS (is the address http rather than https?).");
+    case("TLS self-signed certificate (recorded)", &http("Selfsigned", "https://localhost:34286/mcp"),
+        format!("{}Client error: error sending request for url (https://localhost:34286/mcp), when send initialize request: client error (Connect): invalid peer certificate: Other(OtherError(CaUsedAsEndEntity))", W), "",
+        "The secure connection to localhost failed: its certificate isn't signed by an authority this computer trusts.");
+    case("TLS unknown issuer", &http("Corp", "https://mcp.example.com/mcp"),
+        format!("{}Client error: error sending request for url (https://mcp.example.com/mcp), when send initialize request: client error (Connect): invalid peer certificate: UnknownIssuer", W), "",
+        "The secure connection to mcp.example.com failed: its certificate isn't signed by an authority this computer trusts.");
+    case("TLS wrong name", &http("Corp", "https://mcp.example.com/mcp"),
+        format!("{}Client error: error sending request for url (https://mcp.example.com/mcp), when send initialize request: client error (Connect): invalid peer certificate: NotValidForName", W), "",
+        "The secure connection to mcp.example.com failed: its certificate is for a different name.");
+    case("401 (recorded)", &http("Locked", "http://127.0.0.1:34281/mcp"),
+        format!("{}unexpected server response: HTTP 401 Unauthorized: , when send initialize request", W), "", "Locked refused the credentials.");
+    case("401 with a WWW-Authenticate challenge (recorded)", &http("No auth", "http://127.0.0.1:34281/mcp"),
+        format!("{}Auth required, when send initialize request: authorization required: Bearer", W), "", "No auth refused the credentials.");
+    case("403 (recorded)", &http("Forbidden", "http://127.0.0.1:34282/mcp"),
+        format!("{}unexpected server response: HTTP 403 Forbidden: , when send initialize request", W), "", "Forbidden refused the credentials.");
+    case("500 (recorded)", &http("Broken", "http://127.0.0.1:34283/mcp"),
+        format!("{}HTTP 500, when send initialize request", W), "", "Broken answered 500 Internal Server Error.");
+    case("404 (recorded)", &http("Missing", "http://127.0.0.1:34284/mcp"),
+        format!("{}unexpected server response: HTTP 404 Not Found: , when send initialize request", W), "", "Missing answered 404 Not Found.");
+    case("a port number is not a status", &http("Odd", "http://127.0.0.1:4010/mcp"),
+        format!("{}Client error: error sending request for url (http://127.0.0.1:4010/mcp), when send initialize request: client error (Connect): something new", W), "", fb);
+    case("401 on an OAuth server is not \"refused the credentials\"", &oauth,
+        format!("{}unexpected server response: HTTP 401 Unauthorized: , when send initialize request", W), "", "Signed answered 401 Unauthorized.");
+    case("timeout", &http("Silent", "http://127.0.0.1:34285/mcp"), "Transport send error: request timeout after 15s".to_string(), "", "Silent didn't answer within 15 s.");
+    case("stdio exit with stderr (recorded)", &stdio, "connection closed: initialize response".to_string(), "boom: missing config file",
+        "sh stopped: boom: missing config file.");
+    case("stdio exit without stderr", &stdio, "connection closed: initialize response".to_string(), "", "sh stopped without saying why.");
+    v
 }
 
 #[cfg(test)]
@@ -1616,7 +1901,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn error_sentences() {
+        for (case, got, want) in error_mapping_cases() {
+            assert_eq!(got, want, "{}", case);
+        }
+        let d = ServerDef { id: "s".into(), name: "Remote".into(), auth_kind: "oauth".into(), transport: "http".into(), ..Default::default() };
+        let e = init_error(&d, "Transport send error: Auth required", "");
+        assert!(e.starts_with(SIGN_IN_AGAIN), "{}", e);
+        assert_eq!(split_detail(&e).1, "Transport send error: Auth required");
+    }
+
+    fn init() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| { ndata::init(); });
+    }
+
+    #[test]
     fn self_checks_pass() {
+        // The checks build DataObjects (the sign-in page).
+        init();
         for (name, ok) in self_checks() {
             assert!(ok, "{}", name);
         }

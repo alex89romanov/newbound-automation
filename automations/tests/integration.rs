@@ -301,3 +301,51 @@ fn i03_mcp_steps_and_a_changed_fingerprint() {
         {"id": "s1", "kind": "mcp", "params": {"server": server}}]}).to_string()), ("regenerate_token", "false")]);
     assert!(r.json().get_string("msg").contains("needs the tool"), "{}", r.text());
 }
+
+fn mcp_raw(c: &mut Client, cmd: &str, args: Value) -> Value {
+    let r = c.exec_cmd("automations", "mcp", cmd, &args.to_string());
+    serde_json::from_str(r.text().trim()).unwrap()
+}
+
+/// MCP connection errors are a plain sentence in msg (and in servers'
+/// last_error), with the raw transport text in detail.
+#[test]
+fn i04_mcp_connection_errors_are_sentences_with_detail() {
+    let inst = start();
+    let mut c = inst.login_admin();
+    // A port nothing listens on.
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let url = format!("http://127.0.0.1:{}/mcp", port);
+    let added = mcp(&mut c, "add_server", json!({"server": {"name": "QA remote", "transport": "http", "url": url}, "nn_sessionid": ""}));
+    let id = added["id"].as_str().unwrap().to_string();
+    let want = format!("Couldn't reach {}: nothing is listening there.", url);
+    for (cmd, args) in [("connect", json!({"id": id})), ("tools", json!({"server": id, "refresh": true}))] {
+        let r = mcp_raw(&mut c, cmd, args);
+        assert_eq!(r["status"], json!("err"), "{}", r);
+        assert_eq!(r["msg"], json!(want), "{}: {}", cmd, r);
+        let detail = r["detail"].as_str().unwrap_or("");
+        assert!(detail.contains("when send initialize request") && detail.to_lowercase().contains("refused"), "{}: {}", cmd, detail);
+    }
+    let all = mcp(&mut c, "servers", json!({}));
+    let st = &all["servers"].as_array().unwrap().iter().find(|s| s["id"] == json!(id)).unwrap()["status"];
+    assert_eq!(st["last_error"], json!(want), "{}", st);
+    assert!(st["last_error_detail"].as_str().unwrap().to_lowercase().contains("refused"), "{}", st);
+
+    // An MCP step against it fails with the sentence.
+    let a = save(&mut c, &json!({"name": "Remote tool", "steps": [{"id": "s1", "kind": "mcp",
+        "params": {"server": id, "tool": "echo", "args": {}}}]}));
+    let rid = run_now(&mut c, &a, "");
+    let run = wait(&mut c, &rid);
+    assert_eq!(run.get_string("status"), "failed");
+    assert_eq!(step(&run, 0).get_string("error"), want);
+
+    // A stdio server that exits: its command and first stderr line.
+    #[cfg(unix)]
+    {
+        let added = mcp(&mut c, "add_server", json!({"server": {"name": "Crashy", "transport": "stdio", "command": "sh",
+            "args": ["-c", "echo 'boom: missing config file' >&2; exit 3"]}, "nn_sessionid": ""}));
+        let r = mcp_raw(&mut c, "connect", json!({"id": added["id"]}));
+        assert_eq!(r["msg"], json!("sh stopped: boom: missing config file."), "{}", r);
+        assert!(r["detail"].as_str().unwrap().contains("connection closed"), "{}", r);
+    }
+}

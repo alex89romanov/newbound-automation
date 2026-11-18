@@ -56,7 +56,7 @@ let def = match server_def(&id) {
 };
 let info = match crate::automations::mcp::client::connect(&def) {
     Ok(i) => i,
-    Err(e) => return reply_err(&e),
+    Err(e) => return mcp_reply_err(&e),
 };
 let si = info.get("serverInfo").cloned().unwrap_or(Value::Null);
 let st = status(&def);

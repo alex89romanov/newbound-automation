@@ -58,7 +58,7 @@ let def = match server_def(&server) {
 };
 let (list, cached) = match crate::automations::mcp::client::tools(&def, flag(&refresh)) {
     Ok(x) => x,
-    Err(e) => return reply_err(&e),
+    Err(e) => return mcp_reply_err(&e),
 };
 let mut o = DataObject::new();
 o.put_string("server", &server);
