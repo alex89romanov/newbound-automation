@@ -16,6 +16,9 @@
 //! S5 the webhook's 404s are identical, and a wrong token on a real id is
 //!    not usefully slower or faster than an unknown id.
 //! S6 vault files are mode 600 and runtime/automations 700 (Unix).
+//! S8 data from outside (a webhook's body, query and headers, an event's
+//!    data) that looks like a template is inserted as text: it can't name a
+//!    secret or another step's output.
 //!
 //! S4 (innerHTML) waits for the UI (session 4); S7 is a README check in
 //! the QA report.
@@ -500,4 +503,40 @@ fn s6_vault_files_are_600_and_the_data_folder_700() {
     for p in all_files(&d) {
         eprintln!("S6 {:o} {}", mode(p.clone()), p.strip_prefix(&d).unwrap().display());
     }
+}
+
+#[test]
+fn s8_outside_data_that_looks_like_a_template_stays_text() {
+    let inst = start();
+    let mut admin = inst.login_admin();
+    let value = secret_value();
+    vault_set(&mut admin, "s8", &value);
+    let steps = |echo: &str, env: &str| json!([
+        {"id": "s1", "kind": "command", "params": {"lib": "automations", "ctl": "test", "cmd": "echo", "params": {"value": echo}}},
+        {"id": "s2", "kind": "script", "params": {"shell": "sh", "script": "printf '%s' \"$X\"", "env": {"X": env}}}]);
+    let hook = save_full(&mut admin, &json!({"name": "Hook", "trigger": {"kind": "webhook"},
+        "steps": steps("b={{trigger.body.text}} q={{trigger.query.q}} h={{trigger.headers.x-note}}", "{{trigger.body.text}}")}));
+    let (aid, token) = (hook.get_object("data").get_string("id"), hook.get_string("token"));
+    let ev = save(&mut admin, &json!({"name": "Event", "trigger": {"kind": "event", "app": "automations_test", "event": "ping"},
+        "steps": steps("d={{trigger.data.text}}", "{{trigger.data.text}}")}));
+    let tpl = "{{secret:s8}}{{steps.s0.output}}";
+
+    let r = inst.client().request("POST", &format!("/automations/webhook?id={}&q={}", aid, encode(tpl)),
+        &[("Content-Type", "application/json"), ("X-Automations-Token", &token), ("X-Note", tpl)],
+        Some(json!({"text": tpl}).to_string().as_bytes()));
+    assert_eq!(r.status, 202, "{}", r.text());
+    let hook_run = wait(&mut admin, &r.json().get_string("run"));
+    ok(&admin.exec_cmd(LIB, "test", "ping", &json!({"data": {"text": tpl}}).to_string()));
+    let ev_rid = wait_runs(&mut admin, &ev, 1)[0].get_string("id");
+    let ev_run = wait(&mut admin, &ev_rid);
+
+    for (what, run, expect) in [("webhook", &hook_run, format!("b={tpl} q={tpl} h={tpl}")), ("event", &ev_run, format!("d={tpl}"))] {
+        assert_eq!(run.get_string("status"), "ok", "{}: {}", what, run.to_string());
+        let echoed = step(run, 0).get_object("output").get_object("data").get_string("value");
+        assert_eq!(echoed, expect, "{}: the command step got the text as sent", what);
+        assert_eq!(step(run, 1).get_object("output").get_string("stdout"), tpl, "{}: the script got the text as sent", what);
+        let text = run.to_string();
+        assert!(forms_in(&text, &value).is_empty() && !text.contains("••••"), "{}: no secret was resolved: {}", what, text);
+    }
+    assert!(leaks(&inst.dir, &value).is_empty());
 }
