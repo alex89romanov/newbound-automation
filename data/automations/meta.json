@@ -1,0 +1,1 @@
+{"cargo":{"crate_types":["dylib"],"dependencies":{},"ffi":true},"desc":"Automations: triggers start a list of steps (commands, scripts, HTTP requests, MCP tools); every run is recorded.","groups":"anonymous","readers":["anonymous"],"root":"automations","username":"system","writers":[]}
