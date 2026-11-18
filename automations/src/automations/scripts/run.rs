@@ -330,83 +330,30 @@ pub fn url_encode(s: &str) -> String {
     out
 }
 
-/// Every form of the secrets to mask, longest first. Values shorter than
-/// four characters are never masked (the vault refuses them anyway).
-pub fn mask_needles(secrets: &[String]) -> Vec<Vec<u8>> {
-    let mut v: Vec<String> = Vec::new();
-    for s in secrets {
-        if s.chars().count() < 4 {
-            continue;
-        }
-        let std64 = base64_std(s);
-        let forms = [s.clone(), std64.trim_end_matches('=').to_string(), std64, base64_url(s), url_encode(s), url_encode(s).replace("%20", "+")];
-        for f in forms {
-            if f.len() >= 4 && !v.contains(&f) {
-                v.push(f);
-            }
-        }
-    }
-    v.sort_by(|a, b| b.len().cmp(&a.len()));
-    v.into_iter().map(|s| s.into_bytes()).collect()
-}
-
-fn find_from(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    if needle.is_empty() || hay.len() < needle.len() || from > hay.len() - needle.len() {
-        return None;
-    }
-    let first = needle[0];
-    let mut i = from;
-    while i + needle.len() <= hay.len() {
-        if hay[i] == first && &hay[i..i + needle.len()] == needle {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-
-pub fn mask_bytes(input: &[u8], needles: &[Vec<u8>]) -> Vec<u8> {
-    let mut cur = input.to_vec();
-    for n in needles {
-        if find_from(&cur, n, 0).is_none() {
-            continue;
-        }
-        let mut out = Vec::with_capacity(cur.len());
-        let mut i = 0;
-        while let Some(p) = find_from(&cur, n, i) {
-            out.extend_from_slice(&cur[i..p]);
-            out.extend_from_slice(MASK.as_bytes());
-            i = p + n.len();
-        }
-        out.extend_from_slice(&cur[i..]);
-        cur = out;
-    }
-    cur
-}
-
 /// `text` with every secret (and its base64 and URL-encoded forms) replaced
-/// by ••••.
+/// by ••••. The masking itself is the engine's redaction
+/// (crate::automations::engine::check::redact), with no names.
 pub fn mask(text: &str, secrets: &[String]) -> String {
-    let needles = mask_needles(secrets);
-    if needles.is_empty() {
-        return text.to_string();
-    }
-    String::from_utf8_lossy(&mask_bytes(text.as_bytes(), &needles)).to_string()
+    crate::automations::engine::check::redact(text, &unnamed(secrets))
+}
+
+fn unnamed(secrets: &[String]) -> Vec<(String, String)> {
+    secrets.iter().map(|v| (String::new(), v.clone())).collect()
 }
 
 /// Masks a stream that arrives in chunks: holds back the last
 /// (longest needle - 1) bytes so a secret split across two chunks is still
 /// caught.
 pub struct Masker {
-    needles: Vec<Vec<u8>>,
+    needles: Vec<(Vec<u8>, Vec<u8>)>,
     hold: usize,
     pending: Vec<u8>,
 }
 
 impl Masker {
     pub fn new(secrets: &[String]) -> Masker {
-        let needles = mask_needles(secrets);
-        let hold = needles.iter().map(|n| n.len()).max().unwrap_or(1).saturating_sub(1);
+        let needles = crate::automations::engine::check::redaction_needles(&unnamed(secrets));
+        let hold = needles.iter().map(|n| n.0.len()).max().unwrap_or(1).saturating_sub(1);
         Masker { needles, hold, pending: Vec::new() }
     }
 
@@ -415,7 +362,7 @@ impl Masker {
             return chunk.to_vec();
         }
         self.pending.extend_from_slice(chunk);
-        let masked = mask_bytes(&self.pending, &self.needles);
+        let masked = crate::automations::engine::check::redact_bytes(&self.pending, &self.needles);
         let cut = masked.len().saturating_sub(self.hold);
         self.pending = masked[cut..].to_vec();
         masked[..cut].to_vec()
@@ -423,7 +370,7 @@ impl Masker {
 
     pub fn finish(&mut self) -> Vec<u8> {
         let rest = std::mem::take(&mut self.pending);
-        if self.needles.is_empty() { rest } else { mask_bytes(&rest, &self.needles) }
+        if self.needles.is_empty() { rest } else { crate::automations::engine::check::redact_bytes(&rest, &self.needles) }
     }
 }
 

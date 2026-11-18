@@ -270,41 +270,108 @@ pub fn url_encode(s: &str) -> String {
     out
 }
 
-/// Replaces every secret value (4 characters or more) in text, and its
-/// base64 and URL-encoded forms, with ••••(name). Longer values first, so
-/// one secret inside another is still hidden.
-pub fn redact(text: &str, secrets: &[(String, String)]) -> String {
-    let mut forms: Vec<(String, String)> = Vec::new();
+/// base64url without padding.
+pub fn b64url_nopad(bytes: &[u8]) -> String {
+    crate::automations::automations::save::b64url(bytes)
+}
+
+/// Percent-encoding of everything but the RFC 3986 unreserved characters
+/// (stricter than url_encode: also ! * ' ( ) ).
+pub fn url_encode_strict(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { out.push(b as char); } else { out += &format!("%{:02X}", b); }
+    }
+    out
+}
+
+pub const MASK: &str = "••••";
+
+/// What a hidden secret reads as: ••••(name), or •••• without a name.
+pub fn mask_label(name: &str) -> String {
+    if name.is_empty() { MASK.to_string() } else { format!("{}({})", MASK, name) }
+}
+
+/// THE redaction (shared by the engine, the script runner and the HTTP
+/// step): every form a secret value (4 characters or more) can take in
+/// text, paired with what replaces it, longest first so a secret inside
+/// another is still hidden. Forms: as is, base64 (with and without
+/// padding), base64url, URL-encoded (two alphabets, %20 and +), and as it
+/// appears inside JSON text.
+pub fn redaction_needles(secrets: &[(String, String)]) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     for (name, value) in secrets {
         if value.chars().count() < 4 {
             continue;
         }
-        let mask = format!("••••({})", name);
+        let label = mask_label(name).into_bytes();
         let b64 = b64std(value.as_bytes());
-        let mut variants = vec![value.clone(), b64.clone(), b64.trim_end_matches('=').to_string(), url_encode(value)];
-        variants.push(url_encode(value).replace("%20", "+"));
-        // As it appears inside JSON text.
-        let json = Data::DString(value.clone());
+        let mut forms = vec![value.clone(), b64.trim_end_matches('=').to_string(), b64.clone(),
+                             b64url_nopad(value.as_bytes())];
+        for enc in [url_encode(value), url_encode_strict(value)] {
+            forms.push(enc.replace("%20", "+"));
+            forms.push(enc);
+        }
         let mut tmp = DataObject::new();
-        tmp.set_property("v", json);
+        tmp.put_string("v", value);
         let js = tmp.to_string();
         if let (Some(a), Some(b)) = (js.find(":\""), js.rfind('"')) {
             if b > a + 2 {
-                variants.push(js[a + 2..b].to_string());
+                forms.push(js[a + 2..b].to_string());
             }
         }
-        for v in variants {
-            if v.chars().count() >= 4 && !forms.iter().any(|(x, _)| *x == v) {
-                forms.push((v, mask.clone()));
+        for f in forms {
+            if f.len() >= 4 && !out.iter().any(|(n, _)| n.as_slice() == f.as_bytes()) {
+                out.push((f.into_bytes(), label.clone()));
             }
         }
     }
-    forms.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
-    let mut out = text.to_string();
-    for (v, m) in forms {
-        out = out.replace(&v, &m);
-    }
+    out.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
     out
+}
+
+fn find_from(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if needle.is_empty() || hay.len() < needle.len() || from > hay.len() - needle.len() {
+        return None;
+    }
+    let mut i = from;
+    while i + needle.len() <= hay.len() {
+        if hay[i] == needle[0] && &hay[i..i + needle.len()] == needle {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// `redaction_needles` applied to bytes (for streams and logs).
+pub fn redact_bytes(input: &[u8], needles: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
+    let mut cur = input.to_vec();
+    for (n, label) in needles {
+        if find_from(&cur, n, 0).is_none() {
+            continue;
+        }
+        let mut out = Vec::with_capacity(cur.len());
+        let mut i = 0;
+        while let Some(p) = find_from(&cur, n, i) {
+            out.extend_from_slice(&cur[i..p]);
+            out.extend_from_slice(label);
+            i = p + n.len();
+        }
+        out.extend_from_slice(&cur[i..]);
+        cur = out;
+    }
+    cur
+}
+
+/// Replaces every form of every secret in text with ••••(name) (or ••••
+/// when the name is empty).
+pub fn redact(text: &str, secrets: &[(String, String)]) -> String {
+    let needles = redaction_needles(secrets);
+    if needles.is_empty() {
+        return text.to_string();
+    }
+    String::from_utf8_lossy(&redact_bytes(text.as_bytes(), &needles)).to_string()
 }
 
 /// `redact` applied to every string in a value (and object keys), into a
@@ -491,6 +558,53 @@ pub fn validate(rec: &DataObject, view: &View, cron_ok: &dyn Fn(&str) -> Result<
                     Data::DObject(_) | Data::DNull => {}
                     _ => problems.push(format!("{}: the command's params must be an object.", label)),
                 }
+            }
+        }
+
+        let literal = |k: &str| params.try_get_string(k).ok().filter(|v| !v.contains("{{"));
+        if kind == "script" {
+            let shells = crate::automations::scripts::run::SHELLS;
+            let shell = literal("shell").unwrap_or_default();
+            if !shell.is_empty() && !shells.contains(&shell.as_str()) {
+                problems.push(format!("{}: '{}' is not a shell this app knows ({}).", label, shell, shells.join(", ")));
+            }
+            if shell == "none" {
+                let ok = match params.try_get_property("argv") {
+                    Ok(Data::DArray(r)) => DataArray::get(r).len() > 0,
+                    Ok(Data::DString(s)) => s.contains("{{"),
+                    _ => false,
+                };
+                if !ok {
+                    problems.push(format!("{}: with shell none, the step needs argv (the program, then its arguments).", label));
+                }
+            } else if params.try_get_string("script").map(|s| s.trim().is_empty()).unwrap_or(true) {
+                problems.push(format!("{}: a script step needs a script.", label));
+            }
+        }
+        if kind == "http" {
+            let url = params.try_get_string("url").unwrap_or_default();
+            if url.trim().is_empty() {
+                problems.push(format!("{}: an HTTP step needs a url.", label));
+            } else if !url.contains("{{") {
+                if let Err(e) = crate::automations::http::request::check_url(&url) {
+                    problems.push(format!("{}: {}", label, e));
+                }
+            }
+            if let Some(m) = literal("method") {
+                if !crate::automations::http::request::METHODS.contains(&m.to_uppercase().as_str()) {
+                    problems.push(format!("{}: '{}' is not an HTTP method this step sends ({}).", label, m,
+                        crate::automations::http::request::METHODS.join(", ")));
+                }
+            }
+        }
+        if kind == "mcp" {
+            for k in ["server", "tool"] {
+                if params.try_get_string(k).map(|v| v.trim().is_empty()).unwrap_or(true) {
+                    problems.push(format!("{}: an MCP step needs the {}.", label, k));
+                }
+            }
+            if params.has("args") && !matches!(params.get_property("args"), Data::DObject(_) | Data::DNull | Data::DString(_)) {
+                problems.push(format!("{}: the tool's args must be an object.", label));
             }
         }
 
@@ -760,7 +874,9 @@ mod tests {
         assert!(resolve(&Data::DString("{{secret:nope}}".into()), &ctx(), &s).is_err());
         init();
         let t = DataObject::from_string(r#"{"env": {"A": "{{secret:pg}}", "B": "{{secret:x_1}}"}, "c": "{{secret:pg}}"}"#);
-        assert_eq!(secret_names(&Data::DObject(t.data_ref)), vec!["pg".to_string(), "x_1".to_string()]);
+        let mut names = secret_names(&Data::DObject(t.data_ref));
+        names.sort();
+        assert_eq!(names, vec!["pg".to_string(), "x_1".to_string()]);
     }
 
     #[test]
@@ -825,7 +941,7 @@ mod tests {
     fn unknown_commands_kinds_peers_and_secrets_are_named() {
         let p = check(r#"{"id":"a1","trigger":{"kind":"manual"},"on_failure":"gone","steps":[
             {"id":"s1","kind":"command","params":{"lib":"app","ctl":"app","cmd":"nope"}},
-            {"id":"s2","kind":"script","params":{}},
+            {"id":"s2","kind":"script","params":{"script":"echo"}},
             {"id":"s3","kind":"command","peer":"p1","params":{"lib":"x","ctl":"y","cmd":"z"}},
             {"id":"s4","kind":"condition","when":"{{secret:missing}} {{secret:pg}}","params":{}}]}"#);
         let all = p.join("\n");

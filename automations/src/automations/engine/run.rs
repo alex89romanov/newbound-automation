@@ -296,14 +296,29 @@ fn dispatch(kind: &str, peer: &str, params: &DataObject, owner: &str, timeout: D
                 args.put_string("automation_id", aid);
                 args.put_string("run_id", rid);
                 args.put_string("step_id", sid);
+            }
+            // Required text params of the runners: "" is the default shell.
+            if kind == "script" && !args.has("shell") { args.put_string("shell", ""); }
+            if kind == "http" && !args.has("method") { args.put_string("method", "GET"); }
+            if kind == "script" || kind == "http" {
+                // The resolved secret values, so the runner masks them in
+                // everything it returns, logs and fires.
                 let mut red = DataArray::new();
                 for (_, v) in secrets {
                     red.push_string(v);
                 }
                 args.put_array("redact", red);
             }
-            if !args.has("timeout_secs") {
-                args.put_int("timeout_secs", timeout.as_secs() as i64);
+            if kind == "mcp" {
+                // mcp.call refuses a tool whose fingerprint changed since the
+                // step was saved; null when the step has none.
+                for k in ["args", "fingerprint"] {
+                    if !args.has(k) { args.put_null(k); }
+                }
+            }
+            if !args.has("timeout_secs") || args.get_property("timeout_secs").is_null() {
+                let max = if kind == "mcp" { 600 } else { 86_400 };
+                args.put_int("timeout_secs", (timeout.as_secs() as i64).clamp(1, max));
             }
             ("automations".to_string(), ctl.to_string(), cmd.to_string(), args)
         }
@@ -313,19 +328,49 @@ fn dispatch(kind: &str, peer: &str, params: &DataObject, owner: &str, timeout: D
         return crate::automations::engine::run::run_on_peer(peer, owner, &lib, &ctl, &cmd, args, timeout);
     }
     // Give the step's own timeout a moment more, so a step that times out
-    // by itself (a script) answers before the engine gives up on it.
+    // by itself (a script, a request) answers before the engine gives up.
     let wait = if kind == "command" { timeout } else { timeout + Duration::from_secs(10) };
-    match call_as_owner(owner, &lib, &ctl, &cmd, args, wait) {
+    let res = match kind {
+        // Script and HTTP steps call the runners directly (their commands'
+        // functions), after the same owner check a command step gets.
+        "script" => call_fn_as_owner(owner, &lib, &ctl, &cmd, args, wait,
+            |a| crate::automations::scripts::run::run_script(&a)),
+        "http" => call_fn_as_owner(owner, &lib, &ctl, &cmd, args, wait,
+            |a| crate::automations::http::request::http_request(&a)),
+        _ => call_as_owner(owner, &lib, &ctl, &cmd, args, wait),
+    };
+    match res {
         Err(e) => {
-            if e.starts_with("Timed out") && kind == "script" && has_command("automations", "scripts", "cancel") {
-                let mut c = DataObject::new();
-                c.put_string("run_id", rid);
-                c.put_string("step_id", sid);
-                let _ = crate::automations::engine::check::call_command("automations", "scripts", "cancel", c);
+            if e.starts_with("Timed out") && kind == "script" {
+                crate::automations::scripts::run::cancel_step(rid, sid);
             }
             failed(&e)
         }
         Ok(reply) => outcome_of(&reply),
+    }
+}
+
+/// Runs a Rust function as if it were lib.ctl.cmd: the owner must be
+/// allowed to run that command; the function runs on its own thread and is
+/// waited for at most `timeout`.
+pub fn call_fn_as_owner(owner: &str, lib: &str, ctl: &str, cmd: &str, args: DataObject, timeout: Duration,
+                        f: fn(DataObject) -> DataObject) -> Result<DataObject, String> {
+    if !has_command(lib, ctl, cmd) {
+        return Err(format!("There is no command {}.{}.{} on this instance.", lib, ctl, cmd));
+    }
+    let command = flowlang::command::Command::lookup(lib, ctl, cmd);
+    if !may_run(owner, &command) {
+        return Err(format!("{} may not run {}.{}.{} (the automation runs with its owner's permissions).", owner, lib, ctl, cmd));
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<Result<DataObject, String>>();
+    std::thread::spawn(move || {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(args)));
+        let _ = tx.send(r.map_err(|_| "The step stopped unexpectedly.".to_string()));
+    });
+    match rx.recv_timeout(timeout) {
+        Ok(r) => r,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(format!("Timed out after {} s.", timeout.as_secs().max(1))),
+        Err(_) => Err("The step stopped without an answer.".to_string()),
     }
 }
 
@@ -346,6 +391,7 @@ pub fn outcome_of(reply: &DataObject) -> Outcome {
     }
     if let Ok(false) = reply.try_get_boolean("ok") {
         let msg = reply.try_get_string("error").ok().filter(|e| !e.is_empty())
+            .or_else(|| reply.try_get_boolean("cancelled").ok().filter(|c| *c).map(|_| "The script was cancelled.".to_string()))
             .or_else(|| reply.try_get_int("exit_code").ok().map(|c| format!("The script exited with code {}.", c)))
             .or_else(|| reply.try_get_boolean("timed_out").ok().filter(|t| *t).map(|_| "The script timed out.".to_string()))
             .unwrap_or_else(|| "The step reported a failure.".to_string());
@@ -580,6 +626,16 @@ fn run_steps(automation_id: &str, rid: &str) {
             }
             cstep.put_boolean("ok", o.ok);
             cstep.set_property("output", o.output.data());
+            if !o.ok && cancelled(rid) {
+                // Stopped by engine.cancel while it ran.
+                rec.put_string("error", "Cancelled while it ran.");
+                ctx.get_object("steps").put_object(&sid, cstep);
+                skip_rest(&run, i + 1, "Cancelled before this step.");
+                finish(&mut run, "cancelled", Some("Cancelled."));
+                engine_state("current").remove_property(rid);
+                save_and_fire(&run, Some(&sid));
+                return;
+            }
             if !o.ok {
                 if run.get_property("error").is_null() {
                     let e = o.error.clone().unwrap_or_default();
@@ -738,15 +794,9 @@ pub fn cancel_run(rid: &str) -> Result<String, String> {
         }
         "running" => {
             engine_state("cancel").put_boolean(rid, true);
-            let cur = engine_state("current");
-            if let Ok(c) = cur.try_get_object(rid) {
-                if c.try_get_string("kind").unwrap_or_default() == "script" && has_command("automations", "scripts", "cancel") {
-                    let mut a = DataObject::new();
-                    a.put_string("run_id", rid);
-                    a.put_string("step_id", &c.try_get_string("step").unwrap_or_default());
-                    let _ = crate::automations::engine::check::call_command("automations", "scripts", "cancel", a);
-                    return Ok("The running script was stopped; the run ends now.".to_string());
-                }
+            // Kills the whole process tree of a script step running now.
+            if crate::automations::scripts::run::cancel_run(rid) > 0 {
+                return Ok("The running script was stopped; the run ends now.".to_string());
             }
             Ok("The run stops after the current step.".to_string())
         }

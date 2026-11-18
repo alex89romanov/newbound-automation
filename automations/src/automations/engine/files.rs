@@ -336,14 +336,10 @@ pub fn engine_state(part: &str) -> DataObject {
 
 // ---- integration hooks (wired when the other sessions' work is merged) ----
 
-/// The values of the named secrets. Session 3's vault provides
-/// `resolve(names) -> Result<HashMap<name, value>, String>`; at merge this
-/// body calls it. Until then an instance has no vault.
+/// The values of the named secrets, from the vault (automations.vault).
+/// Fails on the first unknown name or when the vault's key can't be read.
 pub fn resolve_secrets(names: &[String]) -> Result<std::collections::HashMap<String, String>, String> {
-    if names.is_empty() {
-        return Ok(std::collections::HashMap::new());
-    }
-    Err(format!("This instance has no vault yet, so {{{{secret:{}}}}} can't be used.", names[0]))
+    crate::automations::vault::core::resolve(names)
 }
 
 // ---- FLAT replies: {status: "ok", data} or {status: "err", msg} ----
