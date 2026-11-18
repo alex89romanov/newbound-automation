@@ -1,4 +1,4 @@
-let mut c = Checks { list: DataArray::new(), all_ok: true };
+let mut c = Checks { list: DataArray::new() };
 
 c.add("file: URLs refused", check_url("file:///etc/passwd").is_err(), "");
 c.add("data: URLs refused", check_url("data:text/plain,x").is_err(), "");
@@ -31,8 +31,4 @@ match one_shot("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", Duration::from_se
     None => c.add("timeout is ok false with a sentence", false, "could not open a local port"),
 }
 
-let mut o = DataObject::new();
-o.put_string("status", "ok");
-o.put_boolean("all_ok", c.all_ok);
-o.put_array("checks", c.list);
-o
+crate::automations::engine::files::checks_reply(c.list)

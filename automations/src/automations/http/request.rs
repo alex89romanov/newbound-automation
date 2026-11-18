@@ -1,7 +1,7 @@
 use ndata::dataobject::DataObject;
 use ndata::data::Data;
 use crate::automations::engine::files::*;
-use crate::automations::scripts::run::{list_param, map_param, mask, text_param, timeout_param, url_encode};
+use crate::automations::scripts::run::{list_param, map_param, mask, secrets_param, text_param, timeout_param, url_encode};
 use std::io::Read;
 use std::time::{Duration, Instant};
 
@@ -229,7 +229,7 @@ fn send(method: &str, url: &str, headers: &Data, query: &Data, json: &Data, body
         d => flag(d),
     };
     let expect = expect_param(expect)?;
-    let redact = list_param(redact, "redact")?.unwrap_or_default();
+    let redact = secrets_param(redact)?;
 
     let bodies = [present(json), present(body), present(form)].iter().filter(|b| **b).count();
     if bodies > 1 {
