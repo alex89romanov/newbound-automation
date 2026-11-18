@@ -295,7 +295,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-sched .au-at { display: inline-flex; align-items: baseline; gap: 8px; }
 .au-next { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 14px; padding-top: 12px;
   border-top: 1px solid var(--line-soft); font: 12px/18px var(--mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.au-next .au-k { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+.au-next .au-nl { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
 .au-next .au-v { color: var(--text); }
 .au-next .au-sep { color: var(--text-faint); }
 
@@ -375,7 +375,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-kindrow .au-i { width: 18px; height: 18px; color: var(--text-dim); margin-top: 1px; }
 .au-kindrow:hover .au-i, .au-kindrow.au-hl .au-i { color: var(--accent); }
 .au-kt { font-size: 13.5px; line-height: 20px; color: var(--text); }
-.au-kd { font-size: 12px; line-height: 16px; color: var(--text-dim); }
+.au-kd { display: block; font-size: 12px; line-height: 16px; color: var(--text-dim); }
 .au-kindrow[aria-disabled="true"] { cursor: not-allowed; }
 .au-kindrow[aria-disabled="true"]:hover { background: none; }
 .au-kindrow[aria-disabled="true"] .au-kt, .au-kindrow[aria-disabled="true"] .au-i { color: var(--text-faint); }
@@ -480,7 +480,6 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-blk-h .au-btn { margin-right: -10px; color: var(--text-dim); }
 .au-code { margin: 0; padding: 10px 12px; max-height: 320px; overflow: auto; background: var(--ground); border: 1px solid var(--line-soft); border-radius: 6px;
   font: 12px/1.55 var(--mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
-.au-code .au-k { color: var(--text-dim); }
 .au-code .au-red { color: var(--accent); }
 .au-errblk { padding: 10px 12px; border: 1px solid rgba(193,90,90,.45); background: rgba(193,90,90,.10); border-radius: 6px;
   font-size: 13px; line-height: 19px; color: #e08585; overflow-wrap: anywhere; }
@@ -608,11 +607,12 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-page:not(.au-showhelp) .au-hint { display: none; }
 .au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-faint); white-space: nowrap; }
 .au-page.au-showkeys .au-k { display: inline; }
-.au-lbl > .au-k, .au-step-head > .au-k, .au-tglabel > .au-k, .au-kt > .au-k { margin-left: 0; }
-.au-step-head > .au-k { flex: none; }
+/* flex rows already space their items; inline text gets the 8px margin */
+.au-lbl > .au-k, .au-step-head > .au-k, .au-tglabel > .au-k { margin-left: 0; }
+.au-step-head > .au-k { flex: none; margin-left: -2px; } /* the head's 10px gap → the labels' 8px */
 .au-name .au-k, .au-rd-sub .au-k, .au-tln .au-k { overflow: hidden; text-overflow: ellipsis; }
 .au-ebar .au-ename, .au-ebar .au-eid { align-self: baseline; }
-.au-ebar .au-eid { margin: 0 8px 0 -4px; }
+.au-ebar .au-eid { margin: 0 8px 0 -8px; } /* 8px from the name field, like the labels */
 .au-trig-hint { margin-top: 10px; }
 .au-callout-note { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--text-dim); }
 .au-callout-note code { font: 12px var(--mono); color: var(--text); }
@@ -811,7 +811,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
       <span class="au-at">at <input class="au-in au-t" value="02:30" aria-label="At (local time)"></span>
       <label class="au-tglabel">Use cron<span class="au-k">cron</span> <span class="au-tg"><input type="checkbox" aria-label="Use cron"><span></span></span></label>
     </div>
-    <div class="au-next"><span class="au-k">Next</span><span class="au-v">Fri 20 Nov 02:30</span><span class="au-sep">·</span><span class="au-v">Sat 21 Nov 02:30</span><span class="au-sep">·</span><span class="au-v">Sun 22 Nov 02:30</span></div>
+    <div class="au-next"><span class="au-nl">Next</span><span class="au-v">Fri 20 Nov 02:30</span><span class="au-sep">·</span><span class="au-v">Sat 21 Nov 02:30</span><span class="au-sep">·</span><span class="au-v">Sun 22 Nov 02:30</span></div>
   </div></div>
 </template>
 <template id="t-step1-collapsed">
@@ -899,11 +899,11 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     <div style="position:relative">
       <button class="au-addstep" aria-expanded="true"><svg class="au-i"><use href="#i-add"/></svg>Add step</button>
       <div class="au-pop au-addmenu" role="menu" style="left:50%;transform:translateX(-50%);top:46px">
-        <button class="au-kindrow au-hl" role="menuitem"><svg class="au-i"><use href="#i-cmd"/></svg><span><span class="au-kt">Command<span class="au-k">command</span></span><span class="au-kd au-hint" style="display:block">Run any Newbound command, a flow, or a connector.</span></span></button>
-        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-term"/></svg><span><span class="au-kt">Script<span class="au-k">script</span></span><span class="au-kd au-hint" style="display:block">Run a shell or Python script on this or another machine.</span></span></button>
-        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-link"/></svg><span><span class="au-kt">HTTP request<span class="au-k">http</span></span><span class="au-kd au-hint" style="display:block">Call a web address: GET, POST, JSON or a form.</span></span></button>
-        <button class="au-kindrow" role="menuitem" aria-disabled="true"><svg class="au-i"><use href="#i-plug"/></svg><span><span class="au-kt">MCP tool<span class="au-k">mcp</span></span><span class="au-kd" style="display:block">No MCP servers yet. Add one in <a href="#">Connections</a>.</span></span></button>
-        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-branch"/></svg><span><span class="au-kt">Condition<span class="au-k">condition</span></span><span class="au-kd au-hint" style="display:block">Stop here unless something is true.</span></span></button>
+        <button class="au-kindrow au-hl" role="menuitem"><svg class="au-i"><use href="#i-cmd"/></svg><span><span class="au-kt">Command<span class="au-k">command</span></span><span class="au-kd au-hint">Run any Newbound command, a flow, or a connector.</span></span></button>
+        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-term"/></svg><span><span class="au-kt">Script<span class="au-k">script</span></span><span class="au-kd au-hint">Run a shell or Python script on this or another machine.</span></span></button>
+        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-link"/></svg><span><span class="au-kt">HTTP request<span class="au-k">http</span></span><span class="au-kd au-hint">Call a web address: GET, POST, JSON or a form.</span></span></button>
+        <button class="au-kindrow" role="menuitem" aria-disabled="true"><svg class="au-i"><use href="#i-plug"/></svg><span><span class="au-kt">MCP tool<span class="au-k">mcp</span></span><span class="au-kd">No MCP servers yet. Add one in <a href="#">Connections</a>.</span></span></button>
+        <button class="au-kindrow" role="menuitem"><svg class="au-i"><use href="#i-branch"/></svg><span><span class="au-kt">Condition<span class="au-k">condition</span></span><span class="au-kd au-hint">Stop here unless something is true.</span></span></button>
       </div>
     </div>
     <div style="height:300px"></div>
