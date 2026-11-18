@@ -1,5 +1,8 @@
 // This file is auto-generated and managed by the flowlang build script.
 use flowlang::rustcmd::Transform;
+pub mod test_run;
+pub mod test_schedule;
+pub mod test_templates;
 pub mod event_slot_15;
 pub mod event_slot_14;
 pub mod event_slot_13;
@@ -51,4 +54,7 @@ pub fn cmdinit(cmds: &mut Vec<(String, Transform, String)>) {
     cmds.push(("qwoljz1a1f030dbcel14c".to_string(), event_slot_13::execute, "".to_string()));
     cmds.push(("wmuorh1a1f031060es151".to_string(), event_slot_14::execute, "".to_string()));
     cmds.push(("yvxivh1a1f0312f8ek156".to_string(), event_slot_15::execute, "".to_string()));
+    cmds.push(("pmjzxt1a1f03d4f4eg3b".to_string(), test_templates::execute, "".to_string()));
+    cmds.push(("lprqyj1a1f03d7a8em40".to_string(), test_schedule::execute, "".to_string()));
+    cmds.push(("mzqmui1a1f03da44el45".to_string(), test_run::execute, "".to_string()));
 }

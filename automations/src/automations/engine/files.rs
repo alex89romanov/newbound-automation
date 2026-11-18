@@ -380,6 +380,28 @@ pub fn flag(d: &Data) -> bool {
     }
 }
 
+// ---- in-store test_* commands: {status, all_ok, fails, checks: [{check, level, detail}]} ----
+
+/// Adds one check (level ok or fail) to a test_* reply.
+pub fn check_item(checks: &mut DataArray, name: &str, ok: bool, detail: &str) {
+    let mut c = DataObject::new();
+    c.put_string("check", name);
+    c.put_string("level", if ok { "ok" } else { "fail" });
+    c.put_string("detail", detail);
+    checks.push_object(c);
+}
+
+/// The FLAT reply of a test_* command.
+pub fn checks_reply(checks: DataArray) -> DataObject {
+    let fails = checks.objects().iter().filter(|c| c.object().try_get_string("level").map(|l| l == "fail").unwrap_or(false)).count();
+    let mut o = DataObject::new();
+    o.put_string("status", "ok");
+    o.put_boolean("all_ok", fails == 0);
+    o.put_int("fails", fails as i64);
+    o.put_array("checks", checks);
+    o
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
