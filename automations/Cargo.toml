@@ -7,6 +7,8 @@ edition = "2021"
 crate-type = ["dylib"]
 
 [dependencies]
+sha2 = "=0.10.9"
+getrandom = "=0.2.17"
 flowlang = { version = "=0.3.47" }
 ndata = { version = "=0.3.17" }
 serde = { version = "1.0", features = ["derive"], optional = true }
