@@ -130,7 +130,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 
 /* Automations list */
 .au-alist .au-thead, .au-alist .au-row {
-  grid-template-columns: 8px minmax(180px, 1fr) minmax(150px, 220px) 168px 104px 36px 34px; }
+  grid-template-columns: 8px minmax(120px, 1fr) minmax(0, 220px) 168px 104px 36px 34px; }
 .au-alist .au-thead > :first-child { grid-column: 2; }
 .au-alist .au-row { padding-top: 11px; padding-bottom: 11px; }
 .au-alist .au-dot { margin-top: 6px; }
@@ -346,7 +346,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .au-filters .au-in { width: 220px; }
 .au-filters .au-in.au-f2 { width: 160px; }
-.au-rlist .au-thead, .au-rlist .au-row { grid-template-columns: 96px minmax(160px, 1fr) 96px 132px 84px 88px; }
+.au-rlist .au-thead, .au-rlist .au-row { grid-template-columns: 96px minmax(0, 1fr) 96px 132px 84px 88px; }
 .au-rlist .au-c-dur { text-align: right; font: 12px/20px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
 .au-rlist .au-thead .au-c-dur { text-align: right; }
 .au-rlist .au-c-kind, .au-rlist .au-c-by { font: 12px/20px var(--mono); color: var(--text-dim); }
@@ -377,7 +377,8 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
   background: var(--panel); border-left: 1px solid var(--line); }
 .au-rd-head { position: sticky; top: 0; z-index: 2; background: var(--panel); display: flex; align-items: flex-start; gap: 12px;
   padding: 20px 24px 14px; border-bottom: 1px solid var(--line); }
-.au-rd-head .au-close { flex: none; margin-left: -10px; margin-top: -1px; }
+/* the ✕ glyph (6 units inset of 24, drawn at 16px) lands on the content edge */
+.au-rd-head .au-close { flex: none; margin-left: calc(-9px - 16px * 6 / 24); margin-top: -1px; }
 .au-rd-title { flex: 1; min-width: 0; }
 .au-rd-name { font-size: 18px; line-height: 32px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-rd-sub { font: 11px/16px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -426,7 +427,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 }
 
 /* credentials */
-.au-clist .au-thead, .au-clist .au-row { grid-template-columns: minmax(150px, 1.1fr) 84px minmax(140px, 1.6fr) 132px 92px 34px; }
+.au-clist .au-thead, .au-clist .au-row { grid-template-columns: minmax(120px, 1.1fr) 84px minmax(0, 1.6fr) 132px 92px 34px; }
 .au-clist .au-c-n { font: 13px/20px var(--mono); color: var(--text); }
 .au-clist .au-c-kind { font-size: 13px; color: var(--text-dim); }
 .au-used { display: inline-block; height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; font: 11.5px/18px var(--sans); color: var(--text); white-space: nowrap; }
@@ -635,7 +636,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-show { margin-top: 6px; }
 .au-page .au-dlg.au-dlg-wide.modal { width: 760px; }
 .au-logpre { max-height: 60vh; min-height: 120px; }
-.au-rd-head .au-back { margin-left: -12px; }
+.au-rd-head .au-back { margin-left: calc(-9px - 16px * 4 / 24); }
 
 /* credentials and connections (U5) */
 .au-row.au-row-static { cursor: default; }
@@ -646,3 +647,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-usedpop { z-index: 20; }
 .au-used[tabindex] { cursor: default; }
 .au-head-title .au-chip { align-self: baseline; }
+/* a switch label may wrap on narrow screens; the switch stays last */
+.au-tglabel { white-space: normal; flex-wrap: wrap; row-gap: 4px; }
+/* rows show a ring when focused from the keyboard, not only the wash */
+.au-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }

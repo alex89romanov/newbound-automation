@@ -915,9 +915,12 @@ function fallbackCopy(text) {
 
 // A labelled field: label text + its key (details switch) above the control.
 function field(label, k, control, id, hintText, opt) {
-  if (id && !control.id) control.id = id;
+  // the label points at the form control itself, even inside a wrapper
+  var first = Array.isArray(control) ? control[0] : control;
+  var target = first && /^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName) ? first : first && first.querySelector ? first.querySelector('input, select, textarea') : null;
+  if (target && id && !target.id) target.id = id;
   return h('div', { class: 'au-field' },
-    h('label', { class: 'au-lbl', for: control.id || null }, label, opt ? h('span', { class: 'au-lbl-opt au-hint' }, opt) : null, k ? key(k) : null),
+    h('label', { class: 'au-lbl', for: target && target.id ? target.id : null }, label, opt ? h('span', { class: 'au-lbl-opt au-hint' }, opt) : null, k ? key(k) : null),
     control, hintText ? h('div', { class: 'au-hint' }, hintText) : null);
 }
 
@@ -1535,9 +1538,9 @@ function httpForm(s, i) {
       if (k === 'json') p.json = {}; if (k === 'form') p.form = {}; if (k === 'text') p.body = '';
       changed(); renderEditor();
     }));
-  if (body === 'json') { var parts = jsonArea(p.json, 'au-hj-' + s.id, function(v) { p.json = v === undefined ? {} : v; changed(); }, { sources: sourcesFor(i), rows: 3 }); parts[0].style.marginTop = '8px'; add(bf, parts); }
+  if (body === 'json') { var parts = jsonArea(p.json, 'au-hj-' + s.id, function(v) { p.json = v === undefined ? {} : v; changed(); }, { sources: sourcesFor(i), rows: 3 }); parts[0].style.marginTop = '8px'; parts[0].querySelector('textarea').setAttribute('aria-label', 'JSON body'); add(bf, parts); }
   if (body === 'form') add(bf, h('div', { style: 'margin-top:8px' }, kvRows(p.form, { keyLabel: 'Field', valueLabel: 'value', addLabel: 'Add field', newKey: 'field', prefix: 'hf-' + s.id, sources: sourcesFor(i) })));
-  if (body === 'text') { var w = tplWrap(codeArea(p.body, 'au-hb-' + s.id, function(t) { p.body = t; changed(); }, { rows: 3 }), sourcesFor(i)); w.style.marginTop = '8px'; add(bf, w); }
+  if (body === 'text') { var w = tplWrap(codeArea(p.body, 'au-hb-' + s.id, function(t) { p.body = t; changed(); }, { rows: 3 }), sourcesFor(i)); w.style.marginTop = '8px'; w.querySelector('textarea').setAttribute('aria-label', 'Text body'); add(bf, w); }
   out.push(bf);
   var exp = h('input', { class: 'au-in au-mono', id: 'au-ex-' + s.id, value: (p.expect || []).join(', '), placeholder: '200–299', dataset: { f: 'au-ex-' + s.id },
     on: { input: function() {
@@ -2434,7 +2437,7 @@ function serverDialog(sv) {
           h('input', { class: 'au-in au-mono', id: 'au-sv-cwd', value: m.cwd || '', placeholder: 'runtime/automations/work', on: { input: function() { m.cwd = this.value; } } })),
         h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Environment', key('env')),
           kvRows(m.env, { keyLabel: 'Variable name', valueLabel: 'credential', addLabel: 'Add variable', newKey: 'NAME', prefix: 'svenv', templates: false,
-            secretPick: function(obj, k) { return credSelect('au-sv-env-' + k, obj[k], function(v) { obj[k] = v; }); } }),
+            secretPick: function(obj, k) { var c = credSelect('au-sv-env-' + k, obj[k], function(v) { obj[k] = v; }); c.setAttribute('aria-label', k + ' credential'); return c; } }),
           h('div', { class: 'au-hint' }, 'Each variable gets the value of a credential, filled in when the program starts.')),
         h('div', { class: 'au-warn' }, 'This runs a program on this machine with Newbound’s permissions: it can read and change anything Newbound can. Add only programs you trust.'));
     }
