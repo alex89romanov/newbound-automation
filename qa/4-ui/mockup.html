@@ -557,7 +557,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
   display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .au-dlg-hl { min-width: 0; }
 .au-dlg-title { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--text); }
-.au-dlg-sub { font: 11px/16px var(--mono); color: var(--text-dim); margin-top: 2px; }
+.au-dlg-sub { font: 11px/16px var(--mono); color: var(--text-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, as Security's dialog header text */
 .au-dlg-close { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text-dim); flex: none; }
 .au-dlg-close:hover { background: rgba(255,255,255,.12); color: var(--text); }
 .au-dlg-close .au-i { width: 18px; height: 18px; stroke-width: 2; }
@@ -594,19 +594,22 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
   .au-dlg-status { display: none; }
 }
 
-/* ── Show help / Show keys (titlebar; dialogs mirror Show help) ──────
-   Show help copies app.app's .ss-helpsw + .tg ("Show help", Settings
-   dialog); Show keys copies the agent Mind tab's .mx-keys ("Show config
-   keys"). Both labels use the Settings one's 8px gap so the pair matches
-   (the Mind tab's is 10px). Hints hide while help is off; .au-k (the Mind
-   tab's .k: mono 11px, --text-faint) shows only while keys are on. */
+/* ── The details switch ("Show details", titlebar; dialogs repeat it) ──
+   One switch, one root class (au-details). Its look follows app.app's
+   Settings "Show help" (.ss-helpsw + .tg) and the agent Mind tab's "Show
+   config keys" (.mx-keys). Details off hides every .au-hint (descriptions,
+   field hints, option descriptions, small tags); details on also shows
+   every .au-k (the Mind tab's .k: mono 11px, --text-faint) 8px after its
+   label, on the label's baseline. Errors, warnings, safety notes, chips,
+   a disabled option's reason, empty-state text and labels like "Next"
+   never carry .au-hint. */
 .au-page .titlebar { align-items: baseline; flex-wrap: wrap; row-gap: 10px; }
 .au-tbsw { margin-left: auto; padding-left: 16px; display: flex; align-items: baseline; justify-content: flex-end; gap: 8px 20px; flex-wrap: wrap; }
 .au-helpsw { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font: 400 12px/18px var(--sans); letter-spacing: 0;
   cursor: pointer; user-select: none; white-space: nowrap; }
-.au-page:not(.au-showhelp) .au-hint { display: none; }
+.au-page:not(.au-details) .au-hint { display: none; }
 .au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-faint); white-space: nowrap; }
-.au-page.au-showkeys .au-k { display: inline; }
+.au-page.au-details .au-k { display: inline; }
 /* flex rows already space their items; inline text gets the 8px margin */
 .au-lbl > .au-k, .au-step-head > .au-k, .au-tglabel > .au-k { margin-left: 0; }
 .au-step-head > .au-k { flex: none; margin-left: -2px; } /* the head's 10px gap → the labels' 8px */
@@ -677,7 +680,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 <div class="mk-bar">
   <div class="mk-row" id="mk-frames"><b>View</b></div>
   <div class="mk-row" id="mk-widths"><b>Width</b></div>
-  <div class="mk-row" id="mk-show"><b>Switches</b></div>
+  <div class="mk-row" id="mk-show"><b>Details switch</b></div>
   <div class="mk-cap" id="mk-cap"></div>
 </div>
 <div class="mk-wrap"><div class="mk-stage" id="mk-stage">
@@ -1206,7 +1209,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   <div class="au-backdrop"></div>
   <div class="au-dlg" role="dialog" aria-modal="true" aria-labelledby="cd-t"><div class="au-dlg-frame">
     <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="cd-t">Add credential</div><div class="au-dlg-sub">Encrypted on this machine</div></div>
-      <div class="au-dlg-hr"><label class="au-helpsw" title="Show a short explanation under each setting">Show help <span class="au-tg"><input type="checkbox" class="au-help-in" aria-label="Show help"><span></span></span></label>
+      <div class="au-dlg-hr"><label class="au-helpsw" title="Show short explanations and the technical names used in {{…}} templates">Show details <span class="au-tg"><input type="checkbox" class="au-details-in" aria-label="Show details"><span></span></span></label>
       <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div></div>
     <div class="au-dlg-body"><section class="au-dlg-sec">
       <div class="au-field"><label class="au-lbl" for="cn">Name<span class="au-k">name</span></label><input class="au-in au-mono" id="cn" value="chat_hook" autocomplete="off">
@@ -1279,8 +1282,8 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
 <div class="au-page" data-tab="3"><div class="au-scroll"><main class="au-main"><div data-use="t-conns"></div></main></div>
   <div class="au-backdrop"></div>
   <div class="au-dlg" role="dialog" aria-modal="true" aria-labelledby="sl-t"><div class="au-dlg-frame">
-    <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="sl-t">Add server</div><div class="au-dlg-sub">An MCP server whose tools steps can call</div></div>
-      <div class="au-dlg-hr"><label class="au-helpsw" title="Show a short explanation under each setting">Show help <span class="au-tg"><input type="checkbox" class="au-help-in" aria-label="Show help"><span></span></span></label>
+    <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="sl-t">Add server</div><div class="au-dlg-sub">Tools that steps can call</div></div>
+      <div class="au-dlg-hr"><label class="au-helpsw" title="Show short explanations and the technical names used in {{…}} templates">Show details <span class="au-tg"><input type="checkbox" class="au-details-in" aria-label="Show details"><span></span></span></label>
       <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div></div>
     <div class="au-dlg-body">
       <section class="au-dlg-sec">
@@ -1314,8 +1317,8 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
 <div class="au-page" data-tab="3"><div class="au-scroll"><main class="au-main"><div data-use="t-conns"></div></main></div>
   <div class="au-backdrop"></div>
   <div class="au-dlg" role="dialog" aria-modal="true" aria-labelledby="sr-t"><div class="au-dlg-frame">
-    <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="sr-t">Add server</div><div class="au-dlg-sub">An MCP server whose tools steps can call</div></div>
-      <div class="au-dlg-hr"><label class="au-helpsw" title="Show a short explanation under each setting">Show help <span class="au-tg"><input type="checkbox" class="au-help-in" aria-label="Show help"><span></span></span></label>
+    <div class="au-dlg-head"><div class="au-dlg-hl"><div class="au-dlg-title" id="sr-t">Add server</div><div class="au-dlg-sub">Tools that steps can call</div></div>
+      <div class="au-dlg-hr"><label class="au-helpsw" title="Show short explanations and the technical names used in {{…}} templates">Show details <span class="au-tg"><input type="checkbox" class="au-details-in" aria-label="Show details"><span></span></span></label>
       <button class="au-dlg-close" aria-label="Close"><svg class="au-i"><use href="#i-close"/></svg></button></div></div>
     <div class="au-dlg-body">
       <section class="au-dlg-sec">
@@ -1356,8 +1359,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     var tb = document.createElement('div'); tb.className = 'titlebar';
     tb.innerHTML = "<a class='nb-home' href='#' title='All apps' aria-label='All apps'>&#8962;</a><span class='nb-title'>Automations</span>" +
       "<div class='au-tbsw'>" +
-      "<label class='au-helpsw' title='Show a short explanation under each setting'>Show help <span class='au-tg'><input type='checkbox' class='au-help-in' aria-label='Show help'><span></span></span></label>" +
-      "<label class='au-helpsw' title='Show the names to use in {{…}} templates'>Show keys <span class='au-tg'><input type='checkbox' class='au-keys-in' aria-label='Show keys'><span></span></span></label>" +
+      "<label class='au-helpsw' title='Show short explanations and the technical names used in {{…}} templates'>Show details <span class='au-tg'><input type='checkbox' class='au-details-in' aria-label='Show details'><span></span></span></label>" +
       "</div>";
     var nb = document.createElement('div'); nb.className = 'navbar'; nb.setAttribute('role', 'tablist');
     TABS.forEach(function (t, i) {
@@ -1371,16 +1373,15 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   var frames = [].slice.call(document.querySelectorAll('.mk-frame'));
   var WIDTHS = [1440, 768, 375];
   var HEIGHTS = { 1440: 900, 768: 1024, 375: 812 };
-  var state = { frame: frames[0].getAttribute('data-frame'), w: 1440, shot: false, help: false, keys: false };
+  var state = { frame: frames[0].getAttribute('data-frame'), w: 1440, shot: false, details: false };
   var fbar = document.getElementById('mk-frames'), wbar = document.getElementById('mk-widths'), sbar = document.getElementById('mk-show');
-  [['help', 'Show help'], ['keys', 'Show keys']].forEach(function (p) {
+  [['details', 'Show details']].forEach(function (p) {
     var b = document.createElement('button'); b.textContent = p[1]; b.dataset.s = p[0];
     b.onclick = function () { state[p[0]] = !state[p[0]]; go(); }; sbar.appendChild(b);
   });
-  // the page's own switches (titlebar, dialog heads) drive the same state
+  // the details switch in the titlebar and in dialog heads drives the same state
   document.addEventListener('change', function (e) {
-    if (e.target.classList.contains('au-help-in')) { state.help = e.target.checked; go(); }
-    if (e.target.classList.contains('au-keys-in')) { state.keys = e.target.checked; go(); }
+    if (e.target.classList.contains('au-details-in')) { state.details = e.target.checked; go(); }
   });
   frames.forEach(function (f) {
     var b = document.createElement('button'); b.textContent = f.getAttribute('data-label'); b.dataset.f = f.getAttribute('data-frame');
@@ -1401,10 +1402,9 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
     });
   }
   function go() {
-    location.replace('#' + state.frame + '@' + state.w + (state.help ? '&help' : '') + (state.keys ? '&keys' : '') + (state.shot ? '&shot' : ''));
-    document.querySelectorAll('.au-page').forEach(function (p) { p.classList.toggle('au-showhelp', state.help); p.classList.toggle('au-showkeys', state.keys); });
-    document.querySelectorAll('.au-help-in').forEach(function (i) { i.checked = state.help; });
-    document.querySelectorAll('.au-keys-in').forEach(function (i) { i.checked = state.keys; });
+    location.replace('#' + state.frame + '@' + state.w + (state.details ? '&details' : '') + (state.shot ? '&shot' : ''));
+    document.querySelectorAll('.au-page').forEach(function (p) { p.classList.toggle('au-details', state.details); });
+    document.querySelectorAll('.au-details-in').forEach(function (i) { i.checked = state.details; });
     sbar.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', !!state[b.dataset.s]); });
     var stage = document.getElementById('mk-stage');
     if (state.shot) { stage.style.width = '100vw'; stage.style.height = '100vh'; }
@@ -1419,7 +1419,7 @@ ls -lh /backups | tail -3</textarea><button class="au-tplbtn" aria-label="Insert
   }
   var m = /^#([\w-]+)(?:@(\d+))?/.exec(location.hash);
   if (m) { state.frame = m[1]; if (m[2]) state.w = +m[2]; }
-  state.help = /&help/.test(location.hash); state.keys = /&keys/.test(location.hash); state.shot = /&shot/.test(location.hash);
+  state.details = /&details/.test(location.hash); state.shot = /&shot/.test(location.hash);
   window.addEventListener('resize', function () { go(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
   go();
