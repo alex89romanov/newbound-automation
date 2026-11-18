@@ -11,5 +11,8 @@ r.put_int("updated", now_ms());
 if let Err(e) = store_automation(&r) {
     return reply_err(&e);
 }
-// Phase 3: arm or disarm its trigger here.
-reply_obj(summary(&r))
+let mut o = reply_obj(summary(&r));
+if let Err(e) = crate::automations::engine::arm::arm_automation(&r) {
+    o.put_string("warning", &e);
+}
+o

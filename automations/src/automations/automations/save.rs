@@ -320,8 +320,14 @@ pub fn summary(rec: &DataObject) -> DataObject {
         }
         None => o.put_null("last_run"),
     }
-    // Filled once schedules are armed (Phase 3).
-    o.put_null("next_run");
+    match crate::automations::engine::arm::next_run_of(&id) {
+        Some(t) => o.put_int("next_run", t),
+        None => o.put_null("next_run"),
+    }
+    match crate::automations::engine::arm::arm_error(&id) {
+        Some(e) => o.put_string("arm_error", &e),
+        None => o.put_null("arm_error"),
+    }
     o
 }
 
@@ -542,6 +548,10 @@ if let Err(e) = store_automation(&rec) {
     return reply_err(&e);
 }
 let mut o = reply_obj(public_record(&rec));
+// Arm (or disarm) its trigger now; a problem is reported, the save stands.
+if let Err(e) = crate::automations::engine::arm::arm_automation(&rec) {
+    o.put_string("warning", &e);
+}
 // The webhook token is shown once, when it is made; only its hash is kept.
 if !token.is_empty() {
     o.put_string("token", &token);

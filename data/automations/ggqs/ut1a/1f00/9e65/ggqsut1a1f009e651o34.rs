@@ -60,6 +60,10 @@ if let Err(e) = store_automation(&rec) {
     return reply_err(&e);
 }
 let mut o = reply_obj(public_record(&rec));
+// Arm (or disarm) its trigger now; a problem is reported, the save stands.
+if let Err(e) = crate::automations::engine::arm::arm_automation(&rec) {
+    o.put_string("warning", &e);
+}
 // The webhook token is shown once, when it is made; only its hash is kept.
 if !token.is_empty() {
     o.put_string("token", &token);

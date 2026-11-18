@@ -7,6 +7,7 @@ edition = "2021"
 crate-type = ["dylib"]
 
 [dependencies]
+chrono = "=0.4.45"
 sha2 = "=0.10.9"
 getrandom = "=0.2.17"
 flowlang = { version = "=0.3.47" }

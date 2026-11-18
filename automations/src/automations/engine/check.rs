@@ -384,6 +384,10 @@ pub fn validate(rec: &DataObject, view: &View, cron_ok: &dyn Fn(&str) -> Result<
     let t = rec.try_get_object("trigger").unwrap_or_else(|_| DataObject::new());
     match t.try_get_string("kind").unwrap_or_default().as_str() {
         "schedule" => {
+            let tz = t.try_get_string("tz").unwrap_or_else(|_| "local".to_string());
+            if tz != "local" {
+                problems.push(format!("Schedules run in this device's local time; the time zone '{}' isn't supported.", tz));
+            }
             let cron = t.try_get_string("cron").unwrap_or_default();
             if !cron.trim().is_empty() {
                 if let Err(e) = cron_ok(cron.trim()) {
@@ -416,6 +420,11 @@ pub fn validate(rec: &DataObject, view: &View, cron_ok: &dyn Fn(&str) -> Result<
                     }
                     Err(_) => problems.push("A schedule needs every {n, unit} or a cron line.".to_string()),
                 }
+            }
+        }
+        "webhook" => {
+            if t.has("allow_get") && !matches!(t.get_property("allow_get"), Data::DBoolean(_) | Data::DNull) {
+                problems.push("The webhook's allow_get must be true or false.".to_string());
             }
         }
         "event" => {
@@ -839,8 +848,7 @@ mod tests {
 /// Cron syntax check used by validate(); the scheduler (Phase 3) owns the
 /// parser.
 pub fn cron_check(line: &str) -> Result<(), String> {
-    let _ = line;
-    Ok(())
+    crate::automations::engine::arm::check_cron(line)
 }
 
 pub fn execute(o: DataObject) -> DataObject {

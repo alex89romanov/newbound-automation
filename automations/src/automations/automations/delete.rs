@@ -57,7 +57,7 @@ let p = match automation_path(&id) {
 if !p.is_file() {
     return reply_err(&format!("There is no automation with id {}.", id));
 }
-// Phase 3: disarm its trigger before the record goes.
+crate::automations::engine::arm::disarm_automation(&id);
 if let Err(e) = std::fs::remove_file(&p) {
     return reply_err(&format!("Could not delete the automation: {}", e));
 }
