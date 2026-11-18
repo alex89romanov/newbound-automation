@@ -52,6 +52,10 @@ function ic(name, cls) {
 }
 // A technical name shown by the details switch (the Mind tab's .k).
 function key(t) { return h('span', { class: 'au-k' }, t); }
+// A row's name and its key: the name ellipsizes, the key stays whole.
+function nameKey(cls, text, k, title) {
+  return h('div', { class: cls + ' au-nk', title: title || text }, h('span', { class: 'au-ntext' }, text), key(k));
+}
 // HTML-escape, only for the kit's own helpers that take HTML (snackbar, confirm).
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
@@ -421,7 +425,7 @@ function listRow(a, now) {
   var row = h('div', { class: 'au-row', role: 'row', tabindex: '0', 'aria-label': a.name },
     h('span', { class: 'au-dot au-dot-' + dot, title: a.arm_error ? a.arm_error : a.enabled ? 'On' : 'Off' }),
     h('div', { class: 'au-cell au-c-name' },
-      h('div', { class: 'au-name au-ell', title: a.name }, a.name || 'Untitled automation', key(a.id)),
+      nameKey('au-name', a.name || 'Untitled automation', a.id),
       a.arm_error ? h('div', { class: 'au-sub au-ell au-errtext', title: a.arm_error }, a.arm_error)
         : a.description ? h('div', { class: 'au-sub au-ell', title: a.description }, a.description) : null),
     h('div', { class: 'au-cell au-c-trig au-trig au-ell', title: a.trigger }, a.trigger),
@@ -1801,7 +1805,7 @@ function renderRuns() {
     var dur = r.finished ? r.finished - r.started : (r.status === 'running' ? now - r.started : null);
     var row = h('div', { class: 'au-row' + (r.id === open ? ' au-sel' : ''), role: 'row', tabindex: '0', dataset: { run: r.id }, 'aria-label': runName(r) + ', ' + (STATUS[r.status] || [r.status])[0] },
       h('div', { class: 'au-cell au-c-st' }, chip(r.status)),
-      h('div', { class: 'au-cell au-c-name au-name au-ell', title: runName(r) }, runName(r), key(r.id)),
+      nameKey('au-cell au-c-name au-name', runName(r), r.id),
       h('div', { class: 'au-cell au-c-kind' }, r.trigger_kind || ''),
       h('div', { class: 'au-cell au-c-start', title: absTime(r.started) }, relTime(r.started, now)),
       h('div', { class: 'au-cell au-c-dur' }, dur == null ? '—' : duration(dur)),
@@ -1854,7 +1858,6 @@ function fetchRun(first) {
     if (first) (run.steps || []).forEach(function(s) { if (s.status === 'failed' || s.status === 'running') PANEL.open[s.id] = true; });
     PANEL.run = run;
     renderRun();
-    if (first) { var c = PANEL.side.querySelector('.au-close'); if (c) c.focus(); }
   });
 }
 function narrow() { return window.innerWidth < 1024; }
@@ -1894,6 +1897,10 @@ function triggerText(t) {
 function renderRun() {
   var p = PANEL, run = p.run;
   var keepScroll = p.side.scrollTop;
+  // live updates redraw the panel: keep the keyboard focus where it was
+  var a = document.activeElement, refocus = null;
+  if (a && p.side.contains(a)) refocus = a.getAttribute('aria-label') ? '[aria-label="' + CSS.escape(a.getAttribute('aria-label')) + '"]' : a.classList.contains('au-close') ? '.au-close' : null;
+  else if (!p.focused) refocus = '.au-close';
   clear(p.side);
   var now = Date.now();
   var failed = (run.steps || []).filter(function(s) { return s.status === 'failed'; })[0];
@@ -1910,6 +1917,7 @@ function renderRun() {
   add(p.side, runHead(run), h('div', { class: 'au-rd-body' }, facts, h('div', { class: 'au-sec-lbl' }, 'Steps'), tl));
   p.side.setAttribute('aria-label', 'Run of ' + (run.name || 'an automation'));
   p.side.scrollTop = keepScroll;
+  if (refocus) { var f = p.side.querySelector(refocus); if (f) { f.focus({ preventScroll: true }); p.focused = true; } }
 }
 var TLICON = { ok: 'check', failed: 'close', skipped: null, cancelled: 'stop', pending: null, running: null };
 function timelineItem(s, i) {
@@ -2282,7 +2290,7 @@ function serverRow(sv) {
   more.setAttribute('aria-haspopup', 'menu');
   var row = h('div', { class: 'au-row' + (open ? ' au-open' : ''), role: 'row', tabindex: '0', 'aria-expanded': open ? 'true' : 'false', 'aria-label': sv.name + ', ' + (st.connected ? 'connected' : 'not connected') + '. Show its tools' },
     h('span', { class: 'au-dot au-dot-' + dot, title: st.connected ? 'Connected' : st.needs_sign_in ? 'Needs sign-in' : st.state === 'error' ? 'Not connecting' : 'Not connected' }),
-    h('div', { class: 'au-cell au-c-name' }, h('div', { class: 'au-name au-ell', title: sv.name }, sv.name, key(sv.id)), line),
+    h('div', { class: 'au-cell au-c-name' }, nameKey('au-name', sv.name, sv.id), line),
     h('div', { class: 'au-cell au-c-tr' }, h('span', { class: 'au-chip' }, sv.transport === 'stdio' ? 'Local program' : 'Remote')),
     h('div', { class: 'au-cell au-c-where au-ell', title: serverAddress(sv) }, serverAddress(sv)),
     h('div', { class: 'au-cell au-c-tools' + (count == null ? ' au-none' : '') }, count == null ? '—' : String(count)),
