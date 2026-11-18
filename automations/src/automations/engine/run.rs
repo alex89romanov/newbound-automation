@@ -279,7 +279,7 @@ fn reply_body(reply: &DataObject) -> DataObject {
 }
 
 /// Runs one step with its resolved params.
-fn dispatch(kind: &str, peer: &str, params: &DataObject, owner: &str, timeout: Duration, rid: &str, sid: &str, secrets: &[(String, String)]) -> Outcome {
+fn dispatch(kind: &str, peer: &str, params: &DataObject, owner: &str, timeout: Duration, aid: &str, rid: &str, sid: &str, secrets: &[(String, String)]) -> Outcome {
     let (lib, ctl, cmd, args) = match kind {
         "command" => {
             let args = match params.try_get_object("params") {
@@ -293,6 +293,7 @@ fn dispatch(kind: &str, peer: &str, params: &DataObject, owner: &str, timeout: D
             let (ctl, cmd) = match kind { "script" => ("scripts", "run"), "http" => ("http", "request"), _ => ("mcp", "call") };
             let mut args = params.deep_copy();
             if kind == "script" {
+                args.put_string("automation_id", aid);
                 args.put_string("run_id", rid);
                 args.put_string("step_id", sid);
                 let mut red = DataArray::new();
@@ -533,7 +534,7 @@ fn run_steps(automation_id: &str, rid: &str) {
                         rec.put_int("attempt", attempt);
                         let left = (deadline - now_ms()).max(1000) / 1000;
                         let secs = step.try_get_int("timeout_secs").unwrap_or(300).clamp(1, 86400).min(left);
-                        let o = dispatch(&kind, &peer, &params, &owner, Duration::from_secs(secs as u64), rid, &sid, &secrets);
+                        let o = dispatch(&kind, &peer, &params, &owner, Duration::from_secs(secs as u64), automation_id, rid, &sid, &secrets);
                         if o.ok || attempt > retries {
                             outcome = Some(o);
                             break;
@@ -753,10 +754,99 @@ pub fn cancel_run(rid: &str) -> Result<String, String> {
     }
 }
 
-/// Runs a step's command on another peer (F9).
+/// A peer's display name and whether it has a live connection.
+pub fn peer_status(peer: &str) -> Option<(String, bool)> {
+    let g = DataStore::globals();
+    let system = g.get_object("system");
+    if !system.has("users") || !system.get_object("users").has(peer) {
+        return None;
+    }
+    let u = system.get_object("users").get_object(peer);
+    let name = u.try_get_string("displayname").ok().filter(|n| !n.is_empty()).unwrap_or_else(|| peer.to_string());
+    let connected = u.try_get_array("connections").map(|c| c.len() > 0).unwrap_or(false);
+    Some((name, connected))
+}
+
+/// Peels the envelopes a remote call comes back in (peer.service.exec,
+/// then the peer's app.exec, then the command's own reply), stopping at
+/// the first error.
+pub fn unwrap_remote(reply: &DataObject) -> DataObject {
+    let mut cur = reply.clone();
+    for _ in 0..4 {
+        if cur.try_get_string("status").unwrap_or_default() == "err" {
+            return cur;
+        }
+        let envelope_only = cur.clone().keys().iter().all(|k| ["status", "data", "nn_return_type", "pid"].contains(&k.as_str()));
+        match cur.try_get_object("data") {
+            Ok(d) if envelope_only && d.has("status") => cur = d,
+            _ => return cur,
+        }
+    }
+    cur
+}
+
+/// Runs a step's command on another peer (F9), through the peer
+/// connection (peer.service.exec -> the peer's app.exec). On the peer it
+/// runs with the permissions that peer gives this device.
 pub fn run_on_peer(peer: &str, owner: &str, lib: &str, ctl: &str, cmd: &str, args: DataObject, timeout: Duration) -> Outcome {
-    let _ = (owner, lib, ctl, cmd, args, timeout);
-    failed(&format!("Steps on another peer ({}) are not available yet.", peer))
+    let Some((name, connected)) = peer_status(peer) else {
+        return failed(&format!("{} is not a peer of this device.", peer));
+    };
+    if !connected {
+        return failed(&format!("{} is offline: this device has no connection to it right now.", name));
+    }
+    let call = |app: &str, c: &str, params: DataObject, t: Duration| -> Result<DataObject, String> {
+        let mut p = DataObject::new();
+        p.put_string("uuid", peer);
+        p.put_string("app", app);
+        p.put_string("cmd", c);
+        p.put_object("params", params);
+        call_as_owner(owner, "peer", "service", "exec", p, t)
+    };
+    // Does the peer have the library?
+    match call("app", "libs", DataObject::new(), Duration::from_secs(20)) {
+        Err(e) => return failed(&format!("{} didn't answer: {}", name, e)),
+        Ok(r) => {
+            let r = unwrap_remote(&r);
+            if r.try_get_string("status").unwrap_or_default() == "err" {
+                return failed(&format!("{} refused: {}", name, r.try_get_string("msg").unwrap_or_default()));
+            }
+            let libs = r.try_get_array("data").unwrap_or_else(|_| DataArray::new());
+            let has = libs.objects().iter().any(|l| l.is_object() && l.object().try_get_string("id").map(|i| i == lib).unwrap_or(false));
+            if !has {
+                return failed(&format!("{} doesn't have {}. Install it there first.", name, lib));
+            }
+        }
+    }
+    // The command's record id, from this device's copy of the library
+    // (the store is the same on both sides).
+    let store = DataStore::new();
+    let id = crate::automations::automations::catalog::controls_of(&store, lib).into_iter()
+        .filter(|(n, _)| n == ctl)
+        .flat_map(|(_, cid)| crate::automations::automations::catalog::commands_of(&store, lib, &cid))
+        .find(|(n, _)| n == cmd).map(|(_, id)| id);
+    let Some(id) = id else {
+        return failed(&format!("This device doesn't have {}.{}.{}, so it can't name it on {}.", lib, ctl, cmd, name));
+    };
+    let mut p = DataObject::new();
+    p.put_string("lib", lib);
+    p.put_string("id", &id);
+    p.put_object("args", args);
+    match call("app", "exec", p, timeout) {
+        Err(e) => failed(&format!("{}: {}", name, e)),
+        Ok(r) => {
+            let inner = unwrap_remote(&r);
+            let mut o = outcome_of(&inner);
+            if let Some(e) = &o.error {
+                if e.contains("No such command") || e.contains("not found") || e.contains("Not an object") || e.contains("No such") {
+                    o.error = Some(format!("{} doesn't have {}.{}.{}. Install the current {} there first.", name, lib, ctl, cmd, lib));
+                } else {
+                    o.error = Some(format!("On {}: {}", name, e));
+                }
+            }
+            o
+        }
+    }
 }
 
 /// The run record as a list row.
