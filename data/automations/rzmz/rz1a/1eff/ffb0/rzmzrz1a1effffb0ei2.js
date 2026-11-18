@@ -521,6 +521,24 @@ var KIND = {
 };
 var TRIGGERS = [['manual', 'Manual'], ['schedule', 'Schedule'], ['event', 'Event'], ['webhook', 'Webhook']];
 
+// The record without what forms add as empty defaults (null, "", {}), with
+// sorted keys: what "unsaved changes" compares.
+function canon(v) {
+  function c(x) {
+    if (Array.isArray(x)) return x.map(c);
+    if (x && typeof x === 'object') {
+      var o = {};
+      Object.keys(x).sort().forEach(function(k) {
+        var y = c(x[k]);
+        if (y === null || y === '' || y === undefined || (y && typeof y === 'object' && !Array.isArray(y) && !Object.keys(y).length)) return;
+        o[k] = y;
+      });
+      return o;
+    }
+    return x;
+  }
+  return JSON.stringify(c(v));
+}
 function blankAutomation() {
   return { name: '', description: '', enabled: true, trigger: { kind: 'manual' }, concurrency: 'skip', timeout_secs: 3600, on_failure: null, steps: [] };
 }
@@ -562,11 +580,12 @@ function startEditor(rec, id, prefilled) {
   rec = Object.assign(blankAutomation(), rec);
   rec.steps = (rec.steps || []).map(function(s) { return Object.assign({ peer: null, when: null, continue_on_error: false, retries: 0, timeout_secs: 300, params: {} }, s); });
   EDIT = {
-    rec: rec, routeId: id, saved: prefilled ? null : JSON.stringify(rec), open: {}, opts: {}, autoOpts: false,
+    rec: rec, routeId: id, saved: prefilled ? null : canon(rec), open: {}, opts: {}, autoOpts: false,
     problems: [], token: null, lastRun: null, preview: null, previewErr: null, trigCache: {},
-    dirty: function() { return JSON.stringify(EDIT.rec) !== EDIT.saved; },
+    dirty: function() { return canon(EDIT.rec) !== EDIT.saved; },
     discard: function() { EDIT = null; }
   };
+  EDIT.savedRec = prefilled ? null : deep(rec);
   // A new automation opens its first step; a saved one opens collapsed.
   if (!id && rec.steps[0]) EDIT.open[rec.steps[0].id] = true;
   renderEditor();
@@ -641,6 +660,9 @@ function renderEditor() {
 // ---------------------------------------------------------------- save
 
 function saveAutomation(regen, cb) {
+  // Saving after the "this tool changed" banner accepts the tool as it is now.
+  if (EDIT.newFp) EDIT.rec.steps.forEach(function(s) { if (s.kind === 'mcp' && EDIT.newFp[s.id]) s.params.fingerprint = EDIT.newFp[s.id]; });
+  EDIT.newFp = null;
   var rec = deep(EDIT.rec);
   var btnEl = ROOT.querySelector('.au-save');
   if (btnEl) btnEl.disabled = true;
@@ -658,7 +680,8 @@ function saveAutomation(regen, cb) {
     var wasNew = !EDIT.routeId;
     EDIT.problems = [];
     EDIT.rec = Object.assign(blankAutomation(), r.data);
-    EDIT.saved = JSON.stringify(EDIT.rec);
+    EDIT.saved = canon(EDIT.rec);
+    EDIT.savedRec = deep(EDIT.rec);
     EDIT.routeId = r.data.id;
     if (r.token) EDIT.token = r.token;   // shown once, never again
     STATE.list = null;
@@ -789,7 +812,7 @@ function previewSchedule() {
   debounce('preview', function() {
     if (!EDIT) return;
     var t = EDIT.rec.trigger;
-    var saved = EDIT.saved ? JSON.parse(EDIT.saved) : null;
+    var saved = EDIT.savedRec || null;
     var same = saved && JSON.stringify(saved.trigger) === JSON.stringify(t);
     call('automations', 'preview_schedule', { trigger: t, updated: same ? (saved.updated || null) : null, count: 3 }, function(r) {
       if (!EDIT) return;
@@ -1302,23 +1325,413 @@ function openPicker(wrap, input, b, sources, sel) {
   openPop(wrap, b, pop, search);
 }
 
-// ---------------------------------------------------------------- step forms (Phase 2: params as JSON)
+// ---------------------------------------------------------------- step forms (U3)
+
 function stepForm(s, i) {
-  if (s.kind === 'condition') return conditionForm(s, i);
-  var ta = h('textarea', { class: 'au-ta', rows: '6', spellcheck: 'false', 'aria-label': 'Parameters (JSON)', dataset: { f: 'params-' + s.id } });
-  ta.value = JSON.stringify(s.params || {}, null, 2);
-  var err = h('div', { class: 'au-err', hidden: true });
-  ta.addEventListener('input', function() {
-    try { s.params = JSON.parse(ta.value || '{}'); err.hidden = true; ta.classList.remove('au-bad'); changed(); }
-    catch (x) { err.textContent = 'Not valid JSON yet: ' + x.message; err.hidden = false; ta.classList.add('au-bad'); }
-  });
-  return [field('Parameters', 'params', tplWrap(ta, sourcesFor(i))), err];
+  var f = { command: commandForm, script: scriptForm, http: httpForm, mcp: mcpForm, condition: conditionForm }[s.kind];
+  return f ? f(s, i) : h('p', { class: 'au-err' }, 'This step kind (' + s.kind + ') has no form here.');
 }
+function hasTpl(v) { return /\{\{/.test(v || ''); }
+// A one-line text field bound to obj[k] that takes templates.
+function textField(obj, k, id, o) {
+  o = o || {};
+  var v = obj[k] == null ? '' : String(obj[k]);
+  var inp = h('input', { class: 'au-in' + (o.mono || hasTpl(v) ? ' au-hastpl' : ''), id: id, value: v, placeholder: o.placeholder || null, dataset: { f: id },
+    on: { input: function() { obj[k] = this.value; if (!o.mono) this.classList.toggle('au-hastpl', hasTpl(this.value)); changed(); if (o.after) o.after(); } } });
+  return o.templates === false ? inp : tplWrap(inp, o.sources);
+}
+// A textarea that grows to 20 lines, then scrolls; Tab inserts two spaces.
+function codeArea(value, id, oninput, o) {
+  o = o || {};
+  var ta = h('textarea', { class: 'au-ta', id: id, spellcheck: 'false', rows: String(o.rows || 3), wrap: o.wrap === false ? 'off' : null, dataset: { f: id }, placeholder: o.placeholder || null });
+  ta.value = value || '';
+  function fit() {
+    var lines = Math.min(20, Math.max(o.rows || 3, ta.value.split('\n').length));
+    ta.rows = lines;
+  }
+  ta.addEventListener('input', function() { fit(); oninput(ta.value, ta); });
+  ta.addEventListener('keydown', function(e) {
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  fit();
+  return ta;
+}
+// JSON in a mono textarea, checked as you type (templates count as valid).
+function jsonArea(value, id, onvalue, o) {
+  var err = h('div', { class: 'au-err', hidden: true });
+  var text = value === undefined ? '' : typeof value === 'string' && o && o.raw ? value : JSON.stringify(value, null, 2);
+  var ta = codeArea(text, id, function(t) {
+    if (!t.trim()) { err.hidden = true; ta.classList.remove('au-bad'); onvalue(undefined); return; }
+    try { onvalue(JSON.parse(t)); err.hidden = true; ta.classList.remove('au-bad'); }
+    catch (x) {
+      if (/^\s*\{\{[^{}]+\}\}\s*$/.test(t)) { onvalue(t.trim()); err.hidden = true; ta.classList.remove('au-bad'); return; }
+      err.textContent = 'Not valid JSON yet: ' + x.message; err.hidden = false; ta.classList.add('au-bad');
+    }
+  }, { rows: (o && o.rows) || 3 });
+  return [tplWrap(ta, o && o.sources), err];
+}
+
+// ---- command: one searchable picker, then a form from the command's params
+function cmdLabel(c) { return c.lib + ' · ' + c.ctl + ' · ' + c.cmd; }
+function plain(html) { return String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); }
+function findCommand(p) {
+  return ((STATE.catalog && STATE.catalog.commands) || []).filter(function(c) { return c.lib === p.lib && c.ctl === p.ctl && c.cmd === p.cmd; })[0];
+}
+function commandForm(s, i) {
+  var p = s.params; if (!p.params) p.params = {};
+  var cur = findCommand(p);
+  var id = 'au-cmd-' + s.id;
+  var input = h('input', { class: 'au-in au-mono', id: id, value: p.cmd ? (cur ? cmdLabel(cur) : p.lib + ' · ' + p.ctl + ' · ' + p.cmd) : '', placeholder: 'Search: peer, backup, echo…',
+    role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list', autocomplete: 'off', dataset: { f: id } });
+  var wrap = h('div', { class: 'au-cmdpick' }, input);
+  var listId = id + '-list';
+  function openList() {
+    var q = input.value.trim().toLowerCase().replace(/[·.]/g, ' ').split(/\s+/).filter(Boolean);
+    var all = (STATE.catalog && STATE.catalog.commands) || [];
+    var m = all.filter(function(c) {
+      var hay = (c.lib + ' ' + c.ctl + ' ' + c.cmd + ' ' + plain(c.desc)).toLowerCase();
+      return q.every(function(w) { return hay.indexOf(w) !== -1; });
+    }).slice(0, 60);
+    var list = h('div', { class: 'au-pop au-cmdlist', role: 'listbox', id: listId, 'aria-label': 'Commands' });
+    var rows = [], cur = 0;
+    m.forEach(function(c, k) {
+      var r = h('div', { class: 'au-cmdrow', role: 'option', id: listId + '-' + k, on: { mousedown: function(e) { e.preventDefault(); pick(c); } } },
+        h('code', null, cmdLabel(c)), h('span', null, plain(c.desc)));
+      rows.push(r); add(list, r);
+    });
+    if (!m.length) add(list, h('div', { class: 'au-tplempty' }, 'No command matches.'));
+    function hl(k) { if (!rows.length) return; cur = (k + rows.length) % rows.length; rows.forEach(function(r, j) { r.classList.toggle('au-hl', j === cur); r.setAttribute('aria-selected', j === cur ? 'true' : 'false'); }); input.setAttribute('aria-activedescendant', rows[cur].id); rows[cur].scrollIntoView({ block: 'nearest' }); }
+    input.onkeydown = function(e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); hl(cur + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); hl(cur - 1); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (m[cur]) pick(m[cur]); }
+      else if (e.key === 'Escape') { e.preventDefault(); closePop(); }
+    };
+    list.style.top = (input.offsetHeight + 6) + 'px';
+    if (POP && POP.button === input) { POP.el.replaceWith(list); POP.el = list; } else openPop(wrap, input, list);
+    input.setAttribute('aria-expanded', 'true');
+    hl(0);
+  }
+  function pick(c) {
+    var old = p.params || {};
+    p.lib = c.lib; p.ctl = c.ctl; p.cmd = c.cmd; p.params = {};
+    (c.params || []).forEach(function(x) { if (old.hasOwnProperty(x.name)) p.params[x.name] = old[x.name]; });
+    closePop(); changed(); renderEditor();
+  }
+  input.addEventListener('focus', openList);
+  input.addEventListener('input', openList);
+  input.addEventListener('blur', function() { setTimeout(function() { if (POP && POP.button === input) closePop(); input.setAttribute('aria-expanded', 'false'); }, 150); });
+  var out = [field('Command', p.cmd ? p.lib + '.' + p.ctl + '.' + p.cmd : null, wrap, id)];
+  if (cur && cur.desc) out.push(h('div', { class: 'au-cmddesc' }, plain(cur.desc)));
+  if (p.cmd && !cur) out.push(h('div', { class: 'au-err' }, 'This instance has no command ' + p.lib + '.' + p.ctl + '.' + p.cmd + '.'));
+  if (cur) {
+    var ps = (cur.params || []).filter(function(x) { return !/^nn_/.test(x.name); });
+    if (!ps.length) out.push(h('p', { class: 'au-dim au-small' }, 'This command takes no parameters.'));
+    var grid = h('div', { class: 'au-stack' });
+    ps.forEach(function(x) {
+      var fid = 'au-cp-' + s.id + '-' + x.name;
+      var json = /JSON|Any/.test(x.type);
+      var v = p.params[x.name];
+      var ctl;
+      if (json) {
+        var parts = jsonArea(v === undefined ? undefined : v, fid, function(val) { if (val === undefined) delete p.params[x.name]; else p.params[x.name] = val; changed(); }, { sources: sourcesFor(i), rows: 2 });
+        if (v === undefined) parts[0].querySelector('textarea').value = '';
+        ctl = parts;
+      } else if (x.type === 'Boolean') {
+        ctl = h('select', { class: 'au-in', id: fid, dataset: { f: fid }, on: { change: function() { if (this.value === '') delete p.params[x.name]; else p.params[x.name] = this.value === 'true'; changed(); } } },
+          h('option', { value: '', selected: v === undefined }, 'Not set'), h('option', { value: 'true', selected: v === true }, 'true'), h('option', { value: 'false', selected: v === false }, 'false'));
+      } else {
+        ctl = textField(p.params, x.name, fid, { sources: sourcesFor(i), placeholder: x.type });
+        if (/Integer|Float/.test(x.type)) ctl.querySelector('input').addEventListener('input', function() {
+          var t = this.value.trim(); if (t !== '' && !hasTpl(t) && !isNaN(Number(t))) p.params[x.name] = Number(t);
+        });
+      }
+      grid.appendChild(h('div', { class: 'au-field' },
+        h('label', { class: 'au-lbl au-lbl-param', for: fid }, x.name, h('span', { class: 'au-lbl-opt' }, x.type), key('params.' + x.name)),
+        ctl));
+    });
+    out.push(grid);
+  }
+  if (s.peer) out.push(peerNote(s.peer));
+  return out;
+}
+
+// ---- script: machine, its shells, the script, folder, timeout, environment
+var SHELLS = {};
+function loadShells(peer) {
+  var k = peer || '';
+  if (SHELLS[k]) return;
+  SHELLS[k] = { loading: true };
+  call('scripts', 'shells', {}, function(r) {
+    var e = fail(r);
+    SHELLS[k] = e ? { error: e } : r;
+    if (EDIT) renderEditor();
+  }, peer || null);
+}
+function scriptForm(s, i) {
+  var p = s.params;
+  if (p.env == null) p.env = {};
+  var k = s.peer || '';
+  loadShells(s.peer);
+  var sh = SHELLS[k] || { loading: true };
+  var shellSel = h('select', { class: 'au-in', id: 'au-sh-' + s.id, disabled: !!sh.loading, dataset: { f: 'au-sh-' + s.id }, on: { change: function() { p.shell = this.value; changed(); } } });
+  if (sh.loading) add(shellSel, h('option', null, 'Looking at ' + peerName(s.peer) + '…'));
+  else if (sh.error) add(shellSel, h('option', { value: p.shell || '' }, p.shell || 'Default shell'));
+  else {
+    add(shellSel, h('option', { value: '', selected: !p.shell }, (sh.default || 'default') + ' (default)'));
+    (sh.shells || []).forEach(function(x) { if (x.name !== sh.default) add(shellSel, h('option', { value: x.name, selected: p.shell === x.name, title: x.version || x.path }, x.name)); });
+    if (p.shell && p.shell !== sh.default && !(sh.shells || []).some(function(x) { return x.name === p.shell; }))
+      add(shellSel, h('option', { value: p.shell, selected: true }, p.shell + ' (not on ' + peerName(s.peer) + ')'));
+    if (p.shell === sh.default) shellSel.value = '';
+  }
+  var out = [h('div', { class: 'au-grid2' },
+    field('Machine', 'peer', machineSelect(s, 'au-m-' + s.id), 'au-m-' + s.id),
+    field('Shell', 'shell', shellSel, 'au-sh-' + s.id, sh.os_label && !sh.error ? sh.os_label + (sh.machine ? ' · ' + sh.machine : '') : null))];
+  if (sh.error) out.push(h('div', { class: 'au-err' }, 'Could not list the shells on ' + peerName(s.peer) + ': ' + sh.error));
+  if (sh.as_root) out.push(h('div', { class: 'au-note au-note-danger' }, ic('info'), h('span', null, 'Newbound runs as root on ' + peerName(s.peer) + ', so this script runs as root too.')));
+  out.push(field('Script', 'script', tplWrap(codeArea(p.script, 'au-sc-' + s.id, function(t) { p.script = t; changed(); }, { rows: 3, wrap: false, placeholder: 'echo "hello"' }), sourcesFor(i)), 'au-sc-' + s.id));
+  out.push(h('div', { class: 'au-grid2' },
+    field('Working folder', 'cwd', textField(p, 'cwd', 'au-wd-' + s.id, { sources: sourcesFor(i), mono: true }), 'au-wd-' + s.id, 'Empty: runtime/automations/work on that machine.', 'optional'),
+    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-to-' + s.id, 1, 86400), 'au-to-' + s.id, 'The script is stopped, with everything it started, after this.')));
+  out.push(h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Environment', key('env')),
+    kvRows(p.env, { keyLabel: 'Variable name', valueLabel: 'value', addLabel: 'Add variable', newKey: 'NAME', prefix: 'env-' + s.id, sources: sourcesFor(i) })));
+  out.push(h('div', { class: 'au-note' }, ic('lock'), h('span', null,
+    s.peer ? 'Credentials go to ' + peerName(s.peer) + ' only as part of this step, over the encrypted peer link. ' : 'Credentials are filled in on this machine just before the step runs, and masked in its output. ',
+    h('a', { class: 'au-link', href: '#', on: { click: function(e) { e.preventDefault(); adminRightsDialog(); } } }, 'Running a command that needs admin rights'))));
+  return out;
+}
+
+// ---- HTTP request
+function httpForm(s, i) {
+  var p = s.params;
+  if (!p.headers) p.headers = {};
+  if (!p.query) p.query = {};
+  var body = p.json !== undefined ? 'json' : p.form !== undefined ? 'form' : p.body !== undefined ? 'text' : 'none';
+  var method = h('select', { class: 'au-in au-mono', 'aria-label': 'Method', dataset: { f: 'au-hm-' + s.id }, on: { change: function() { p.method = this.value; changed(); } } },
+    ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map(function(m) { return h('option', { selected: (p.method || 'GET') === m }, m); }));
+  var out = [field('Request', 'method · url', h('div', { class: 'au-reqrow' }, method,
+    textField(p, 'url', 'au-u-' + s.id, { sources: sourcesFor(i), placeholder: 'https://example.com/hook', mono: true })), 'au-u-' + s.id)];
+  out.push(h('div', { class: 'au-grid2' },
+    h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Headers', key('headers')),
+      kvRows(p.headers, { keyLabel: 'Header name', valueLabel: 'value', addLabel: 'Add header', newKey: 'Header', prefix: 'hh-' + s.id, sources: sourcesFor(i) })),
+    h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Query', key('query')),
+      kvRows(p.query, { keyLabel: 'Parameter', valueLabel: 'value', addLabel: 'Add parameter', newKey: 'name', prefix: 'hq-' + s.id, sources: sourcesFor(i) }))));
+  var bf = h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Body', key(body === 'none' ? 'body' : body === 'text' ? 'body' : body)),
+    seg([['none', 'None'], ['json', 'JSON'], ['form', 'Form'], ['text', 'Text']], body, 'Body of step ' + (i + 1), function(k) {
+      delete p.json; delete p.form; delete p.body;
+      if (k === 'json') p.json = {}; if (k === 'form') p.form = {}; if (k === 'text') p.body = '';
+      changed(); renderEditor();
+    }));
+  if (body === 'json') { var parts = jsonArea(p.json, 'au-hj-' + s.id, function(v) { p.json = v === undefined ? {} : v; changed(); }, { sources: sourcesFor(i), rows: 3 }); parts[0].style.marginTop = '8px'; add(bf, parts); }
+  if (body === 'form') add(bf, h('div', { style: 'margin-top:8px' }, kvRows(p.form, { keyLabel: 'Field', valueLabel: 'value', addLabel: 'Add field', newKey: 'field', prefix: 'hf-' + s.id, sources: sourcesFor(i) })));
+  if (body === 'text') { var w = tplWrap(codeArea(p.body, 'au-hb-' + s.id, function(t) { p.body = t; changed(); }, { rows: 3 }), sourcesFor(i)); w.style.marginTop = '8px'; add(bf, w); }
+  out.push(bf);
+  var exp = h('input', { class: 'au-in au-mono', id: 'au-ex-' + s.id, value: (p.expect || []).join(', '), placeholder: '200–299', dataset: { f: 'au-ex-' + s.id },
+    on: { input: function() {
+      var list = this.value.split(/[\s,]+/).filter(Boolean).map(Number);
+      p.expect = list.length && list.every(function(n) { return n >= 100 && n <= 599 && n === Math.floor(n); }) ? list : (this.value.trim() ? p.expect : null);
+      this.classList.toggle('au-bad', !!this.value.trim() && !list.every(function(n) { return n >= 100 && n <= 599; }));
+      changed();
+    } } });
+  out.push(h('div', { class: 'au-grid2' },
+    field('Expected status codes', 'expect', exp, 'au-ex-' + s.id, 'Any other status fails the step. Empty: 200–299.'),
+    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-ht-' + s.id, 1, 600), 'au-ht-' + s.id)));
+  if (s.peer) out.push(peerNote(s.peer));
+  return out;
+}
+
+// ---- MCP tool: server, tool (description as text), a form from its schema
+var TOOLS = {};
+function loadTools(server) {
+  if (!server || TOOLS[server]) return;
+  TOOLS[server] = { loading: true };
+  call('mcp', 'tools', { server: server, refresh: false }, function(r) {
+    var e = fail(r);
+    TOOLS[server] = e ? { error: e } : { tools: r.tools || [] };
+    if (EDIT) renderEditor();
+  });
+}
+function serverState(sv) {
+  var st = sv.status || {};
+  if (st.needs_sign_in) return 'needs sign-in';
+  if (st.connected) return 'connected';
+  if (st.state === 'error') return 'not connecting';
+  return 'not connected';
+}
+function mcpForm(s, i) {
+  var p = s.params; if (!p.args || typeof p.args !== 'object') p.args = {};
+  var servers = STATE.servers || [];
+  var sv = servers.filter(function(x) { return x.id === p.server; })[0];
+  var srvSel = h('select', { class: 'au-in', id: 'au-ms-' + s.id, dataset: { f: 'au-ms-' + s.id }, on: { change: function() { p.server = this.value; p.tool = ''; p.args = {}; p.fingerprint = null; changed(); renderEditor(); } } },
+    h('option', { value: '', selected: !p.server }, servers.length ? 'Choose a server' : 'No servers in Connections'),
+    servers.map(function(x) { return h('option', { value: x.id, selected: x.id === p.server }, x.name + ' · ' + serverState(x)); }),
+    p.server && !sv ? h('option', { value: p.server, selected: true }, p.server + ' (removed)') : null);
+  var out = [];
+  var dot = sv ? h('span', { class: 'au-dot au-dot-' + (sv.status && sv.status.connected ? 'on' : sv.status && sv.status.state === 'error' ? 'err' : 'off'), 'aria-hidden': 'true' }) : null;
+  out.push(field('Server', 'server', h('div', { class: 'au-srvrow' }, dot, srvSel), 'au-ms-' + s.id));
+  if (p.server) loadTools(p.server);
+  var T = p.server ? TOOLS[p.server] || { loading: true } : null;
+  var tool = T && T.tools ? T.tools.filter(function(t) { return t.name === p.tool; })[0] : null;
+  if (T) {
+    var toolSel = h('select', { class: 'au-in au-mono', id: 'au-mt-' + s.id, disabled: !T.tools, dataset: { f: 'au-mt-' + s.id }, on: { change: function() {
+      var t = T.tools.filter(function(x) { return x.name === this.value; }, this)[0];
+      p.tool = this.value; p.args = {}; p.fingerprint = t ? t.fingerprint : null; changed(); renderEditor();
+    } } });
+    if (T.loading) add(toolSel, h('option', null, 'Asking ' + (sv ? sv.name : 'the server') + ' for its tools…'));
+    else if (T.error) add(toolSel, h('option', { value: p.tool || '' }, p.tool || 'No tools'));
+    else {
+      add(toolSel, h('option', { value: '', selected: !p.tool }, T.tools.length ? 'Choose a tool' : 'This server has no tools'));
+      T.tools.forEach(function(t) { add(toolSel, h('option', { value: t.name, selected: t.name === p.tool }, t.name)); });
+      if (p.tool && !tool) add(toolSel, h('option', { value: p.tool, selected: true }, p.tool + ' (gone from this server)'));
+    }
+    out.push(field('Tool', p.tool || 'tool', toolSel, 'au-mt-' + s.id));
+    if (T.error) out.push(h('div', { class: 'au-err' }, T.error));
+  }
+  if (tool) {
+    if (tool.description) out.push(h('div', { class: 'au-cmddesc' }, tool.description));
+    if (p.fingerprint && tool.fingerprint && p.fingerprint !== tool.fingerprint) {
+      EDIT.newFp = EDIT.newFp || {}; EDIT.newFp[s.id] = tool.fingerprint;
+      out.push(h('div', { class: 'au-banner-danger', role: 'alert' }, ic('info'), h('span', null, 'This tool changed on ' + (sv ? sv.name : p.server) + '. Check the fields and save again.')));
+    }
+    out.push(schemaForm(tool.input_schema || {}, p.args, s, i));
+  }
+  if (s.peer) out.push(peerNote(s.peer));
+  return out;
+}
+function schemaForm(schema, args, s, i) {
+  var props = schema.properties || {};
+  var req = schema.required || [];
+  var names = Object.keys(props);
+  var wrap = h('div', { class: 'au-stack' });
+  if (!names.length) { add(wrap, h('p', { class: 'au-dim au-small' }, 'This tool takes no arguments.')); return wrap; }
+  names.forEach(function(n) {
+    var sc = props[n] || {};
+    var fid = 'au-ma-' + s.id + '-' + n.replace(/[^A-Za-z0-9_-]/g, '_');
+    var v = args[n];
+    var type = Array.isArray(sc.type) ? sc.type.filter(function(t) { return t !== 'null'; })[0] : sc.type;
+    var ctl;
+    if (Array.isArray(sc.enum)) {
+      ctl = h('select', { class: 'au-in', id: fid, dataset: { f: fid }, on: { change: function() { if (this.value === '') delete args[n]; else args[n] = JSON.parse(this.value); changed(); } } },
+        h('option', { value: '', selected: v === undefined }, 'Not set'),
+        sc.enum.map(function(x) { return h('option', { value: JSON.stringify(x), selected: JSON.stringify(x) === JSON.stringify(v) }, String(x)); }));
+    } else if (type === 'boolean') {
+      ctl = h('select', { class: 'au-in', id: fid, dataset: { f: fid }, on: { change: function() { if (this.value === '') delete args[n]; else args[n] = this.value === 'true'; changed(); } } },
+        h('option', { value: '', selected: v === undefined }, 'Not set'), h('option', { value: 'true', selected: v === true }, 'true'), h('option', { value: 'false', selected: v === false }, 'false'));
+    } else if (type === 'string' || type === 'number' || type === 'integer') {
+      ctl = h('input', { class: 'au-in' + (hasTpl(v) ? ' au-hastpl' : ''), id: fid, value: v == null ? '' : String(v), inputmode: type === 'string' ? null : 'decimal', dataset: { f: fid },
+        on: { input: function() {
+          var t = this.value;
+          if (t === '') delete args[n];
+          else if (type !== 'string' && !hasTpl(t) && !isNaN(Number(t))) args[n] = Number(t);
+          else args[n] = t;
+          this.classList.toggle('au-hastpl', hasTpl(t)); changed();
+        } } });
+      ctl = tplWrap(ctl, sourcesFor(i));
+    } else {
+      ctl = jsonArea(v, fid, function(val) { if (val === undefined) delete args[n]; else args[n] = val; changed(); }, { sources: sourcesFor(i), rows: 2 });
+      if (v === undefined) ctl[0].querySelector('textarea').value = '';
+    }
+    add(wrap, h('div', { class: 'au-field' },
+      h('label', { class: 'au-lbl au-lbl-param', for: fid }, sc.title || n, req.indexOf(n) !== -1 ? h('span', { class: 'au-lbl-req' }, 'required') : h('span', { class: 'au-lbl-opt' }, 'optional'), key('args.' + n)),
+      ctl, sc.description ? h('div', { class: 'au-hint' }, sc.description) : null));
+  });
+  return wrap;
+}
+
+// ---- condition
 function conditionForm(s, i) {
-  var inp = h('input', { class: 'au-in' + (/\{\{/.test(s.when || '') ? ' au-hastpl' : ''), id: 'au-c-' + s.id, value: s.when || '', placeholder: '{{steps.s1.ok}}', dataset: { f: 'cond-' + s.id },
-    on: { input: function() { s.when = this.value; this.classList.toggle('au-hastpl', /\{\{/.test(this.value)); changed(); } } });
-  return field('Continue only if', 'when', tplWrap(inp, sourcesFor(i)), 'au-c-' + s.id,
+  return field('Continue only if', 'when', textField(s, 'when', 'au-c-' + s.id, { sources: sourcesFor(i), placeholder: '{{steps.s1.ok}}' }), 'au-c-' + s.id,
     'The run stops here (as OK) when this is false, 0, null, empty or "false"; anything else continues.');
+}
+
+// ---------------------------------------------------------------- dialogs
+
+// The ⚙ Settings dialog's anatomy (app.app .ss-*): head with an 18px title,
+// a mono sub, the dialog's own details switch and ✕; a scrolling body; a
+// ruled foot with status left and buttons right. Opened with the kit's
+// ui.popup; focus stays inside; Escape closes.
+var DIALOGS = [];
+var DLGSEQ = 0;
+function openDialog(o) {
+  var tid = 'au-dlg-t-' + (++DLGSEQ);
+  var card = h('div', { class: 'card modal au-dlg' + (o.cls ? ' ' + o.cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': tid });
+  var status = h('div', { class: 'au-dlg-status', 'aria-live': 'polite' }, o.status || '');
+  var err = h('div', { class: 'au-dlg-err', role: 'alert', hidden: true });
+  var btns = h('div', { class: 'au-dlg-btns' });
+  var close = h('button', { type: 'button', class: 'au-dlg-close', 'aria-label': 'Close', title: 'Close' }, ic('close'));
+  var body = h('div', { class: 'au-dlg-body' }, o.body);
+  add(card, h('div', { class: 'au-dlg-frame' },
+    h('div', { class: 'au-dlg-head' },
+      h('div', { class: 'au-dlg-hl' }, h('div', { class: 'au-dlg-title', id: tid }, o.title), o.sub ? h('div', { class: 'au-dlg-sub', title: o.sub }, o.sub) : null),
+      h('div', { class: 'au-dlg-hr' }, o.noDetails ? null : detailsSwitch(card), close)),
+    body,
+    h('div', { class: 'au-dlg-foot' }, err, status, btns)));
+  var opener = document.activeElement;
+  var d = {
+    card: card, body: body,
+    setStatus: function(t) { status.textContent = t || ''; },
+    setError: function(t) { err.textContent = t || ''; err.hidden = !t; },
+    close: function() { UI.closePopup(data); },
+    buttons: btns
+  };
+  (o.buttons || []).forEach(function(b) {
+    var el = btn(b.label, b.cls, function() { b.run(d, el); });
+    if (b.cancel) el.addEventListener('click', function() { d.close(); });
+    add(btns, el);
+  });
+  ROOT.appendChild(card);
+  var data = { modal: true, selector: card, closeselector: close, clientX: window.innerWidth / 2, clientY: window.innerHeight / 2,
+    close: function() {
+      DIALOGS = DIALOGS.filter(function(x) { return x !== d; });
+      card.remove();
+      if (o.onClose) o.onClose();
+      if (opener && opener.focus && document.contains(opener)) opener.focus();
+    } };
+  DIALOGS.push(d);
+  card.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      if (POP && card.contains(POP.el)) return;   // the picker closes first
+      e.preventDefault(); e.stopPropagation(); d.close(); return;
+    }
+    if (e.key !== 'Tab') return;
+    var f = [].slice.call(card.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'))
+      .filter(function(x) { return !x.disabled && x.getClientRects().length; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  UI.popup(data, function() {
+    var first = o.focus ? card.querySelector(o.focus) : card.querySelector('.au-dlg-body input, .au-dlg-body select, .au-dlg-body textarea');
+    (first || close).focus();
+  });
+  return d;
+}
+
+// "Running a command that needs admin rights": the safe ways, from
+// docs/scripts.md ("Privileged commands, safely"), shown in the page because
+// the repo's docs aren't served by Newbound.
+function adminRightsDialog() {
+  function p(t) { return h('p', { class: 'au-doc-p' }, t); }
+  function code(t) { return h('pre', { class: 'au-code au-doc-code' }, t); }
+  openDialog({ title: 'Commands that need admin rights', sub: 'docs/scripts.md · Privileged commands, safely', noDetails: true,
+    body: h('div', { class: 'au-doc' },
+      p('Allow one exact command, never a shell, an editor, a wildcard or a script the Newbound user can change: each of those gives full root.'),
+      h('div', { class: 'au-dlg-sec-t' }, 'sudo (Linux, macOS, Pi)'),
+      p('As an administrator, run sudo visudo -f /etc/sudoers.d/newbound and add one line per command, with its full path (command -v shows it):'),
+      code('newbound ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx.service'),
+      p('The step then runs it with -n, so it fails at once instead of asking for a password:'),
+      code('sudo -n /usr/bin/systemctl restart nginx.service'),
+      p('On NixOS, put the rule in configuration.nix (security.sudo.extraRules) instead.'),
+      h('div', { class: 'au-dlg-sec-t' }, 'polkit (Linux, systemd units)'),
+      p('A rule in /etc/polkit-1/rules.d/50-newbound.rules can let the Newbound user restart one service; the step then runs systemctl restart nginx.service.'),
+      h('div', { class: 'au-dlg-sec-t' }, 'Windows'),
+      p('An administrator creates a scheduled task that does the one privileged action ("Run with highest privileges") and lets the Newbound user run it; the step runs schtasks /Run /TN "Newbound\\Restart nginx". A UAC prompt can’t appear for a step.')),
+    buttons: [{ label: 'Close', cls: 'au-outline', cancel: true, run: function() {} }] });
 }
 
 // ---------------------------------------------------------------- (later phases)
@@ -1330,7 +1743,7 @@ function openRun(id) { go('#runs/' + id); }
 function closeRunPanel() {}
 function onRunEvent() { if (STATE.route.tab === 'automations' && !STATE.route.view) debounce('list', showList, 300); }
 function onStepOutput() {}
-function onGlobalKey(e) { if (e.key === 'Escape' && POP) closePop(true); }
+function onGlobalKey(e) { if (e.key === 'Escape' && POP && !DIALOGS.length) closePop(true); }
 var TIMERS = {};
 function debounce(k, f, ms) { clearTimeout(TIMERS[k]); TIMERS[k] = setTimeout(f, ms); }
 
