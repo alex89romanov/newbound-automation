@@ -9,7 +9,8 @@ Branch `scripts` from `foundation` at `d9f38ca`, worktree
 |---|---|---|---|
 | S1 runner, S2 per-OS planning, S3 shells, S4 cancel/progress/redaction | `automations.scripts` | `run`, `shells`, `cancel`, `test_scripts` | `3051de5` |
 | H1 HTTP step | `automations.http` | `request`, `test_http` | `805983b` |
-| S5 docs, this report | — | `docs/scripts.md`, `qa/2-scripts/REPORT.md` | (this commit) |
+| S5 docs, this report | — | `docs/scripts.md`, `qa/2-scripts/REPORT.md` | `c7d4b63` |
+| Review fix: whole log lines and tail, split-secret tests | `automations.scripts` | `run` | (the commit after `c7d4b63`) |
 
 S1–S4 are one commit: the runner, its per-OS planning and the engine hooks are one module
 (`scripts.run`'s code), and `shells`, `cancel` and `test_scripts` only call into it.
@@ -32,6 +33,13 @@ when it couldn't run (unknown shell, shell missing, cwd missing, bad params, spa
 - Drain threads per stream, first + last 512 KB kept with `… N bytes cut …`; full streams appended
   to `runtime/automations/runs/<automation>/<run>/<step>.log` (mode 600) when `run_id` and
   `step_id` are set; bounded 5 s join.
+- The `.log` is written in whole lines: each stream's bytes wait (in `LogLines`) until their
+  newline, stderr lines get a `[stderr] ` prefix, a line over 64 KB is split, and an unfinished
+  last line is ended with a newline at exit. So stdout and stderr never mix inside a line,
+  whatever the timing. The live `step_output` tail is built the same way (whole lines, then each
+  stream's unfinished line on its own). (Fixed after the checkpoint review: the first version
+  appended raw chunks from both drain threads to the log and the tail, which interleaved
+  mid-line under load.)
 - Masking (`redact`): plain, base64 (padded and not), base64url, URL-encoded (`%20` and `+`), as
   `••••`, applied by a streaming masker that holds back (longest form − 1) bytes, so a secret split
   across two reads is still caught. Applied before the reply, the `.log` and every event.
@@ -73,15 +81,25 @@ dropped for any other host. Body kept to 1 MB, counted up to 64 MB.
 
 | Suite | Result |
 |---|---|
-| Unit (`#[cfg(test)]`, whole crate) | 25 passed (16 new: plan/default shell for linux, macos, windows, freebsd; extensions, CRLF, BOM; missing-shell sentences; OS labels; PATH/PATHEXT lookup fixtures; masking in every form; split-secret masking; head/tail capture; version args; URL, query, form, expect, sentences) |
-| `tests/scripts.rs` X01–X14 | 14 passed |
+| Unit (`#[cfg(test)]`, whole crate) | 27 passed (18 new: whole log lines however the streams interleave, the live tail, a split secret at every cut point; plan/default shell for linux, macos, windows, freebsd; extensions, CRLF, BOM; missing-shell sentences; OS labels; PATH/PATHEXT lookup fixtures; masking in every form; split-secret masking; head/tail capture; version args; URL, query, form, expect, sentences) |
+| `tests/scripts.rs` X01–X14, plus X15 (a secret written in two halves with a pause: never in stdout, stderr, the `.log` or any event) and X16 (2 × 20 000 lines at once: every log line whole, none lost) | 16 passed |
 | `tests/http.rs` H01–H07, plus H08 admins-only, H09 in-store | 9 passed |
 | Session 1's `records.rs`, `smoke.rs` | 13 passed (unchanged) |
 | In-store `scripts.test_scripts` | 13 checks, all pass (on nb-auto-2 and in X12) |
 | In-store `http.test_http` | 9 checks, all pass (on nb-auto-2 and in H09) |
 
 Run: `cd automations && AUTOMATIONS_TEST_HOST=/home/gm/Desktop/nb-auto-host cargo test --release
---features=serde_support` → 61 passed, 0 failed. After the runs, `ps` shows no `sleep` (or other
+--features=serde_support` → 65 passed, 0 failed.
+
+**Under load** (after the review fix): X08, X15 and X16 run 40 times in a row while three workers
+loop the whole suite and 16 CPU hogs run (load average up to 23 on 24 cores): **40/40 passed**, and
+the 435 suite runs of the workers all passed. Before the fix the same loop gave 19/20 (X08: a
+mixed line in the event tail).
+
+A flake that isn't this session's: session 1's unit test
+`engine::files::tests::atomic_write_replaces_and_leaves_no_temp_file` fails about 2 times in 360
+when the unit-test binary runs 12 at a time (`Cannot lock an uninitialized SharedMutex`: `new_id()`
+uses ndata before `ndata::init()` in a unit test). Reported to the parent; not touched here. After the runs, `ps` shows no `sleep` (or other
 test) process left; X04 and X11 also check the script's process group is gone (`kill(-pgid, 0)`).
 
 Not tested: the Windows Job Object and Windows shells at run time; macOS at run time; a real TLS

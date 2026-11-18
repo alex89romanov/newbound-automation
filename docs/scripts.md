@@ -25,7 +25,8 @@ for `script` and `http` steps.
    not `&` or `nohup` in a step.
 5. **Output.** Stdout and stderr are read as they arrive. The step's result keeps the first and
    the last 512 KB of each, with `… N bytes cut …` in between; the full output goes to the run's
-   `<step>.log` file. While a step runs, the page sees the last 2 KB every second.
+   `<step>.log` file, one whole line at a time: stdout and stderr never mix inside a line, and
+   stderr lines start with `[stderr] ` (a line longer than 64 KB is split into several). While a step runs, the page sees the last 2 KB every second.
 6. **Environment.** The script gets Newbound's environment plus the step's `env`, and
    `NEWBOUND_AUTOMATION_RUN` / `NEWBOUND_AUTOMATION_STEP`.
 7. **Secrets.** Prefer passing a secret as an environment variable

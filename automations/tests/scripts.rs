@@ -154,7 +154,8 @@ fn x05_big_output_no_deadlock_head_tail_and_log() {
     assert!(out.len() < 1_100_000);
     let log = inst.data_dir().join("runs").join("a5").join("r5").join("s5.log");
     let size = fs::metadata(&log).expect("the step log exists").len();
-    assert_eq!(size, 6_000_004);
+    // stdout as is; each of the 10 000 stderr lines with "[stderr] " (9 bytes) in front.
+    assert_eq!(size, 5_000_004 + 1_000_000 + 10_000 * 9);
     assert!(j.get_string("log").ends_with("s5.log"), "{}", j.get_string("log"));
 }
 
@@ -203,7 +204,7 @@ fn x08_env_arrives_and_secrets_are_masked_everywhere() {
     let secret = "Tr0ub@dor 3x";
     let b64 = "VHIwdWJAZG9yIDN4"; // base64 of the secret
     let url = "Tr0ub%40dor%203x"; // URL-encoded
-    let script = format!("echo \"pw={s}\"; echo \"b64={b}\" >&2; echo \"url={u}\"; sleep 1.5; echo \"again {s}\"; echo done", s = secret, b = b64, u = url);
+    let script = format!("echo \"pw={s}\"; echo \"b64={b}\" >&2; echo \"url={u}\"; sleep 2.5; echo \"again {s}\"; echo done", s = secret, b = b64, u = url);
     let j = ran(&mut c, &[("shell", "\"sh\""), ("script", &js(&script)), ("env", &format!(r#"{{"AU_S":"{}"}}"#, secret)),
                           ("redact", &format!(r#"["{}"]"#, secret)), ("run_id", "\"r8\""), ("step_id", "\"s8\""), ("automation_id", "\"a8\"")]);
     let out = j.get_string("stdout");
@@ -212,7 +213,9 @@ fn x08_env_arrives_and_secrets_are_masked_everywhere() {
     assert_eq!(err, "b64=••••\n");
     let log = fs::read_to_string(inst.data_dir().join("runs/a8/r8/s8.log")).unwrap();
     assert!(!log.contains(secret) && !log.contains(b64) && !log.contains(url), "the log holds the secret: {}", log);
-    assert!(log.contains("pw=••••") && log.contains("done"), "{}", log);
+    let mut lines: Vec<&str> = log.lines().collect();
+    lines.sort();
+    assert_eq!(lines, vec!["[stderr] b64=••••", "again ••••", "done", "pw=••••", "url=••••"], "log lines: {:?}", log);
 
     // Events: at least one while running and the last one with "done".
     let mut seen = Vec::new();
@@ -229,7 +232,15 @@ fn x08_env_arrives_and_secrets_are_masked_everywhere() {
         }
     }
     assert!(seen.len() >= 2, "expected a live event and a final one, got {:?}", seen);
-    assert!(seen[0].contains("pw=••••"), "{}", seen[0]);
+    assert!(seen.iter().any(|t| t.contains("pw=••••")), "{:?}", seen);
+    // Every tail line is (the start of) one real line: the streams never mix inside a line.
+    let real = ["pw=••••", "[stderr] b64=••••", "url=••••", "again ••••", "done"];
+    for t in &seen {
+        let tail = DataObject::from_string(t).get_object("data").get_string("tail");
+        for line in tail.lines() {
+            assert!(real.iter().any(|r| r.starts_with(line)), "a mixed line {:?} in the tail {:?}", line, tail);
+        }
+    }
     let last = DataObject::from_string(seen.last().unwrap()).get_object("data");
     assert_eq!(last.get_string("run"), "r8");
     assert_eq!(last.get_string("step"), "s8");
@@ -348,4 +359,81 @@ fn x14_shells_lists_this_machine() {
     assert_eq!(j.get_string("default"), want);
     // Every shell is either listed or missing.
     assert_eq!(names.len() + j.get_array("missing").len(), if cfg!(windows) { 7 } else { 6 });
+}
+
+/// Events for `run` on an already subscribed socket, until one has `until` in it.
+fn events_until(ws: &mut WebSocket, run: &str, until: &str) -> Vec<String> {
+    let mut seen = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline {
+        let t = ws.recv_text();
+        if t.contains("step_output") && t.contains(&format!("\"run\":\"{}\"", run)) {
+            let end = t.contains(until);
+            seen.push(t);
+            if end {
+                break;
+            }
+        }
+    }
+    seen
+}
+
+#[cfg(unix)]
+#[test]
+fn x15_a_secret_written_in_two_halves_is_never_seen() {
+    let inst = Instance::start();
+    let mut c = inst.login_admin();
+    let mut ws = c.websocket();
+    ws.send_text(r#"sub {"app":"automations","event":"step_output"}"#);
+    std::thread::sleep(Duration::from_millis(300));
+    // Each half is written on its own, with a pause between: the reads see them apart.
+    let script = "printf 'out1 Tr0ub'; printf 'err1 Tr0ub' >&2; sleep 1.2; \
+                  printf '@dor 3x\\n'; printf '@dor 3x\\n' >&2; sleep 2.5; echo done";
+    let j = ran(&mut c, &[("shell", "\"sh\""), ("script", &js(script)), ("redact", r#"["Tr0ub@dor 3x"]"#),
+                          ("run_id", "\"r15\""), ("step_id", "\"s15\""), ("automation_id", "\"a15\"")]);
+    assert_eq!(j.get_string("stdout"), "out1 ••••\ndone\n");
+    assert_eq!(j.get_string("stderr"), "err1 ••••\n");
+    let log = fs::read_to_string(inst.data_dir().join("runs/a15/r15/s15.log")).unwrap();
+    let mut lines: Vec<&str> = log.lines().collect();
+    lines.sort();
+    assert_eq!(lines, vec!["[stderr] err1 ••••", "done", "out1 ••••"], "log: {:?}", log);
+    let events = events_until(&mut ws, "r15", "done");
+    assert!(events.len() >= 2, "expected events during the pauses and at the end: {:?}", events);
+    for text in [j.get_string("stdout"), j.get_string("stderr"), log.clone()].iter().chain(events.iter()) {
+        for part in ["Tr0ub", "@dor", "3x"] {
+            assert!(!text.contains(part), "{:?} leaked in {:?}", part, text);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn x16_log_lines_stay_whole_when_both_streams_are_busy() {
+    let inst = Instance::start();
+    let mut c = inst.login_admin();
+    let a = "a".repeat(80);
+    let b = "b".repeat(80);
+    let script = format!(
+        "awk 'BEGIN{{for(i=0;i<20000;i++) print \"o \" i \" {a}\"}}' & awk 'BEGIN{{for(i=0;i<20000;i++) print \"e \" i \" {b}\"}}' >&2; wait",
+        a = a, b = b
+    );
+    let j = ran(&mut c, &[("shell", "\"sh\""), ("script", &js(&script)), ("run_id", "\"r16\""), ("step_id", "\"s16\""), ("automation_id", "\"a16\"")]);
+    assert!(j.get_boolean("ok"), "{}", j.get_string("stderr"));
+    let log = fs::read_to_string(inst.data_dir().join("runs/a16/r16/s16.log")).unwrap();
+    let (mut outs, mut errs) = (vec![false; 20000], vec![false; 20000]);
+    for line in log.lines() {
+        let (seen, rest, fill) = if let Some(r) = line.strip_prefix("[stderr] e ") {
+            (&mut errs, r, &b)
+        } else if let Some(r) = line.strip_prefix("o ") {
+            (&mut outs, r, &a)
+        } else {
+            panic!("a broken log line: {:?}", line);
+        };
+        let (n, tail) = rest.split_once(' ').unwrap_or_else(|| panic!("a broken log line: {:?}", line));
+        assert_eq!(tail, fill.as_str(), "a broken log line: {:?}", line);
+        let i: usize = n.parse().unwrap_or_else(|_| panic!("a broken log line: {:?}", line));
+        assert!(!seen[i], "line {:?} twice", line);
+        seen[i] = true;
+    }
+    assert!(outs.iter().all(|x| *x) && errs.iter().all(|x| *x), "lines are missing from the log");
 }

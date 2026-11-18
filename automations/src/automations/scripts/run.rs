@@ -468,11 +468,85 @@ impl Captured {
     }
 }
 
+/// Prefix of every stderr line in a step's .log.
+pub const STDERR_PREFIX: &str = "[stderr] ";
+/// A line longer than this goes to the .log in pieces, each ending a log line.
+pub const LOG_LINE_MAX: usize = 64 * 1024;
+
+/// Turns two streams that arrive in arbitrary pieces into whole log
+/// lines: each stream's bytes wait until their newline, so the two never
+/// mix inside a line. Stderr lines start with STDERR_PREFIX. A line longer
+/// than LOG_LINE_MAX, and an unfinished last line, are ended with a
+/// newline of their own.
+#[derive(Default)]
+pub struct LogLines {
+    out: Vec<u8>,
+    err: Vec<u8>,
+}
+
+impl LogLines {
+    fn emit(is_err: bool, line: &[u8], to: &mut Vec<u8>) {
+        if is_err {
+            to.extend_from_slice(STDERR_PREFIX.as_bytes());
+        }
+        to.extend_from_slice(line);
+        if line.last() != Some(&b'\n') {
+            to.push(b'\n');
+        }
+    }
+
+    /// Bytes from one stream; returns the whole lines ready for the log.
+    pub fn push(&mut self, is_err: bool, b: &[u8]) -> Vec<u8> {
+        let buf = if is_err { &mut self.err } else { &mut self.out };
+        buf.extend_from_slice(b);
+        let mut ready = Vec::new();
+        loop {
+            match buf.iter().position(|c| *c == b'\n') {
+                Some(p) if p < LOG_LINE_MAX => {
+                    let line: Vec<u8> = buf.drain(..=p).collect();
+                    LogLines::emit(is_err, &line, &mut ready);
+                }
+                _ if buf.len() >= LOG_LINE_MAX => {
+                    let part: Vec<u8> = buf.drain(..LOG_LINE_MAX).collect();
+                    LogLines::emit(is_err, &part, &mut ready);
+                }
+                _ => break,
+            }
+        }
+        ready
+    }
+
+    /// The unfinished lines as they would be ended now, stdout first,
+    /// without taking them (for the live tail).
+    pub fn pending(&self) -> Vec<u8> {
+        let mut ready = Vec::new();
+        for (is_err, buf) in [(false, &self.out), (true, &self.err)] {
+            if !buf.is_empty() {
+                LogLines::emit(is_err, buf, &mut ready);
+            }
+        }
+        ready
+    }
+
+    /// The unfinished last lines, stdout first.
+    pub fn finish(&mut self) -> Vec<u8> {
+        let mut ready = Vec::new();
+        for is_err in [false, true] {
+            let buf = std::mem::take(if is_err { &mut self.err } else { &mut self.out });
+            if !buf.is_empty() {
+                LogLines::emit(is_err, &buf, &mut ready);
+            }
+        }
+        ready
+    }
+}
+
 struct Shared {
     out: Captured,
     err: Captured,
     recent: Vec<u8>,
     log: Option<std::fs::File>,
+    lines: LogLines,
     closed: bool,
 }
 
@@ -482,15 +556,43 @@ impl Shared {
             return;
         }
         if is_err { self.err.push(b) } else { self.out.push(b) }
-        self.recent.extend_from_slice(b);
+        let ready = self.lines.push(is_err, b);
+        self.lines_out(&ready);
+    }
+
+    /// Whole lines: to the live tail, and to the .log if there is one.
+    fn lines_out(&mut self, ready: &[u8]) {
+        if ready.is_empty() {
+            return;
+        }
+        self.recent.extend_from_slice(ready);
         if self.recent.len() > 4 * TAIL {
-            let drop = self.recent.len() - TAIL;
+            let drop = self.recent.len() - 2 * TAIL;
             self.recent.drain(..drop);
         }
         if let Some(f) = self.log.as_mut() {
-            let _ = f.write_all(b);
+            let _ = f.write_all(ready);
         }
     }
+
+    /// The last TAIL bytes of output for a step_output event: whole lines
+    /// (stderr ones prefixed), then each stream's unfinished line. Starts
+    /// at a line start when it had to be cut.
+    fn tail(&self) -> String {
+        let mut all = self.recent.clone();
+        all.extend(self.lines.pending());
+        tail_text(&all, TAIL)
+    }
+}
+
+/// The last `max` bytes of `all`, starting after a newline when cut.
+pub fn tail_text(all: &[u8], max: usize) -> String {
+    if all.len() <= max {
+        return String::from_utf8_lossy(all).to_string();
+    }
+    let cut = &all[all.len() - max..];
+    let start = cut.iter().position(|c| *c == b'\n').map(|p| p + 1).unwrap_or(0);
+    String::from_utf8_lossy(&cut[start..]).to_string()
 }
 
 // ---------------------------------------------------------------- cancel registry
@@ -744,8 +846,7 @@ fn drain(mut r: impl Read + Send + 'static, is_err: bool, shared: Arc<Mutex<Shar
 fn fire_progress(run: &str, step: &str, shared: &Arc<Mutex<Shared>>, last: &mut u64) {
     let (bytes, tail) = {
         let s = shared.lock().unwrap_or_else(|e| e.into_inner());
-        let start = s.recent.len().saturating_sub(TAIL);
-        (s.out.total + s.err.total, String::from_utf8_lossy(&s.recent[start..]).to_string())
+        (s.out.total + s.err.total, s.tail())
     };
     if bytes == *last {
         return;
@@ -817,7 +918,7 @@ pub fn spawn_and_wait(spec: Spec) -> Result<Outcome, String> {
     let mut child = cmd.spawn().map_err(|e| format!("Could not start {}: {}", spec.program.display(), e))?;
     let tree = Tree::attach(&child);
 
-    let shared = Arc::new(Mutex::new(Shared { out: Captured::new(KEEP), err: Captured::new(KEEP), recent: Vec::new(), log, closed: false }));
+    let shared = Arc::new(Mutex::new(Shared { out: Captured::new(KEEP), err: Captured::new(KEEP), recent: Vec::new(), log, lines: LogLines::default(), closed: false }));
     let (tx, rx) = mpsc::channel::<()>();
     if let Some(o) = child.stdout.take() {
         drain(o, false, shared.clone(), spec.redact.clone(), tx.clone());
@@ -875,6 +976,8 @@ pub fn spawn_and_wait(spec: Spec) -> Result<Outcome, String> {
         }
     }
     let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
+    let rest = s.lines.finish();
+    s.lines_out(&rest);
     s.closed = true;
     if let Some(f) = s.log.as_mut() {
         let _ = f.flush();
@@ -1328,6 +1431,46 @@ mod tests {
         assert_eq!(String::from_utf8(out).unwrap(), "xx •••• yy ••••!");
         let mut none = Masker::new(&[]);
         assert_eq!(none.push(b"abc"), b"abc".to_vec());
+    }
+
+    #[test]
+    fn log_lines_stay_whole_however_the_streams_interleave() {
+        let mut l = LogLines::default();
+        let mut log = Vec::new();
+        log.extend(l.push(false, b"p"));
+        log.extend(l.push(true, b"b6"));
+        log.extend(l.push(false, b"w=1\nsec"));
+        log.extend(l.push(true, b"4=2\n"));
+        log.extend(l.push(false, b"ond\nlast"));
+        log.extend(l.push(true, b"tail"));
+        log.extend(l.finish());
+        assert_eq!(String::from_utf8(log).unwrap(), "pw=1\n[stderr] b64=2\nsecond\nlast\n[stderr] tail\n");
+        // A very long line is cut into log lines of LOG_LINE_MAX bytes.
+        let mut l = LogLines::default();
+        let out = l.push(false, &vec![b'x'; LOG_LINE_MAX + 10]);
+        assert_eq!(out.len(), LOG_LINE_MAX + 1);
+        assert_eq!(l.finish().len(), 11);
+        // The live tail shows unfinished lines whole, each stream apart.
+        let mut l = LogLines::default();
+        assert!(l.push(false, b"p").is_empty());
+        assert!(l.push(true, b"b6").is_empty());
+        assert_eq!(l.pending(), b"p\n[stderr] b6\n".to_vec());
+        assert_eq!(tail_text(b"aaa\nbbb\nccc\n", 6), "ccc\n");
+        assert_eq!(tail_text(b"ab\n", 6), "ab\n");
+    }
+
+    #[test]
+    fn masking_holds_a_split_secret_through_every_chunking() {
+        // Every way of cutting the stream in two: the secret never leaves whole or in part.
+        let secret = "Tr0ub@dor 3x".to_string();
+        let text = format!("a {} b {} c\n", secret, base64_std(&secret));
+        for cut in 0..text.len() {
+            let mut m = Masker::new(&[secret.clone()]);
+            let mut out = m.push(&text.as_bytes()[..cut]);
+            out.extend(m.push(&text.as_bytes()[cut..]));
+            out.extend(m.finish());
+            assert_eq!(String::from_utf8(out).unwrap(), "a •••• b •••• c\n", "cut at {}", cut);
+        }
     }
 
     #[test]
