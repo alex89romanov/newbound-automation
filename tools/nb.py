@@ -6,6 +6,7 @@
     python3 tools/nb.py <instance-dir> new-admin
     python3 tools/nb.py <instance-dir> make-instance <worktree> <http port> [host dir]
     python3 tools/nb.py <instance-dir> upsert <lib> <ctl> <cmd> <source dir>
+    python3 tools/nb.py <instance-dir> session
 
 `call` logs in as the QA admin and runs the command through /app/exec (POST,
 so long params such as code bodies stay out of URLs and logs). Commands that
@@ -150,6 +151,18 @@ def main():
         except OSError:
             pass  # Windows: the user profile ACL protects it
         print("admin account written (password in runtime/qa/accounts.properties)")
+        return
+    if verb == "session":
+        # A fresh signed-in admin session id, for the built-in browser pane:
+        # set it there with document.cookie='sessionid=<id>; path=/'. The
+        # password itself is never printed.
+        jar = http.cookiejar.CookieJar()
+        cfg = props(inst / "config.properties")
+        acct = props(inst / "runtime" / "qa" / "accounts.properties")
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        op.open(f"http://127.0.0.1:{cfg.get('http_port', '0')}/app/login", urllib.parse.urlencode(
+            {"user": "admin", "pass": acct.get("admin_password", "")}).encode(), timeout=30).read()
+        print(next(c.value for c in jar if c.name == "sessionid"))
         return
     base, op = opener(inst)
     if verb == "get":
