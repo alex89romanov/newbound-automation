@@ -1,0 +1,892 @@
+use ndata::dataobject::DataObject;
+use ndata::dataarray::DataArray;
+use ndata::data::Data;
+use flowlang::datastore::DataStore;
+use std::time::Duration;
+use crate::automations::engine::files::*;
+use crate::automations::engine::check::{call_prepared, redact, redact_data, resolve, secret_names, truthy, validate, view_of_instance, cron_check, Slot};
+use crate::automations::automations::catalog::has_command;
+
+// The run executor (00-COMMON 4.4, 4.7): one thread per run, steps in
+// order, a run record written at the start and after every step, and an
+// automations/run event after every change.
+
+pub const OUTPUT_LIMIT: usize = 64 * 1024;
+pub const MAX_QUEUED: usize = 10;
+pub const MAX_CHAIN: i64 = 3;
+
+/// Fires automations/run with {run, automation, status, step}.
+pub fn fire_run_event(run: &DataObject, step: Option<&str>) {
+    let mut d = DataObject::new();
+    d.put_string("run", &run.try_get_string("id").unwrap_or_default());
+    d.put_string("automation", &run.try_get_string("automation").unwrap_or_default());
+    d.put_string("status", &run.try_get_string("status").unwrap_or_default());
+    match step {
+        Some(s) => d.put_string("step", s),
+        None => d.put_null("step"),
+    }
+    flowlang::appserver::fire_event("automations", "run", d);
+}
+
+fn save_and_fire(run: &DataObject, step: Option<&str>) {
+    if let Err(e) = store_run(run) {
+        eprintln!("automations: could not write run {}: {}", run.try_get_string("id").unwrap_or_default(), e);
+    }
+    fire_run_event(run, step);
+}
+
+/// The step entries of a new run record, all pending.
+fn pending_steps(automation: &DataObject) -> DataArray {
+    let mut out = DataArray::new();
+    let steps = automation.try_get_array("steps").unwrap_or_else(|_| DataArray::new());
+    for s in steps.objects() {
+        let s = s.object();
+        let mut r = DataObject::new();
+        for k in ["id", "name", "kind"] {
+            r.put_string(k, &s.try_get_string(k).unwrap_or_default());
+        }
+        match s.try_get_string("peer") {
+            Ok(p) if !p.is_empty() => r.put_string("peer", &p),
+            _ => r.put_null("peer"),
+        }
+        r.put_string("status", "pending");
+        r.put_null("started");
+        r.put_int("ms", 0);
+        r.put_int("attempt", 0);
+        r.put_null("input");
+        r.put_null("output");
+        r.put_null("error");
+        out.push_object(r);
+    }
+    out
+}
+
+/// Marks the steps from index `from` skipped with a reason.
+fn skip_rest(run: &DataObject, from: usize, why: &str) {
+    let steps = run.get_array("steps");
+    for i in from..steps.len() {
+        let mut s = steps.get_object(i);
+        if s.try_get_string("status").unwrap_or_default() == "pending" {
+            s.put_string("status", "skipped");
+            s.put_string("error", why);
+        }
+    }
+}
+
+fn finish(run: &mut DataObject, status: &str, error: Option<&str>) {
+    run.put_string("status", status);
+    run.put_int("finished", now_ms());
+    if let Some(e) = error {
+        if !run.has("error") || run.get_property("error").is_null() {
+            run.put_string("error", e);
+        }
+    }
+}
+
+/// Starts a run of an automation. `trigger` is {kind, at?, data?, body?,
+/// query?, headers?}; `by` is who or what started it. Returns the run
+/// record as first written (running, queued, skipped or failed). The steps
+/// run on their own thread.
+pub fn start_run(automation_id: &str, trigger: DataObject, by: &str, retry_of: Option<&str>, chain: i64) -> Result<DataObject, String> {
+    let automation = load_automation(automation_id)?;
+    let rid = new_id();
+    let mut run = DataObject::new();
+    run.put_string("id", &rid);
+    run.put_string("automation", automation_id);
+    run.put_string("name", &automation.try_get_string("name").unwrap_or_default());
+    let mut trig = trigger.deep_copy();
+    if !trig.has("at") {
+        trig.put_int("at", now_ms());
+    }
+    if !trig.has("data") {
+        trig.put_object("data", DataObject::new());
+    }
+    run.put_object("trigger", trig);
+    run.put_string("status", "running");
+    run.put_int("started", now_ms());
+    run.put_null("finished");
+    run.put_string("by", by);
+    run.put_string("owner", &automation.try_get_string("owner").unwrap_or_default());
+    match retry_of {
+        Some(r) => run.put_string("retry_of", r),
+        None => run.put_null("retry_of"),
+    }
+    run.put_int("chain", chain);
+    run.put_null("error");
+    run.put_array("steps", pending_steps(&automation));
+
+    // Validation happens again at run time: the instance may have changed.
+    let problems = validate(&automation, &view_of_instance(), &cron_check);
+    if !problems.is_empty() {
+        skip_rest(&run, 0, "Not run: the automation isn't valid on this instance.");
+        finish(&mut run, "failed", Some(&problems.join(" ")));
+        save_and_fire(&run, None);
+        return Ok(run);
+    }
+
+    let concurrency = automation.try_get_string("concurrency").unwrap_or_else(|_| "skip".to_string());
+    {
+        let _g = state_lock();
+        let mut active = engine_state("active");
+        if let Ok(other) = active.try_get_string(automation_id) {
+            if concurrency == "queue" {
+                let mut queue = engine_state("queue");
+                let mut q = queue.try_get_array(automation_id).unwrap_or_else(|_| DataArray::new());
+                if q.len() < MAX_QUEUED {
+                    q.push_string(&rid);
+                    queue.put_array(automation_id, q);
+                    run.put_string("status", "queued");
+                    save_and_fire(&run, None);
+                    return Ok(run);
+                }
+                skip_rest(&run, 0, "Not run.");
+                finish(&mut run, "skipped", Some(&format!("{} runs of this automation were already waiting.", MAX_QUEUED)));
+            } else {
+                skip_rest(&run, 0, "Not run.");
+                finish(&mut run, "skipped", Some(&format!("Another run of this automation ({}) was still running.", other)));
+            }
+            save_and_fire(&run, None);
+            return Ok(run);
+        }
+        active.put_string(automation_id, &rid);
+    }
+    save_and_fire(&run, None);
+    let aid = automation_id.to_string();
+    let rid2 = rid.clone();
+    std::thread::spawn(move || execute_run(&aid, &rid2));
+    Ok(run)
+}
+
+/// A step's outcome: ok, its output (owned), the error sentence.
+pub struct Outcome {
+    pub ok: bool,
+    pub output: Slot,
+    pub error: Option<String>,
+}
+
+fn failed(msg: &str) -> Outcome {
+    Outcome { ok: false, output: Slot::V(Data::DNull), error: Some(msg.to_string()) }
+}
+
+/// Whether `owner` may run a command, by the same rule as the platform's
+/// check_security, with the owner's current groups.
+pub fn may_run(owner: &str, command: &flowlang::command::Command) -> bool {
+    let g = DataStore::globals();
+    if !g.has("system") {
+        return false;
+    }
+    let system = g.get_object("system");
+    let config = system.get_object("config");
+    let security_on = match config.get_property("security") {
+        Data::DBoolean(b) => b,
+        Data::DString(s) => s == "on" || s == "true",
+        _ => true,
+    };
+    if !security_on {
+        return true;
+    }
+    let libraries = system.get_object("libraries");
+    if !libraries.has(&command.lib) {
+        return false;
+    }
+    let lib = libraries.get_object(&command.lib);
+    let lib_readers: Vec<String> = lib.try_get_array("readers")
+        .map(|a| a.objects().iter().filter(|d| d.is_string()).map(|d| d.string()).collect())
+        .unwrap_or_default();
+    let anon_lib = lib_readers.iter().any(|r| r == "anonymous");
+    if anon_lib && command.readers.iter().any(|r| r == "anonymous") {
+        return true;
+    }
+    if !system.has("users") || !system.get_object("users").has(owner) {
+        return false;
+    }
+    let user = system.get_object("users").get_object(owner);
+    let groups: Vec<String> = user.try_get_array("groups")
+        .map(|a| a.objects().iter().filter(|d| d.is_string()).map(|d| d.string()).collect())
+        .unwrap_or_default();
+    if groups.iter().any(|g| g == "admin") {
+        return true;
+    }
+    groups.iter().any(|g| (anon_lib || lib_readers.contains(g)) && command.readers.contains(g))
+}
+
+/// A short-lived session for the owner, for commands that declare
+/// nn_sessionid (they learn who is calling from it). Removed after the step.
+fn owner_session(owner: &str) -> Option<String> {
+    let g = DataStore::globals();
+    let system = g.get_object("system");
+    if !system.has("users") || !system.get_object("users").has(owner) {
+        return None;
+    }
+    let sid = format!("automations-{}", crate::automations::automations::save::new_token().ok()?);
+    let mut s = DataObject::new();
+    s.put_int("count", 0);
+    s.put_string("id", &sid);
+    s.put_string("username", owner);
+    s.put_object("user", system.get_object("users").get_object(owner));
+    s.put_int("expire", now_ms() + 3_600_000);
+    let mut sessions = system.get_object("sessions");
+    sessions.put_object(&sid, s);
+    Some(sid)
+}
+
+fn drop_session(sid: &Option<String>) {
+    if let Some(sid) = sid {
+        let mut sessions = DataStore::globals().get_object("system").get_object("sessions");
+        sessions.remove_property(sid);
+    }
+}
+
+/// Runs lib.ctl.cmd with `args` as the owner, on another thread, waiting
+/// at most `timeout`. Ok(reply) for any reply (including status err).
+pub fn call_as_owner(owner: &str, lib: &str, ctl: &str, cmd: &str, args: DataObject, timeout: Duration) -> Result<DataObject, String> {
+    if !has_command(lib, ctl, cmd) {
+        return Err(format!("There is no command {}.{}.{} on this instance.", lib, ctl, cmd));
+    }
+    let command = flowlang::command::Command::lookup(lib, ctl, cmd);
+    if !may_run(owner, &command) {
+        return Err(format!("{} may not run {}.{}.{} (the automation runs with its owner's permissions).", owner, lib, ctl, cmd));
+    }
+    let mut args = args;
+    let mut session = None;
+    if command.params.iter().any(|p| p.0 == "nn_sessionid") && !args.has("nn_sessionid") {
+        session = owner_session(owner);
+        args.put_string("nn_sessionid", session.as_deref().unwrap_or(""));
+    }
+    // The reply is handed back inside a holder object, so it stays alive
+    // across the channel.
+    let (tx, rx) = std::sync::mpsc::channel::<Result<DataObject, String>>();
+    std::thread::spawn(move || {
+        let r = call_prepared(&command, args);
+        let _ = tx.send(r);
+    });
+    let res = rx.recv_timeout(timeout);
+    drop_session(&session);
+    match res {
+        Ok(r) => r,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(format!("Timed out after {} s.", timeout.as_secs().max(1))),
+        Err(_) => Err("The command stopped without an answer.".to_string()),
+    }
+}
+
+/// The reply without the platform's envelope fields.
+fn reply_body(reply: &DataObject) -> DataObject {
+    let mut o = reply.deep_copy();
+    for k in ["status", "nn_return_type", "pid"] {
+        o.remove_property(k);
+    }
+    o
+}
+
+/// Runs one step with its resolved params.
+fn dispatch(kind: &str, peer: &str, params: &DataObject, owner: &str, timeout: Duration, rid: &str, sid: &str, secrets: &[(String, String)]) -> Outcome {
+    let (lib, ctl, cmd, args) = match kind {
+        "command" => {
+            let args = match params.try_get_object("params") {
+                Ok(p) => p.deep_copy(),
+                Err(_) => DataObject::new(),
+            };
+            (params.try_get_string("lib").unwrap_or_default(), params.try_get_string("ctl").unwrap_or_default(),
+             params.try_get_string("cmd").unwrap_or_default(), args)
+        }
+        "script" | "http" | "mcp" => {
+            let (ctl, cmd) = match kind { "script" => ("scripts", "run"), "http" => ("http", "request"), _ => ("mcp", "call") };
+            let mut args = params.deep_copy();
+            if kind == "script" {
+                args.put_string("run_id", rid);
+                args.put_string("step_id", sid);
+                let mut red = DataArray::new();
+                for (_, v) in secrets {
+                    red.push_string(v);
+                }
+                args.put_array("redact", red);
+            }
+            if !args.has("timeout_secs") {
+                args.put_int("timeout_secs", timeout.as_secs() as i64);
+            }
+            ("automations".to_string(), ctl.to_string(), cmd.to_string(), args)
+        }
+        _ => return failed(&format!("{} steps can't run here.", kind)),
+    };
+    if !peer.is_empty() {
+        return crate::automations::engine::run::run_on_peer(peer, owner, &lib, &ctl, &cmd, args, timeout);
+    }
+    // Give the step's own timeout a moment more, so a step that times out
+    // by itself (a script) answers before the engine gives up on it.
+    let wait = if kind == "command" { timeout } else { timeout + Duration::from_secs(10) };
+    match call_as_owner(owner, &lib, &ctl, &cmd, args, wait) {
+        Err(e) => {
+            if e.starts_with("Timed out") && kind == "script" && has_command("automations", "scripts", "cancel") {
+                let mut c = DataObject::new();
+                c.put_string("run_id", rid);
+                c.put_string("step_id", sid);
+                let _ = crate::automations::engine::check::call_command("automations", "scripts", "cancel", c);
+            }
+            failed(&e)
+        }
+        Ok(reply) => outcome_of(&reply),
+    }
+}
+
+/// Reads a command's reply (FLAT or not) as a step outcome: status err is
+/// a failure; so is `ok: false` (scripts, HTTP, MCP).
+pub fn outcome_of(reply: &DataObject) -> Outcome {
+    let body = reply_body(reply);
+    if reply.try_get_string("status").unwrap_or_default() == "err" {
+        let msg = reply.try_get_string("msg").unwrap_or_else(|_| "The command failed.".to_string());
+        return Outcome { ok: false, output: Slot::O(body), error: Some(msg) };
+    }
+    // A non-FLAT reply can carry a FLAT error inside data (peerReplyError).
+    if let Ok(d) = reply.try_get_object("data") {
+        if d.try_get_string("status").unwrap_or_default() == "err" {
+            let msg = d.try_get_string("msg").unwrap_or_else(|_| "The command failed.".to_string());
+            return Outcome { ok: false, output: Slot::O(body), error: Some(msg) };
+        }
+    }
+    if let Ok(false) = reply.try_get_boolean("ok") {
+        let msg = reply.try_get_string("error").ok().filter(|e| !e.is_empty())
+            .or_else(|| reply.try_get_int("exit_code").ok().map(|c| format!("The script exited with code {}.", c)))
+            .or_else(|| reply.try_get_boolean("timed_out").ok().filter(|t| *t).map(|_| "The script timed out.".to_string()))
+            .unwrap_or_else(|| "The step reported a failure.".to_string());
+        return Outcome { ok: false, output: Slot::O(body), error: Some(msg) };
+    }
+    Outcome { ok: true, output: Slot::O(body), error: None }
+}
+
+/// The output as stored: at most 64 KB of JSON; more is cut with a note.
+pub fn stored_output(d: &Data) -> Slot {
+    let text = match d {
+        Data::DObject(_) => d.object().to_string(),
+        Data::DArray(_) => d.array().to_string(),
+        Data::DString(s) => s.clone(),
+        _ => return Slot::V(d.clone()),
+    };
+    if text.len() <= OUTPUT_LIMIT {
+        return Slot::copy_of(d);
+    }
+    let mut cut = OUTPUT_LIMIT;
+    while !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    let mut o = DataObject::new();
+    o.put_boolean("truncated", true);
+    o.put_int("bytes", text.len() as i64);
+    o.put_string("text", &text[..cut]);
+    o.put_string("note", &format!("… {} bytes more", text.len() - cut));
+    Slot::O(o)
+}
+
+fn cancelled(rid: &str) -> bool {
+    engine_state("cancel").has(rid)
+}
+
+/// Sleeps in short slices, returning early (true) when the run is cancelled.
+fn sleep_unless_cancelled(rid: &str, d: Duration) -> bool {
+    let end = std::time::Instant::now() + d;
+    while std::time::Instant::now() < end {
+        if cancelled(rid) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    cancelled(rid)
+}
+
+/// The run thread.
+pub fn execute_run(automation_id: &str, rid: &str) {
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_steps(automation_id, rid)));
+    if let Err(p) = res {
+        let msg = if let Some(s) = p.downcast_ref::<String>() { s.clone() } else if let Some(s) = p.downcast_ref::<&str>() { s.to_string() } else { "unknown".to_string() };
+        eprintln!("automations: run {} stopped unexpectedly: {}", rid, msg);
+        if let Ok((_, mut run)) = find_run(rid) {
+            if run.try_get_string("status").unwrap_or_default() == "running" {
+                skip_rest(&run, 0, "Not run.");
+                finish(&mut run, "failed", Some(&format!("The run stopped unexpectedly: {}", msg)));
+                save_and_fire(&run, None);
+            }
+        }
+    }
+    after_run(automation_id, rid);
+}
+
+fn run_steps(automation_id: &str, rid: &str) {
+    let (_, mut run) = match find_run(rid) {
+        Ok(x) => x,
+        Err(e) => { eprintln!("automations: {}", e); return; }
+    };
+    let automation = match load_automation(automation_id) {
+        Ok(a) => a,
+        Err(e) => {
+            skip_rest(&run, 0, "Not run.");
+            finish(&mut run, "failed", Some(&e));
+            save_and_fire(&run, None);
+            return;
+        }
+    };
+    if run.try_get_string("status").unwrap_or_default() == "queued" {
+        run.put_string("status", "running");
+        run.put_int("started", now_ms());
+        save_and_fire(&run, None);
+    }
+    let owner = automation.try_get_string("owner").unwrap_or_default();
+    let started = run.get_int("started");
+    let run_timeout = automation.try_get_int("timeout_secs").unwrap_or(3600);
+    let deadline = started + run_timeout * 1000;
+
+    let mut ctx = DataObject::new();
+    ctx.put_object("trigger", run.get_object("trigger").deep_copy());
+    ctx.put_object("steps", DataObject::new());
+    let mut r = DataObject::new();
+    r.put_string("id", rid);
+    ctx.put_object("run", r);
+    let mut a = DataObject::new();
+    a.put_string("id", automation_id);
+    a.put_string("name", &automation.try_get_string("name").unwrap_or_default());
+    ctx.put_object("automation", a);
+
+    let steps = automation.get_array("steps");
+    let records = run.get_array("steps");
+    let mut run_failed = false;
+    let mut stopped = false;
+    for i in 0..steps.len() {
+        let step = steps.get_object(i);
+        let sid = step.get_string("id");
+        let kind = step.get_string("kind");
+        let mut rec = records.get_object(i);
+        if cancelled(rid) {
+            skip_rest(&run, i, "Cancelled before this step.");
+            finish(&mut run, "cancelled", Some("Cancelled."));
+            save_and_fire(&run, None);
+            return;
+        }
+        if now_ms() >= deadline {
+            skip_rest(&run, i, "Not run: the run ran out of time.");
+            finish(&mut run, "failed", Some(&format!("The run took longer than {} s.", run_timeout)));
+            save_and_fire(&run, None);
+            return;
+        }
+        rec.put_string("status", "running");
+        let t0 = now_ms();
+        rec.put_int("started", t0);
+        {
+            let mut cur = engine_state("current");
+            let mut c = DataObject::new();
+            c.put_string("step", &sid);
+            c.put_string("kind", &kind);
+            cur.put_object(rid, c);
+        }
+        save_and_fire(&run, Some(&sid));
+
+        // Secrets are resolved here, just before the step, and only here.
+        let params_t = step.get_property("params");
+        let when_t = step.get_property("when");
+        let mut names = secret_names(&params_t);
+        for n in secret_names(&when_t) {
+            if !names.contains(&n) { names.push(n); }
+        }
+        let mut secrets: Vec<(String, String)> = Vec::new();
+        let mut outcome: Option<Outcome> = None;
+        match resolve_secrets(&names) {
+            Ok(map) => {
+                for n in &names {
+                    if let Some(v) = map.get(n) { secrets.push((n.clone(), v.clone())); }
+                }
+            }
+            Err(e) => outcome = Some(failed(&e)),
+        }
+        let lookup_secret = |n: &str| -> Result<String, String> {
+            secrets.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone())
+                .ok_or_else(|| format!("There is no secret named {} in the vault.", n))
+        };
+
+        let mut skipped_by_when = false;
+        if outcome.is_none() && !when_t.is_null() {
+            match resolve(&when_t, &ctx, &lookup_secret) {
+                Err(e) => outcome = Some(failed(&e)),
+                Ok(v) => {
+                    let yes = truthy(&v.data());
+                    if kind == "condition" {
+                        let mut o = DataObject::new();
+                        o.set_property("value", v.data());
+                        outcome = Some(Outcome { ok: true, output: Slot::O(o), error: None });
+                        if !yes { stopped = true; }
+                    } else if !yes {
+                        skipped_by_when = true;
+                    }
+                }
+            }
+        }
+
+        let mut attempt = 0;
+        if outcome.is_none() && !skipped_by_when {
+            match resolve(&params_t, &ctx, &lookup_secret) {
+                Err(e) => outcome = Some(failed(&e)),
+                Ok(p) => {
+                    let pd = p.data();
+                    let red = redact_data(&pd, &secrets);
+                    rec.set_property("input", red.data());
+                    let params = if pd.is_object() { pd.object() } else { DataObject::new() };
+                    let retries = step.try_get_int("retries").unwrap_or(0).clamp(0, 5);
+                    let peer = step.try_get_string("peer").unwrap_or_default();
+                    loop {
+                        attempt += 1;
+                        rec.put_int("attempt", attempt);
+                        let left = (deadline - now_ms()).max(1000) / 1000;
+                        let secs = step.try_get_int("timeout_secs").unwrap_or(300).clamp(1, 86400).min(left);
+                        let o = dispatch(&kind, &peer, &params, &owner, Duration::from_secs(secs as u64), rid, &sid, &secrets);
+                        if o.ok || attempt > retries {
+                            outcome = Some(o);
+                            break;
+                        }
+                        // Backoff 2, 4, 8, 16, 32 s, cut short by a cancel.
+                        let wait = Duration::from_secs(1u64 << attempt.min(5));
+                        if sleep_unless_cancelled(rid, wait) {
+                            outcome = Some(o);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        let ms = now_ms() - t0;
+        rec.put_int("ms", ms);
+        let mut cstep = DataObject::new();
+        cstep.put_int("ms", ms);
+        cstep.put_int("attempt", attempt);
+        if skipped_by_when {
+            rec.put_string("status", "skipped");
+            rec.put_string("error", "Skipped: its condition (when) was false.");
+            cstep.put_boolean("ok", false);
+            cstep.put_boolean("skipped", true);
+            cstep.put_string("error", "skipped");
+            cstep.put_null("output");
+        } else {
+            let o = outcome.unwrap_or_else(|| failed("The step did not run."));
+            rec.put_string("status", if o.ok { "ok" } else { "failed" });
+            let shown = redact_data(&o.output.data(), &secrets);
+            let stored = stored_output(&shown.data());
+            rec.set_property("output", stored.data());
+            match &o.error {
+                Some(e) => {
+                    rec.put_string("error", &redact(e, &secrets));
+                    cstep.put_string("error", e);
+                }
+                None => {
+                    rec.put_null("error");
+                    cstep.put_null("error");
+                }
+            }
+            cstep.put_boolean("ok", o.ok);
+            cstep.set_property("output", o.output.data());
+            if !o.ok {
+                if run.get_property("error").is_null() {
+                    let e = o.error.clone().unwrap_or_default();
+                    run.put_string("error", &redact(&format!("Step {} ({}): {}", i + 1, sid, e), &secrets));
+                }
+                run_failed = true;
+                if !step.try_get_boolean("continue_on_error").unwrap_or(false) {
+                    ctx.get_object("steps").put_object(&sid, cstep);
+                    skip_rest(&run, i + 1, &format!("Not run: step {} ({}) failed.", i + 1, sid));
+                    finish(&mut run, "failed", None);
+                    engine_state("current").remove_property(rid);
+                    save_and_fire(&run, Some(&sid));
+                    return;
+                }
+            }
+        }
+        ctx.get_object("steps").put_object(&sid, cstep);
+        engine_state("current").remove_property(rid);
+        if stopped {
+            skip_rest(&run, i + 1, &format!("Not run: stopped by condition (step {}).", sid));
+            run.put_string("note", "Stopped by condition.");
+            finish(&mut run, if run_failed { "failed" } else { "ok" }, None);
+            save_and_fire(&run, Some(&sid));
+            return;
+        }
+        save_and_fire(&run, Some(&sid));
+    }
+    if cancelled(rid) && run.get_array("steps").objects().iter().any(|s| s.object().try_get_string("status").unwrap_or_default() == "pending") {
+        skip_rest(&run, 0, "Cancelled before this step.");
+        finish(&mut run, "cancelled", Some("Cancelled."));
+    } else {
+        finish(&mut run, if run_failed { "failed" } else { "ok" }, None);
+    }
+    save_and_fire(&run, None);
+}
+
+/// After a run ends: free its slot, start the next queued run, prune the
+/// history, and start on_failure.
+fn after_run(automation_id: &str, rid: &str) {
+    let next = {
+        let _g = state_lock();
+        let mut active = engine_state("active");
+        if active.try_get_string(automation_id).map(|r| r == rid).unwrap_or(false) {
+            active.remove_property(automation_id);
+        }
+        engine_state("cancel").remove_property(rid);
+        engine_state("current").remove_property(rid);
+        let mut queue = engine_state("queue");
+        let mut next = None;
+        if let Ok(q) = queue.try_get_array(automation_id) {
+            if q.len() > 0 {
+                let n = q.get_string(0);
+                let mut rest = DataArray::new();
+                for i in 1..q.len() { rest.push_string(&q.get_string(i)); }
+                queue.put_array(automation_id, rest);
+                active.put_string(automation_id, &n);
+                next = Some(n);
+            }
+        }
+        next
+    };
+    if let Some(n) = next {
+        let aid = automation_id.to_string();
+        std::thread::spawn(move || execute_run(&aid, &n));
+    }
+    let _ = prune_runs(automation_id);
+    if let Ok((_, mut run)) = find_run(rid) {
+        if run.try_get_string("status").unwrap_or_default() == "failed" {
+            start_on_failure(&mut run);
+        }
+    }
+}
+
+/// Starts the automation's on_failure automation with {run, automation,
+/// error}, at most MAX_CHAIN hops along a chain, and notes it on the run.
+fn start_on_failure(run: &mut DataObject) {
+    let aid = run.try_get_string("automation").unwrap_or_default();
+    let target = match load_automation(&aid) {
+        Ok(a) => a.try_get_string("on_failure").unwrap_or_default(),
+        Err(_) => return,
+    };
+    if target.is_empty() {
+        return;
+    }
+    let chain = run.try_get_int("chain").unwrap_or(0);
+    let mut note = DataObject::new();
+    note.put_string("automation", &target);
+    if chain >= MAX_CHAIN {
+        note.put_string("error", &format!("Not started: on-failure automations already chained {} times.", MAX_CHAIN));
+    } else {
+        let mut t = DataObject::new();
+        t.put_string("kind", "on_failure");
+        let mut d = DataObject::new();
+        d.put_string("run", &run.try_get_string("id").unwrap_or_default());
+        d.put_string("automation", &aid);
+        d.put_string("error", &run.try_get_string("error").unwrap_or_default());
+        t.put_object("data", d);
+        match start_run(&target, t, &format!("on_failure of {}", aid), None, chain + 1) {
+            Ok(r) => note.put_string("run", &r.try_get_string("id").unwrap_or_default()),
+            Err(e) => note.put_string("error", &e),
+        }
+    }
+    run.put_object("on_failure", note);
+    let _ = store_run(run);
+}
+
+/// Keeps the newest keep_runs finished runs of an automation; never
+/// touches a running or queued one. Returns how many were removed.
+pub fn prune_runs(automation_id: &str) -> Result<i64, String> {
+    let keep = settings().try_get_int("keep_runs").unwrap_or(DEFAULT_KEEP_RUNS).max(1) as usize;
+    let runs = runs_of(automation_id);
+    let mut removed = 0;
+    for r in runs.iter().skip(keep) {
+        let st = r.try_get_string("status").unwrap_or_default();
+        if st == "running" || st == "queued" {
+            continue;
+        }
+        let rid = r.try_get_string("id").unwrap_or_default();
+        if let Ok(p) = run_path(automation_id, &rid) {
+            if std::fs::remove_file(&p).is_ok() {
+                removed += 1;
+            }
+        }
+        if let Ok(d) = run_log_dir(automation_id, &rid) {
+            if d.is_dir() {
+                let _ = std::fs::remove_dir_all(&d);
+            }
+        }
+    }
+    Ok(removed)
+}
+
+/// Asks a run to stop after its current step; a running script step is
+/// killed (automations.scripts.cancel, when installed); a queued run never
+/// starts. Returns a sentence saying what happened.
+pub fn cancel_run(rid: &str) -> Result<String, String> {
+    let (aid, mut run) = find_run(rid)?;
+    let status = run.try_get_string("status").unwrap_or_default();
+    match status.as_str() {
+        "queued" => {
+            {
+                let _g = state_lock();
+                let mut queue = engine_state("queue");
+                if let Ok(q) = queue.try_get_array(&aid) {
+                    let mut rest = DataArray::new();
+                    for i in 0..q.len() {
+                        if q.get_string(i) != rid { rest.push_string(&q.get_string(i)); }
+                    }
+                    queue.put_array(&aid, rest);
+                }
+            }
+            skip_rest(&run, 0, "Cancelled before this step.");
+            finish(&mut run, "cancelled", Some("Cancelled while waiting."));
+            save_and_fire(&run, None);
+            Ok("The run was waiting; it won't start.".to_string())
+        }
+        "running" => {
+            engine_state("cancel").put_boolean(rid, true);
+            let cur = engine_state("current");
+            if let Ok(c) = cur.try_get_object(rid) {
+                if c.try_get_string("kind").unwrap_or_default() == "script" && has_command("automations", "scripts", "cancel") {
+                    let mut a = DataObject::new();
+                    a.put_string("run_id", rid);
+                    a.put_string("step_id", &c.try_get_string("step").unwrap_or_default());
+                    let _ = crate::automations::engine::check::call_command("automations", "scripts", "cancel", a);
+                    return Ok("The running script was stopped; the run ends now.".to_string());
+                }
+            }
+            Ok("The run stops after the current step.".to_string())
+        }
+        other => Err(format!("That run has already ended ({}).", other)),
+    }
+}
+
+/// Runs a step's command on another peer (F9).
+pub fn run_on_peer(peer: &str, owner: &str, lib: &str, ctl: &str, cmd: &str, args: DataObject, timeout: Duration) -> Outcome {
+    let _ = (owner, lib, ctl, cmd, args, timeout);
+    failed(&format!("Steps on another peer ({}) are not available yet.", peer))
+}
+
+/// The run record as a list row.
+pub fn run_summary(r: &DataObject) -> DataObject {
+    let mut o = DataObject::new();
+    for k in ["id", "automation", "name", "status", "by"] {
+        o.put_string(k, &r.try_get_string(k).unwrap_or_default());
+    }
+    for k in ["started", "finished"] {
+        match r.try_get_int(k) { Ok(v) => o.put_int(k, v), Err(_) => o.put_null(k) }
+    }
+    o.put_string("trigger_kind", &r.try_get_object("trigger").ok().and_then(|t| t.try_get_string("kind").ok()).unwrap_or_default());
+    for k in ["error", "retry_of", "note"] {
+        match r.try_get_string(k) { Ok(v) => o.put_string(k, &v), Err(_) => o.put_null(k) }
+    }
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn init() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| { ndata::init(); });
+    }
+
+    #[test]
+    fn big_output_is_cut_with_a_note() {
+        init();
+        let mut o = DataObject::new();
+        o.put_string("text", &"x".repeat(100_000));
+        let s = stored_output(&Data::DObject(o.data_ref));
+        let d = s.data().object();
+        assert!(d.get_boolean("truncated"));
+        assert!(d.get_string("text").len() <= OUTPUT_LIMIT);
+        assert!(d.get_string("note").starts_with("… ") && d.get_string("note").ends_with(" bytes more"));
+        let mut small = DataObject::new();
+        small.put_string("text", "fine");
+        assert_eq!(stored_output(&Data::DObject(small.data_ref)).data().object().get_string("text"), "fine");
+    }
+
+    #[test]
+    fn replies_become_outcomes() {
+        init();
+        let ok = outcome_of(&DataObject::from_string(r#"{"status":"ok","value":1,"nn_return_type":"FLAT","pid":0}"#));
+        assert!(ok.ok && ok.output.data().object().get_int("value") == 1 && !ok.output.data().object().has("status"));
+        let e = outcome_of(&DataObject::from_string(r#"{"status":"err","msg":"No."}"#));
+        assert!(!e.ok && e.error.as_deref() == Some("No."));
+        let inner = outcome_of(&DataObject::from_string(r#"{"status":"ok","data":{"status":"err","msg":"Peer said no."}}"#));
+        assert_eq!(inner.error.as_deref(), Some("Peer said no."));
+        let script = outcome_of(&DataObject::from_string(r#"{"status":"ok","ok":false,"exit_code":3}"#));
+        assert_eq!(script.error.as_deref(), Some("The script exited with code 3."));
+    }
+}
+
+pub fn execute(o: DataObject) -> DataObject {
+    use std::panic;
+    for p in ["automation", "trigger_kind", "trigger_data", "by", "nn_sessionid"] {
+        if !o.has(p) {
+            let mut e = DataObject::new();
+            e.put_string("status", "err");
+            e.put_string("msg", &format!("missing required parameter: {}", p));
+            let mut result_obj = DataObject::new();
+            result_obj.put_object("a", e);
+            return result_obj;
+        }
+    }
+    let ax = panic::catch_unwind(panic::AssertUnwindSafe(|| {
+        let arg_0: String = o.get_string("automation");
+        let arg_1: Data = o.get_property("trigger_kind");
+        let arg_2: Data = o.get_property("trigger_data");
+        let arg_3: Data = o.get_property("by");
+        let arg_4: String = o.get_string("nn_sessionid");
+        run(arg_0, arg_1, arg_2, arg_3, arg_4)
+    }));
+    match ax {
+        Ok(ax) => {
+            let mut result_obj = DataObject::new();
+    result_obj.put_object("a", ax);
+            result_obj
+        }
+        Err(err) => {
+            let mut err_obj = DataObject::new();
+            err_obj.put_string("status", "err");
+
+            let msg = if let Some(s) = err.downcast_ref::<&str>() {
+                s.to_string()
+            } else if let Some(s) = err.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "Unknown panic occurred".to_string()
+            };
+
+            err_obj.put_string("msg", &msg);
+            // Wrapped in the same `a` envelope a successful return uses.
+            // Unwrapped, callers that unpack the envelope (newbound's
+            // format_result, for one) report an opaque 500 — "Not an object:
+            // DString(\"err\")" — instead of this message.
+            let mut result_obj = DataObject::new();
+            result_obj.put_object("a", err_obj);
+            result_obj
+        }
+    }
+}
+
+pub fn run(automation: String, trigger_kind: Data, trigger_data: Data, by: Data, nn_sessionid: String) -> DataObject {
+// Starts a run (the entry timers, events, webhooks and run_now use).
+let kind = match &trigger_kind {
+    Data::DString(s) if !s.is_empty() => s.clone(),
+    _ => "manual".to_string(),
+};
+let mut trigger = DataObject::new();
+trigger.put_string("kind", &kind);
+match &trigger_data {
+    Data::DObject(r) => trigger.put_object("data", DataObject::get(*r).deep_copy()),
+    Data::DString(s) if !s.is_empty() => match DataObject::try_from_string(s) {
+        Ok(o) => trigger.put_object("data", o),
+        Err(_) => return reply_err("trigger_data must be a JSON object."),
+    },
+    Data::DNull | Data::DString(_) => trigger.put_object("data", DataObject::new()),
+    _ => return reply_err("trigger_data must be a JSON object."),
+}
+let who = match &by {
+    Data::DString(s) if !s.is_empty() => s.clone(),
+    _ => session_user(&nn_sessionid),
+};
+match start_run(&automation, trigger, &who, None, 0) {
+    Ok(r) => reply_obj(r),
+    Err(e) => reply_err(&e),
+}
+
+}

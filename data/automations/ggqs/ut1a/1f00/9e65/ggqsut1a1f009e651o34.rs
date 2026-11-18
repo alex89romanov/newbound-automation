@@ -33,8 +33,19 @@ let (mut rec, needs_token) = match normalize(&input, previous.as_ref(), &user, n
     Ok(x) => x,
     Err(e) => return reply_err(&e),
 };
-// Phase 2: the engine's validate() (commands, peers, secrets, step
-// references) runs here too.
+// Everything that must hold on this instance: commands, step kinds,
+// peers, secrets, step references, the trigger's own fields.
+let problems = crate::automations::engine::check::validate(
+    &rec, &crate::automations::engine::check::view_of_instance(), &crate::automations::engine::check::cron_check);
+if !problems.is_empty() {
+    let mut o = reply_err(&problems.join(" "));
+    let mut a = DataArray::new();
+    for p in &problems {
+        a.push_string(p);
+    }
+    o.put_array("problems", a);
+    return o;
+}
 let mut token = String::new();
 if needs_token {
     token = match new_token() {

@@ -217,6 +217,135 @@ pub fn last_run(automation_id: &str) -> Option<DataObject> {
     best
 }
 
+// ---- run records: runtime/automations/runs/<automation>/<run>.json ----
+
+/// The run file path (its folder is created).
+pub fn run_path(automation_id: &str, run_id: &str) -> Result<PathBuf, String> {
+    if !valid_id(run_id) {
+        return Err(format!("'{}' is not a valid run id.", run_id));
+    }
+    Ok(sub_dir(&["runs", automation_id])?.join(format!("{}.json", run_id)))
+}
+
+/// The folder for a run's long step output (<step>.log files). Not created.
+pub fn run_log_dir(automation_id: &str, run_id: &str) -> Result<PathBuf, String> {
+    if !valid_id(run_id) {
+        return Err(format!("'{}' is not a valid run id.", run_id));
+    }
+    Ok(runs_path(automation_id)?.join(run_id))
+}
+
+pub fn store_run(run: &DataObject) -> Result<(), String> {
+    let aid = run.try_get_string("automation").unwrap_or_default();
+    let rid = run.try_get_string("id").unwrap_or_default();
+    write_atomic(&run_path(&aid, &rid)?, run.to_string().as_bytes())
+}
+
+/// Finds a run by id alone: (automation id, run record).
+pub fn find_run(run_id: &str) -> Result<(String, DataObject), String> {
+    if !valid_id(run_id) {
+        return Err(format!("'{}' is not a valid run id.", run_id));
+    }
+    let runs = root().join("runs");
+    if let Ok(rd) = std::fs::read_dir(&runs) {
+        for e in rd.flatten() {
+            let aid = e.file_name().to_string_lossy().to_string();
+            if !valid_id(&aid) {
+                continue;
+            }
+            let p = e.path().join(format!("{}.json", run_id));
+            if p.is_file() {
+                return Ok((aid, read_json(&p)?));
+            }
+        }
+    }
+    Err(format!("There is no run with id {}.", run_id))
+}
+
+/// Every run record of an automation, newest first (by start time).
+pub fn runs_of(automation_id: &str) -> Vec<DataObject> {
+    let mut out = Vec::new();
+    if let Ok(dir) = runs_path(automation_id) {
+        for p in json_files(&dir) {
+            if let Ok(r) = read_json(&p) {
+                out.push(r);
+            }
+        }
+    }
+    out.sort_by(|a, b| b.try_get_int("started").unwrap_or(0).cmp(&a.try_get_int("started").unwrap_or(0)));
+    out
+}
+
+/// The automation ids that have a run folder (deleted automations too).
+pub fn run_owners() -> Vec<String> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(root().join("runs")) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if valid_id(&n) && e.path().is_dir() {
+                out.push(n);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+// ---- settings: runtime/automations/settings.json ----
+
+pub const DEFAULT_KEEP_RUNS: i64 = 200;
+
+pub fn settings() -> DataObject {
+    let p = root().join("settings.json");
+    let mut o = if p.is_file() { read_json(&p).unwrap_or_else(|_| DataObject::new()) } else { DataObject::new() };
+    if o.try_get_int("keep_runs").is_err() {
+        o.put_int("keep_runs", DEFAULT_KEEP_RUNS);
+    }
+    o
+}
+
+pub fn store_settings(o: &DataObject) -> Result<(), String> {
+    write_atomic(&root_dir()?.join("settings.json"), o.to_string().as_bytes())
+}
+
+// ---- engine state shared by every loaded generation of this library ----
+// Kept in the platform's globals (not Rust statics), so a hot-reloaded
+// dylib still sees runs started by the previous one.
+
+static STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Serializes read-modify-write of the engine state.
+pub fn state_lock() -> std::sync::MutexGuard<'static, ()> {
+    STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// globals.automations_engine: {active: {automation: run}, queue:
+/// {automation: [run]}, cancel: {run: true}, current: {run: {step, kind}},
+/// slots: {...}} (each created on first use).
+pub fn engine_state(part: &str) -> DataObject {
+    let mut g = DataStore::globals();
+    if !g.has("automations_engine") {
+        g.put_object("automations_engine", DataObject::new());
+    }
+    let mut st = g.get_object("automations_engine");
+    if !st.has(part) {
+        st.put_object(part, DataObject::new());
+    }
+    st.get_object(part)
+}
+
+// ---- integration hooks (wired when the other sessions' work is merged) ----
+
+/// The values of the named secrets. Session 3's vault provides
+/// `resolve(names) -> Result<HashMap<name, value>, String>`; at merge this
+/// body calls it. Until then an instance has no vault.
+pub fn resolve_secrets(names: &[String]) -> Result<std::collections::HashMap<String, String>, String> {
+    if names.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    Err(format!("This instance has no vault yet, so {{{{secret:{}}}}} can't be used.", names[0]))
+}
+
 // ---- FLAT replies: {status: "ok", data} or {status: "err", msg} ----
 
 pub fn reply_err(msg: &str) -> DataObject {
