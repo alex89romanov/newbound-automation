@@ -1,0 +1,60 @@
+<div class='data-control' data-control='app:ui:{}'></div>
+<div class='background'></div>
+<div class='wrap au-page' style='display:none;'>
+  <!-- Icons: the kit's UI icons (data/app/_ASSETS/icons/ui, the same 24-unit paths) drawn
+       with currentColor. Not in the kit: terminal and command (from the Newbound icon set),
+       plug (MCP) and branch (condition), drawn in the same style. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="au-i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="au-i-chev" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+  <symbol id="au-i-chevr" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="au-i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/></symbol>
+  <symbol id="au-i-refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></symbol>
+  <symbol id="au-i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="au-i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/></symbol>
+  <symbol id="au-i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="au-i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="au-i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="au-i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="au-i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/></symbol>
+  <symbol id="au-i-delete" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="au-i-edit" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14Z"/></symbol>
+  <symbol id="au-i-play" viewBox="0 0 24 24"><path d="m7 4 14 8-14 8Z"/></symbol>
+  <symbol id="au-i-link" viewBox="0 0 24 24"><path d="m10 7 3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3m1 6 8-8"/></symbol>
+  <symbol id="au-i-peer" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="m8.2 8.2 7.6 7.6"/><circle cx="18" cy="18" r="3"/></symbol>
+  <symbol id="au-i-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="5"/><path d="m12 12 9 9m-5-5 3-3m-1 5 3-3"/></symbol>
+  <symbol id="au-i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="au-i-dup" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/></symbol>
+  <symbol id="au-i-up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+  <symbol id="au-i-cmd" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h8"/></symbol>
+  <symbol id="au-i-term" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m6.5 8.5 3.5 3.5-3.5 3.5m6 0h5"/></symbol>
+  <symbol id="au-i-plug" viewBox="0 0 24 24"><path d="M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0Zm6 9v4"/></symbol>
+  <symbol id="au-i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10m12-8c0 5-12 3-12 8"/></symbol>
+  <symbol id="au-i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="au-i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6Z"/><path d="M14 3v5h5M9 13h7m-7 4h7"/></symbol>
+</svg>
+  <div class='titlebar'>
+    <div class='data-control' data-control='app:home:{}' style='display:contents'></div>
+    <span class='nb-title'>Automations</span>
+    <div class='au-tbsw'>
+      <!-- the details switch: hints and technical names, remembered per browser -->
+      <label class='au-helpsw' title='Show short explanations and the technical names used in {{…}} templates'>Show details <span class='au-tg'><input type='checkbox' class='au-details-in' aria-label='Show details'><span></span></span></label>
+    </div>
+  </div>
+  <div class='navbar' role='tablist' aria-label='Automations'>
+    <a class='navbar-tab' role='tab' href='#' data-id='au-tab-automations' data-tab='automations'>Automations</a>
+    <a class='navbar-tab' role='tab' href='#runs' data-id='au-tab-runs' data-tab='runs'>Runs</a>
+    <a class='navbar-tab' role='tab' href='#credentials' data-id='au-tab-credentials' data-tab='credentials'>Credentials</a>
+    <a class='navbar-tab' role='tab' href='#connections' data-id='au-tab-connections' data-tab='connections'>Connections</a>
+  </div>
+  <div class='au-scroll'>
+    <main class='au-main'>
+      <section class='tab-content au-tab-automations' role='tabpanel' aria-label='Automations'><div class='au-view'></div></section>
+      <section class='tab-content au-tab-runs' role='tabpanel' aria-label='Runs'><div class='au-view'></div></section>
+      <section class='tab-content au-tab-credentials' role='tabpanel' aria-label='Credentials'><div class='au-view'></div></section>
+      <section class='tab-content au-tab-connections' role='tabpanel' aria-label='Connections'><div class='au-view'></div>
+        <div class='au-connector-slot'></div>
+      </section>
+    </main>
+  </div>
+</div>

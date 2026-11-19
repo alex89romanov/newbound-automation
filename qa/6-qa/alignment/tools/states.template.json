@@ -1,0 +1,203 @@
+[
+{
+"name": "list",
+"hash": ""
+},
+{
+"name": "list-menu",
+"hash": "",
+"setup": "await click('.au-alist .au-row .au-more');"
+},
+{
+"name": "list-delete",
+"hash": "",
+"setup": "await click('.au-alist .au-row .au-more'); await menuItem('Delete');"
+},
+{
+"name": "edit-backup",
+"hash": "#edit/@automations.backup@"
+},
+{
+"name": "edit-backup-open",
+"hash": "#edit/@automations.backup@",
+"setup": "await expandAll();"
+},
+{
+"name": "edit-addmenu",
+"hash": "#edit/@automations.backup@",
+"setup": "await click('.au-addstep');"
+},
+{
+"name": "edit-picker",
+"hash": "#edit/@automations.backup@",
+"setup": "await expandAll(); await click('.au-tplbtn');"
+},
+{
+"name": "edit-menu",
+"hash": "#edit/@automations.backup@",
+"setup": "await click('.au-emore');"
+},
+{
+"name": "edit-stepmenu",
+"hash": "#edit/@automations.backup@",
+"setup": "await click('.au-step .au-step-tools .au-iconbtn:not(.au-caret)');"
+},
+{
+"name": "edit-cmdpick",
+"hash": "#edit/@automations.xss@",
+"setup": "await expandAll(); var i = await until(function(){return q('.au-cmdpick input')}); i.focus(); setVal(i, 'echo'); await sleep(400);"
+},
+{
+"name": "edit-webhook",
+"hash": "#edit/@automations.hook@",
+"setup": "await expandAll();"
+},
+{
+"name": "edit-event",
+"hash": "#edit/@automations.motion@",
+"setup": "await expandAll();"
+},
+{
+"name": "edit-long",
+"hash": "#edit/@automations.longname@",
+"setup": "await expandAll();"
+},
+{
+"name": "edit-failing",
+"hash": "#edit/@automations.failing@",
+"setup": "await expandAll();"
+},
+{
+"name": "edit-sample",
+"hash": "#edit/@automations.hook@",
+"setup": "await click('.au-ebar .au-btn','Test run'); await until(function(){return q('.au-dlg')});"
+},
+{
+"name": "new-nightly",
+"hash": "#new/nightly",
+"setup": "await expandAll();"
+},
+{
+"name": "new-disks",
+"hash": "#new/disks",
+"setup": "await expandAll();"
+},
+{
+"name": "new-problems",
+"hash": "#new/webhook",
+"setup": "await expandAll(); var f = qa('.au-field').filter(function(x){return /^Request/.test(x.textContent)})[0]; setVal(f.querySelector('input, textarea'), '{{steps.zz.output}}'); await click('.au-save'); await until(function(){return q('.au-problems')});"
+},
+{
+"name": "new-admin",
+"hash": "#new/nightly",
+"setup": "await click('a.au-link','admin rights'); await until(function(){return q('.au-dlg')});"
+},
+{
+"name": "new-leave",
+"hash": "#new/nightly",
+"setup": "location.hash='#runs'; await until(function(){return q('.mydialog')});"
+},
+{
+"name": "runs",
+"hash": "#runs"
+},
+{
+"name": "run-backup",
+"hash": "#runs/@runs.backup@"
+},
+{
+"name": "run-failed",
+"hash": "#runs/@runs.failing@"
+},
+{
+"name": "run-live",
+"hash": "#runs/@runs.live@",
+"settle": 2.5
+},
+{
+"name": "run-cancelled",
+"hash": "#runs/@runs.cancelled@"
+},
+{
+"name": "run-long",
+"hash": "#runs/@runs.longname@"
+},
+{
+"name": "run-xss",
+"hash": "#runs/@runs.xss@"
+},
+{
+"name": "run-log",
+"hash": "#runs/@runs.failing@",
+"setup": "await click('.au-loglink'); await until(function(){return q('.au-dlg')});"
+},
+{
+"name": "creds",
+"hash": "#credentials"
+},
+{
+"name": "creds-add",
+"hash": "#credentials",
+"setup": "await click('.au-head-actions .au-btn','Add credential'); await until(function(){return q('.au-dlg')});"
+},
+{
+"name": "creds-add-details",
+"hash": "#credentials",
+"setup": "await click('.au-head-actions .au-btn','Add credential'); var i = await until(function(){return q('.au-dlg .au-details-in')}); i.click(); await sleep(200);",
+"details": [
+false
+]
+},
+{
+"name": "creds-used",
+"hash": "#credentials",
+"setup": "await focusIn('.au-used:not(.au-zero)');"
+},
+{
+"name": "creds-menu",
+"hash": "#credentials",
+"setup": "await click('.au-clist .au-row .au-more');"
+},
+{
+"name": "creds-replace",
+"hash": "#credentials",
+"setup": "await click('.au-clist .au-row .au-more'); await click('.au-mi','Replace'); await until(function(){return q('.au-dlg')});"
+},
+{
+"name": "conns",
+"hash": "#connections"
+},
+{
+"name": "conns-open",
+"hash": "#connections",
+"setup": "var r = await until(function(){return byText('.au-xlist .au-row','Fake tools')}); r.click(); await until(function(){return q('.au-tools')});"
+},
+{
+"name": "conns-menu",
+"hash": "#connections",
+"setup": "await click('.au-xlist .au-row .au-more');"
+},
+{
+"name": "conns-add",
+"hash": "#connections",
+"setup": "await click('.au-head-actions .au-btn','Add server'); await until(function(){return q('.au-dlg')});"
+},
+{
+"name": "conns-add-remote",
+"hash": "#connections",
+"setup": "await click('.au-head-actions .au-btn','Add server'); var r = await until(function(){return q('.au-dlg input[value=http]')}); r.click(); await sleep(250);"
+},
+{
+"name": "conns-add-remote-details",
+"hash": "#connections",
+"setup": "await click('.au-head-actions .au-btn','Add server'); var r = await until(function(){return q('.au-dlg input[value=http]')}); r.click(); await sleep(200); q('.au-dlg .au-details-in').click(); await sleep(200);",
+"details": [
+false
+]
+},
+{
+"name": "conns-edit",
+"hash": "#connections",
+"setup": "await click('.au-xlist .au-row .au-more'); await click('.au-mi','Edit'); await until(function(){return q('.au-dlg')});"
+}
+]

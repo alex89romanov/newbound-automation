@@ -1,0 +1,2553 @@
+// automations.automations — the Automations page (session 4).
+// One page, four tabs (Automations · Runs · Credentials · Connections) and
+// the editor, routed by the URL hash. Built from the approved mockup
+// (qa/4-ui/mockup.html). Untrusted text (names, outputs, MCP tool data,
+// peer names) only ever goes in with textContent: see h() below.
+var me = this;
+var ME = document.getElementById(me.UUID);
+var ROOT = ME.querySelector('.au-page');
+var UI = null;
+
+// ---------------------------------------------------------------- DOM
+
+// h('div', {class, text, on: {click}, …attributes}, …children). Strings
+// become text nodes, never HTML.
+function h(tag, props) {
+  var e = document.createElement(tag);
+  if (props) for (var k in props) {
+    var v = props[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'on') { for (var ev in v) e.addEventListener(ev, v[ev]); }
+    else if (k === 'value') e.value = v;
+    else if (k === 'checked' || k === 'disabled' || k === 'hidden' || k === 'selected' || k === 'readOnly') e[k] = true;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k === 'dataset') { for (var d in v) e.dataset[d] = v[d]; }
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (var i = 2; i < arguments.length; i++) add(e, arguments[i]);
+  return e;
+}
+// add(parent, …children): arrays flatten, null/false skip, strings are text.
+function add(e) {
+  for (var i = 1; i < arguments.length; i++) {
+    var c = arguments[i];
+    if (c == null || c === false) continue;
+    if (Array.isArray(c)) { c.forEach(function(x) { add(e, x); }); continue; }
+    e.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
+var SVGNS = 'http://www.w3.org/2000/svg';
+function ic(name, cls) {
+  var s = document.createElementNS(SVGNS, 'svg');
+  s.setAttribute('class', 'au-i' + (cls ? ' ' + cls : ''));
+  s.setAttribute('aria-hidden', 'true');
+  var u = document.createElementNS(SVGNS, 'use');
+  u.setAttribute('href', '#au-i-' + name);
+  s.appendChild(u);
+  return s;
+}
+// A technical name shown by the details switch (the Mind tab's .k).
+function key(t) { return h('span', { class: 'au-k' }, t); }
+// A row's name and its key: the name ellipsizes, the key stays whole.
+function nameKey(cls, text, k, title) {
+  return h('div', { class: cls + ' au-nk', title: title || text }, h('span', { class: 'au-ntext' }, text), key(k));
+}
+// HTML-escape, only for the kit's own helpers that take HTML (snackbar, confirm).
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function toast(text) { if (UI) UI.snackbarMsg(esc(text)); }
+function btn(label, cls, onclick, icon) {
+  return h('button', { type: 'button', class: 'au-btn' + (cls ? ' ' + cls : ''), on: { click: onclick } }, icon ? ic(icon) : null, label);
+}
+function iconBtn(icon, label, onclick, cls) {
+  return h('button', { type: 'button', class: 'au-btn au-iconbtn' + (cls ? ' ' + cls : ''), 'aria-label': label, title: label, on: { click: onclick } }, ic(icon));
+}
+function tgSwitch(checked, label, onchange, cls) {
+  var input = h('input', { type: 'checkbox', checked: checked, 'aria-label': label, class: cls || null, on: { change: onchange } });
+  return h('label', { class: 'au-tg', on: { click: function(e) { e.stopPropagation(); } } }, input, h('span'));
+}
+function deep(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+
+// ---------------------------------------------------------------- commands
+
+// call(ctl, cmd, args, cb[, peer]): any automations command by name, through
+// ../app/exec (the command's store id is read from its control, once).
+// Pass every declared param: the platform refuses a missing one.
+var CMDIDS = {};
+function cmdId(ctl, cmd, cb) {
+  var c = CMDIDS[ctl];
+  if (c && c.map) { if (c.map[cmd]) cb(null, c.map[cmd]); else cb('This instance has no command automations.' + ctl + '.' + cmd + '.'); return; }
+  if (c) { c.wait.push(function() { cmdId(ctl, cmd, cb); }); return; }
+  c = CMDIDS[ctl] = { wait: [] };
+  lookupID('automations', ctl, function(id) {
+    json('../app/read', 'lib=automations&id=' + encodeURIComponent(id), function(r) {
+      var waiting = c.wait; c.wait = [];
+      if (!r || r.status !== 'ok' || !r.data) {
+        delete CMDIDS[ctl];
+        cb('Could not read automations.' + ctl + ': ' + ((r && r.msg) || 'no answer') + '.');
+      } else {
+        c.map = {};
+        (r.data.cmd || []).forEach(function(x) { c.map[x.name] = x.id; });
+        cmdId(ctl, cmd, cb);
+      }
+      waiting.forEach(function(f) { f(); });
+    });
+  });
+}
+function call(ctl, cmd, args, cb, peer) {
+  args = Object.assign({ nn_sessionid: '' }, args || {});
+  cmdId(ctl, cmd, function(err, id) {
+    if (err) { cb({ status: 'err', msg: err }); return; }
+    var prefix = peer ? '../peer/remote/' + encodeURIComponent(peer) + '/' : '../';
+    json(prefix + 'app/exec', 'lib=automations&id=' + encodeURIComponent(id) + '&args=' + encodeURIComponent(JSON.stringify(args)),
+      function(r) { cb(r || { status: 'err', msg: 'No answer from Newbound.' }); });
+  });
+}
+// The two-level rule (00-COMMON 2.5): a sentence when the reply failed, at the
+// top or inside data; null when it worked.
+// The raw text behind an MCP error (mcp's `detail`): technical, so it shows only with the details
+// switch on, on one line (the whole text on hover), so a failing server's row stays short.
+function errDetail(d) { return d ? h('div', { class: 'au-errdetail', title: d }, d) : null; }
+function fail(r) {
+  if (!r) return 'No answer from Newbound.';
+  if (r.status !== 'ok') return r.msg || 'Something went wrong.';
+  if (r.data && typeof r.data === 'object' && !Array.isArray(r.data) && r.data.status === 'err') return r.data.msg || 'Something went wrong.';
+  return null;
+}
+
+// ---------------------------------------------------------------- live events
+
+// subscribe_event (api.js) needs the websocket open; it may not be yet, and
+// it may reconnect later (the server forgets subscriptions then).
+var SUBS = [], subSock = null;
+function subscribe(app, event, cb) {
+  SUBS.push({ app: app, event: event, cb: cb, sent: false });
+  pumpSubs();
+}
+function pumpSubs() {
+  if (typeof SOCK === 'undefined' || !SOCK || SOCK.readyState !== 1) return;
+  if (subSock !== SOCK) { subSock = SOCK; SUBS.forEach(function(s) { s.sent = false; }); }
+  SUBS.forEach(function(s) {
+    if (s.sent) return;
+    s.sent = true;
+    if (!s.registered) { s.registered = true; subscribe_event(s.app, s.event, function(d) { s.cb(d); }); }
+    else SOCK.send('sub ' + JSON.stringify({ app: s.app, event: s.event }));
+  });
+}
+setInterval(pumpSubs, 1000);
+
+// ---------------------------------------------------------------- time
+
+var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function hm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+// Thu 19 Nov 2026, 12:00:04 — the absolute time, for title attributes.
+function absTime(ms) {
+  if (!ms) return '';
+  var d = new Date(ms);
+  return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + ', ' + hm(d) + ':' + pad(d.getSeconds());
+}
+// 4 s ago · 12 min ago · 2 h ago · Yesterday 17:42 · Sun 03:00 · 12 Nov
+function relTime(ms, now) {
+  now = now || Date.now();
+  var s = Math.round((now - ms) / 1000);
+  if (s < 60) return Math.max(0, s) + ' s ago';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  var d = new Date(ms), today = dayStart(new Date(now));
+  if (ms >= today) return Math.floor(s / 3600) + ' h ago';
+  if (ms >= today - 86400000) return 'Yesterday ' + hm(d);
+  if (ms >= today - 6 * 86400000) return DAYS[d.getDay()] + ' ' + hm(d);
+  return d.getDate() + ' ' + MONTHS[d.getMonth()];
+}
+// Today 18:00 · Tomorrow 02:30 · Fri 02:30 · 20 Nov 02:30
+function nextTime(ms, now) {
+  var d = new Date(ms), today = dayStart(new Date(now || Date.now()));
+  if (ms < today + 86400000) return 'Today ' + hm(d);
+  if (ms < today + 2 * 86400000) return 'Tomorrow ' + hm(d);
+  if (ms < today + 7 * 86400000) return DAYS[d.getDay()] + ' ' + hm(d);
+  return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + hm(d);
+}
+// Today 12:00:04 · Yesterday 17:42:10 · Thu 12 Nov 09:01:55 — a run's start.
+function dayClock(ms, now) {
+  var d = new Date(ms), today = dayStart(new Date(now || Date.now()));
+  var t = hm(d) + ':' + pad(d.getSeconds());
+  if (ms >= today) return 'Today ' + t;
+  if (ms >= today - 86400000) return 'Yesterday ' + t;
+  return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') + ' ' + t;
+}
+// Fri 20 Nov 02:30 — the schedule preview.
+function dayTime(ms) { var d = new Date(ms); return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + hm(d); }
+// 0.6 s · 8.1 s · 42 s · 3 min 20 s · 1 h 5 min
+function duration(ms) {
+  if (ms == null || ms < 0) return '—';
+  if (ms < 1000) return Math.round(ms) + ' ms';
+  if (ms < 10000) return (ms / 1000).toFixed(1) + ' s';
+  var s = Math.round(ms / 1000);
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '');
+  return Math.floor(s / 3600) + ' h' + (Math.floor(s / 60) % 60 ? ' ' + (Math.floor(s / 60) % 60) + ' min' : '');
+}
+
+// ---------------------------------------------------------------- status chips
+
+// Status is always icon + word (never colour alone).
+var STATUS = {
+  ok: ['OK', 'check'], failed: ['Failed', 'close'], running: ['Running', null], queued: ['Queued', 'more'],
+  skipped: ['Skipped', 'chevr'], cancelled: ['Cancelled', 'stop'], pending: ['Pending', 'more']
+};
+function chip(status) {
+  var s = STATUS[status] || [status || '?', 'info'];
+  return h('span', { class: 'au-st au-st-' + (STATUS[status] ? status : 'queued') },
+    s[1] ? ic(s[1]) : h('span', { class: 'au-spin', 'aria-hidden': 'true' }), s[0]);
+}
+
+// ---------------------------------------------------------------- the details switch
+
+// One switch shows hints (.au-hint) and technical names (.au-k). The titlebar
+// one is the page's, remembered per browser; a dialog's own switch starts in
+// the page's state and governs only that dialog (forgotten on close).
+var DETAILS_KEY = 'automations-showdetails';
+function readDetails() { try { return window.localStorage.getItem(DETAILS_KEY) === '1'; } catch (e) { return false; } }
+function writeDetails(on) { try { window.localStorage.setItem(DETAILS_KEY, on ? '1' : '0'); } catch (e) {} }
+function setDetails(on) {
+  ROOT.classList.toggle('au-details', on);
+  ROOT.querySelector('.titlebar .au-details-in').checked = on;
+}
+function detailsSwitch(scope) {
+  // a dialog's switch, for its .au-dlg-head
+  var on = ROOT.classList.contains('au-details');
+  scope.classList.toggle('au-details', on);
+  var input = h('input', { type: 'checkbox', class: 'au-details-in', checked: on, 'aria-label': 'Show details',
+    on: { change: function() { scope.classList.toggle('au-details', input.checked); } } });
+  return h('label', { class: 'au-helpsw', title: 'Show short explanations and the technical names used in {{…}} templates' },
+    'Show details ', h('span', { class: 'au-tg' }, input, h('span')));
+}
+
+// ---------------------------------------------------------------- shared state
+
+var STATE = {
+  catalog: null,      // automations.catalog
+  list: null,         // automations.list (+ description)
+  vault: null,        // vault.list
+  servers: null,      // mcp.servers
+  route: { tab: 'automations' }
+};
+function loadCatalog(cb) {
+  call('automations', 'catalog', {}, function(r) {
+    var e = fail(r);
+    if (e) toast(e); else STATE.catalog = r.data;
+    if (cb) cb();
+  });
+}
+
+// ---------------------------------------------------------------- routing
+
+// #  #new  #new/<starter>  #edit/<id>  #runs  #runs/<run id>  #credentials  #connections
+var TABS = ['automations', 'runs', 'credentials', 'connections'];
+function parseHash() {
+  var p = location.hash.replace(/^#/, '').split('/');
+  var r = { tab: 'automations' };
+  if (p[0] === 'new') { r.view = 'edit'; r.starter = p[1] || null; }
+  else if (p[0] === 'edit' && p[1]) { r.view = 'edit'; r.id = p[1]; }
+  else if (TABS.indexOf(p[0]) !== -1) { r.tab = p[0]; if (p[0] === 'runs' && p[1]) r.run = p[1]; }
+  return r;
+}
+function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
+var lastHash = null, ignoreHash = false;
+function onHash() {
+  if (ignoreHash) { ignoreHash = false; return; }
+  var next = parseHash();
+  // Leaving an editor with unsaved changes asks first.
+  if (EDIT && EDIT.dirty() && !(next.view === 'edit' && (next.id || null) === (EDIT.routeId || null))) {
+    var back = lastHash;
+    var target = location.hash;
+    ignoreHash = true;
+    location.hash = back || '';
+    UI.confirm({ title: 'Leave without saving?', text: esc('Your changes to ' + (EDIT.rec.name || 'this automation') + ' are not saved.'),
+      ok: 'Leave', cancel: 'Stay', cb: function(yes) { if (yes) { EDIT.discard(); go(target || '#'); } } });
+    return;
+  }
+  route();
+}
+function route() {
+  lastHash = location.hash;
+  var r = STATE.route = parseHash();
+  ROOT.querySelectorAll('.navbar-tab').forEach(function(t) {
+    var on = t.dataset.tab === r.tab;
+    t.classList.toggle('selected', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  ROOT.querySelectorAll('.tab-content').forEach(function(t) { t.classList.toggle('selected', t.classList.contains('au-tab-' + r.tab)); });
+  closeRunPanel(true);
+  if (r.tab === 'automations') { if (r.view === 'edit') openEditor(r); else { EDIT = null; showList(); } }
+  else EDIT = null;
+  if (r.tab === 'runs') showRuns(r);
+  if (r.tab === 'credentials') showCredentials();
+  if (r.tab === 'connections') showConnections();
+}
+function tabView(tab) { return ROOT.querySelector('.au-tab-' + tab + ' .au-view'); }
+
+// A section heading: 19px title + mono count + one dim line (Security's).
+function sectionHead(title, count, desc, actions, extra) {
+  return h('div', { class: 'au-head' },
+    h('div', { class: 'au-head-left' },
+      h('div', { class: 'au-head-title' }, h('h2', { class: 'au-h2' }, title),
+        count == null ? null : h('span', { class: 'au-count' }, String(count)), extra || null),
+      desc ? h('p', { class: 'au-desc au-hint' }, desc) : null),
+    actions ? h('div', { class: 'au-head-actions' }, actions) : null);
+}
+
+// Row keyboard: Enter or Space opens, like Security's rows.
+function rowKeys(row, open) {
+  row.addEventListener('click', open);
+  row.addEventListener('keydown', function(e) {
+    if (e.target !== row) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); }
+  });
+}
+
+// ---------------------------------------------------------------- menus
+
+// A ⋮ menu through the kit's ui.popup (non-modal), right-aligned under its
+// button, keyboard-driven: ↑ ↓ move, Enter picks, Esc closes.
+var MENU = null;
+function closeMenu(refocus) {
+  if (!MENU) return;
+  var m = MENU; MENU = null;
+  try { UI.closePopup(m.data); } catch (x) { m.el.style.display = 'none'; }
+  m.el.remove();
+  if (refocus && m.button) m.button.focus();
+}
+function openMenu(button, items) {
+  closeMenu();
+  var el = h('div', { class: 'au-menu', role: 'menu' });
+  items.forEach(function(it) {
+    if (it === '-') { add(el, h('div', { class: 'au-msep', role: 'separator' })); return; }
+    add(el, h('button', { type: 'button', role: 'menuitem', class: 'au-mi' + (it.danger ? ' au-mi-danger' : ''), disabled: it.disabled,
+      on: { click: function(e) { e.stopPropagation(); closeMenu(); it.run(); } } }, ic(it.icon), it.label));
+  });
+  el.style.display = 'none';
+  ROOT.appendChild(el);
+  var r = button.getBoundingClientRect();
+  el.style.display = 'block'; el.style.visibility = 'hidden';
+  var w = el.offsetWidth;
+  el.style.display = 'none'; el.style.visibility = '';
+  var data = { selector: el, clientX: Math.max(8, r.right - w), clientY: r.bottom + 4, close: function() { if (MENU && MENU.el === el) MENU = null; el.remove(); } };
+  MENU = { el: el, data: data, button: button };
+  button.setAttribute('aria-expanded', 'true');
+  data.close = (function(c) { return function() { button.setAttribute('aria-expanded', 'false'); c(); }; })(data.close);
+  UI.popup(data);
+  var first = el.querySelector('.au-mi:not([disabled])');
+  if (first) first.focus();
+  el.addEventListener('keydown', function(e) {
+    var list = [].slice.call(el.querySelectorAll('.au-mi:not([disabled])'));
+    var i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(true); }
+  });
+}
+
+// ---------------------------------------------------------------- Automations tab
+
+function loadList(cb) {
+  var left = 2, list = null, descs = {}, err = null;
+  function done() {
+    if (--left) return;
+    if (list) {
+      list.forEach(function(a) { a.description = descs[a.id] || ''; });
+      STATE.list = list;
+    }
+    if (cb) cb(err);
+  }
+  call('automations', 'list', {}, function(r) { err = fail(r); if (!err) list = r.data || []; done(); });
+  call('automations', 'descriptions', {}, function(r) { if (!fail(r)) (r.data || []).forEach(function(d) { descs[d.id] = d.description; }); done(); });
+}
+
+function showList() {
+  var view = tabView('automations');
+  if (!STATE.list) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  loadList(function(err) {
+    if (STATE.route.tab !== 'automations' || STATE.route.view) return;
+    if (err && !STATE.list) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, err)); return; }
+    renderList();
+  });
+}
+
+function renderList() {
+  var view = clear(tabView('automations'));
+  var list = STATE.list || [];
+  if (!list.length) { renderEmpty(view); return; }
+  add(view, sectionHead('Automations', list.length, 'Steps that run on this machine or your other machines when something happens.',
+    btn('New automation', 'au-primary', function() { go('#new'); }, 'add')));
+  var table = h('div', { class: 'au-table au-alist', role: 'table', 'aria-label': 'Automations' },
+    h('div', { class: 'au-thead', role: 'row' },
+      h('span', { role: 'columnheader' }, 'Name'), h('span', { role: 'columnheader' }, 'Trigger'),
+      h('span', { role: 'columnheader' }, 'Last run'), h('span', { role: 'columnheader', class: 'au-c-next' }, 'Next run'),
+      h('span', { role: 'columnheader' }, 'On'), h('span')));
+  var now = Date.now();
+  list.slice().sort(function(a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; })
+    .forEach(function(a) { add(table, listRow(a, now)); });
+  add(view, table);
+}
+
+function listRow(a, now) {
+  var lr = a.last_run;
+  var last;
+  if (!lr) last = h('div', { class: 'au-cell au-c-last au-none' }, 'Never run');
+  else {
+    var when = lr.status === 'running' ? null : lr.finished;
+    last = h('div', { class: 'au-cell au-c-last' }, chip(lr.status),
+      when ? h('span', { class: 'au-when', title: absTime(when) }, relTime(when, now)) : null);
+  }
+  var next;
+  if (!a.enabled) next = h('div', { class: 'au-cell au-c-next au-none' }, 'Off');
+  else if (a.next_run) next = h('div', { class: 'au-cell au-c-next au-dim', title: absTime(a.next_run) }, nextTime(a.next_run, now));
+  else next = h('div', { class: 'au-cell au-c-next au-none' }, '—');
+  var dot = a.arm_error ? 'err' : a.enabled ? 'on' : 'off';
+  var more = iconBtn('more', 'More: ' + a.name, function(e) {
+    e.stopPropagation();
+    openMenu(more, [
+      { label: 'Run now', icon: 'play', run: function() { runNow(a); } },
+      { label: 'Edit', icon: 'edit', run: function() { go('#edit/' + a.id); } },
+      { label: 'Duplicate', icon: 'dup', run: function() { duplicate(a.id); } },
+      '-',
+      { label: 'Delete…', icon: 'delete', danger: true, run: function() { removeAutomation(a); } }
+    ]);
+  }, 'au-more');
+  more.setAttribute('aria-haspopup', 'menu');
+  var row = h('div', { class: 'au-row', role: 'row', tabindex: '0', 'aria-label': a.name },
+    h('span', { class: 'au-dot au-dot-' + dot, title: a.arm_error ? a.arm_error : a.enabled ? 'On' : 'Off' }),
+    h('div', { class: 'au-cell au-c-name' },
+      nameKey('au-name', a.name || 'Untitled automation', a.id),
+      a.arm_error ? h('div', { class: 'au-sub au-ell au-errtext', title: a.arm_error }, a.arm_error)
+        : a.description ? h('div', { class: 'au-sub au-ell', title: a.description }, a.description) : null),
+    h('div', { class: 'au-cell au-c-trig au-trig au-ell', title: a.trigger }, a.trigger),
+    last, next,
+    tgSwitch(a.enabled, (a.name || 'Automation') + (a.enabled ? ' is on' : ' is off'), function() { setEnabled(a, this); }),
+    more);
+  rowKeys(row, function() { go('#edit/' + a.id); });
+  return row;
+}
+
+function setEnabled(a, input) {
+  var on = input.checked;
+  input.disabled = true;
+  call('automations', 'set_enabled', { id: a.id, enabled: on }, function(r) {
+    input.disabled = false;
+    var e = fail(r);
+    if (e) { input.checked = !on; toast(e); return; }
+    input.setAttribute('aria-label', (a.name || 'Automation') + (on ? ' is on' : ' is off'));
+    showList();
+  });
+}
+
+function runNow(a) {
+  call('automations', 'run_now', { id: a.id, data: null }, function(r) {
+    var e = fail(r);
+    if (e) { toast(e); return; }
+    var run = r.data;
+    UI.snackbar({ message: esc('Started ' + (a.name || 'the automation') + '.'), actionText: 'Open', actionHandler: function() { openRun(run.id); } });
+    showList();
+  });
+}
+
+function duplicate(id) {
+  call('automations', 'duplicate', { id: id }, function(r) {
+    var e = fail(r);
+    if (e) { toast(e); return; }
+    toast('Duplicated as ' + ((r.data && r.data.name) || 'a copy') + '.');
+    if (STATE.route.view === 'edit') go('#edit/' + r.data.id); else showList();
+  });
+}
+
+function removeAutomation(a, after) {
+  UI.confirm({ title: 'Delete automation?',
+    text: '<b>' + esc(a.name || 'Untitled automation') + '</b> and its run history are deleted. This can’t be undone.',
+    ok: 'Delete', cancel: 'Cancel', cb: function(yes) {
+      if (!yes) return;
+      call('automations', 'delete', { id: a.id, delete_runs: true }, function(r) {
+        var e = fail(r);
+        if (e) { toast(e); return; }
+        toast('Deleted ' + (a.name || 'the automation') + '.');
+        if (after) after(); else showList();
+      });
+    } });
+}
+
+// ---------------------------------------------------------------- empty state
+
+var APPICON = '<svg class="au-empty-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x=".5" y=".5" width="63" height="63" rx="15.5" fill="#1f242a" stroke="#3b4550"/><g transform="translate(8 8) scale(1.5)" fill="none" stroke="#d96ba0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12a11 11 0 0 1 20-4m0-5v5h-5M26 20A11 11 0 0 1 6 24m0 5v-5h5m6-18-7 12h6l-1 8 8-13h-7Z"/></g></svg>';
+function renderEmpty(view) {
+  var icon = h('div'); icon.innerHTML = APPICON; // our own constant, not data
+  add(view, h('div', { class: 'au-empty' },
+    icon.firstChild,
+    h('h2', { class: 'au-h2' }, 'No automations yet'),
+    h('p', { class: 'au-desc' }, 'An automation runs steps on this machine or your other machines when something happens.'),
+    btn('New automation', 'au-primary', function() { go('#new'); }, 'add'),
+    h('div', { class: 'au-starters-lbl' }, 'Or start from'),
+    h('div', { class: 'au-starters' }, STARTERS.map(function(s) {
+      return h('button', { type: 'button', class: 'au-starter', on: { click: function() { go('#new/' + s.id); } } },
+        h('span', { class: 'au-starter-ic' }, ic(s.icon)), h('span', { class: 'au-starter-t' }, s.title), h('span', { class: 'au-starter-m' }, s.meta));
+    }))));
+}
+
+// Starters open the editor prefilled (nothing is saved until Save).
+var STARTERS = [
+  { id: 'nightly', icon: 'term', title: 'Run a script every night', meta: 'Schedule · Script', make: function() {
+    return { name: 'Nightly script', description: '', enabled: true,
+      trigger: { kind: 'schedule', every: { n: 1, unit: 'days' }, at: '02:00' },
+      steps: [{ id: 's1', name: 'Run the script', kind: 'script', peer: null, when: null, continue_on_error: false, retries: 0, timeout_secs: 600,
+        params: { shell: '', script: '', cwd: '', env: {} } }] };
+  } },
+  { id: 'webhook', icon: 'link', title: 'Post to a chat when a webhook is called', meta: 'Webhook · HTTP request', make: function() {
+    return { name: 'Post to a chat', description: '', enabled: true, trigger: { kind: 'webhook' },
+      steps: [{ id: 's1', name: 'Post to the chat', kind: 'http', peer: null, when: null, continue_on_error: false, retries: 0, timeout_secs: 30,
+        params: { method: 'POST', url: '', headers: {}, query: {}, json: { text: '{{trigger.body.text}}' } } }] };
+  } },
+  { id: 'disks', icon: 'peer', title: 'Check disk space on all my machines', meta: 'Schedule · Script on each machine', perMachine: true, make: function(os) {
+    // os: each machine's OS ('' = this machine), from scripts.shells; the default shell is sh on
+    // Linux, macOS and the Pi, PowerShell on Windows, so the script follows the OS.
+    os = os || {};
+    return { name: 'Disk space check', description: '', enabled: true,
+      trigger: { kind: 'schedule', every: { n: 6, unit: 'hours' } },
+      steps: starterMachines().map(function(m, i) {
+        var win = os[m.id || ''] === 'windows';
+        return { id: 's' + (i + 1), name: 'Check ' + m.name, kind: 'script', peer: m.id, when: null, continue_on_error: true, retries: 0, timeout_secs: 60,
+          params: { shell: '', script: win ? DF_WINDOWS : 'df -h /', cwd: '', env: {} } };
+      }) };
+  } }
+];
+var DF_WINDOWS = "Get-PSDrive -PSProvider FileSystem | Where-Object Used | Format-Table Name, @{n='Used GB';e={[math]::Round($_.Used/1GB,1)}}, @{n='Free GB';e={[math]::Round($_.Free/1GB,1)}} -AutoSize";
+function starterMachines() {
+  return [{ id: null, name: 'this machine' }].concat(((STATE.catalog && STATE.catalog.peers) || []).map(function(p) { return { id: p.id || p.uuid, name: p.name || p.id || p.uuid }; }));
+}
+// Each machine's OS, through its scripts.shells (kept for the script form); a machine that
+// doesn't answer counts as not Windows.
+function machineOS(cb) {
+  var ms = starterMachines(), os = {}, left = ms.length;
+  ms.forEach(function(m) {
+    var k = m.id || '';
+    call('scripts', 'shells', {}, function(r) {
+      if (!fail(r)) { os[k] = r.os; if (!SHELLS[k] || SHELLS[k].loading) SHELLS[k] = r; }
+      if (!--left) cb(os);
+    }, m.id || null);
+  });
+}
+
+// ---------------------------------------------------------------- editor
+
+var EDIT = null;
+var KIND = {
+  command: { label: 'Command', icon: 'cmd', desc: 'Run any Newbound command, a flow, or a connector.' },
+  script: { label: 'Script', icon: 'term', desc: 'Run a shell or Python script on this or another machine.' },
+  http: { label: 'HTTP request', icon: 'link', desc: 'Call a web address: GET, POST, JSON or a form.' },
+  mcp: { label: 'MCP tool', icon: 'plug', desc: 'Call a tool on an MCP server from Connections.' },
+  condition: { label: 'Condition', icon: 'branch', desc: 'Stop here unless something is true.' }
+};
+var TRIGGERS = [['manual', 'Manual'], ['schedule', 'Schedule'], ['event', 'Event'], ['webhook', 'Webhook']];
+
+// The record without what forms add as empty defaults (null, "", {}), with
+// sorted keys: what "unsaved changes" compares.
+function canon(v) {
+  function c(x) {
+    if (Array.isArray(x)) return x.map(c);
+    if (x && typeof x === 'object') {
+      var o = {};
+      Object.keys(x).sort().forEach(function(k) {
+        var y = c(x[k]);
+        if (y === null || y === '' || y === undefined || (y && typeof y === 'object' && !Array.isArray(y) && !Object.keys(y).length)) return;
+        o[k] = y;
+      });
+      return o;
+    }
+    return x;
+  }
+  return JSON.stringify(c(v));
+}
+function blankAutomation() {
+  return { name: '', description: '', enabled: true, trigger: { kind: 'manual' }, concurrency: 'skip', timeout_secs: 3600, on_failure: null, steps: [] };
+}
+function ensureVault(cb) {
+  if (STATE.vault) { cb(); return; }
+  call('vault', 'list', {}, function(r) { if (!fail(r)) STATE.vault = r; cb(); });
+}
+function ensureServers(cb) {
+  if (STATE.servers) { cb(); return; }
+  call('mcp', 'servers', {}, function(r) { if (!fail(r)) STATE.servers = r.servers || []; cb(); });
+}
+function ensureList(cb) { if (STATE.list) cb(); else loadList(function() { cb(); }); }
+
+function openEditor(r) {
+  var view = tabView('automations');
+  if (EDIT && r.id && EDIT.routeId === r.id) { renderEditor(); return; }
+  clear(view);
+  add(view, h('p', { class: 'au-desc' }, 'Loading…'));
+  var left = 3;
+  var rec = null, err = null;
+  function done() {
+    if (--left) return;
+    if (STATE.route.view !== 'edit') return;
+    if (err) { clear(view); add(view, h('div', { class: 'au-editor' }, h('div', { class: 'au-ebar' }, iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back')), h('p', { class: 'au-err', role: 'alert' }, err))); return; }
+    startEditor(rec, r.id || null, !r.id && !!r.starter);
+  }
+  ensureVault(function() { ensureServers(function() { ensureList(done); }); });
+  ensureCatalog(done);
+  if (r.id) call('automations', 'get', { id: r.id }, function(res) { err = fail(res); if (!err) rec = res.data; done(); });
+  else {
+    // A starter is built once the catalog (the peers) has loaded; the per-machine one also asks
+    // each machine for its OS.
+    var st = STARTERS.filter(function(s) { return s.id === r.starter; })[0];
+    ensureCatalog(function() {
+      if (!st) { rec = blankAutomation(); done(); }
+      else if (st.perMachine) machineOS(function(os) { rec = st.make(os); done(); });
+      else { rec = st.make(); done(); }
+    });
+  }
+}
+function ensureCatalog(cb) { if (STATE.catalog) cb(); else loadCatalog(cb); }
+
+function startEditor(rec, id, prefilled) {
+  rec = Object.assign(blankAutomation(), rec);
+  rec.steps = (rec.steps || []).map(function(s) { return Object.assign({ peer: null, when: null, continue_on_error: false, retries: 0, timeout_secs: 300, params: {} }, s); });
+  EDIT = {
+    rec: rec, routeId: id, saved: prefilled ? null : canon(rec), open: {}, opts: {}, autoOpts: false,
+    problems: [], token: null, lastRun: null, preview: null, previewErr: null, trigCache: {},
+    dirty: function() { return canon(EDIT.rec) !== EDIT.saved; },
+    discard: function() { EDIT = null; }
+  };
+  EDIT.savedRec = prefilled ? null : deep(rec);
+  // A new automation opens its first step; a saved one opens collapsed.
+  if (!id && rec.steps[0]) EDIT.open[rec.steps[0].id] = true;
+  renderEditor();
+  if (id) loadLastRun(id);
+  previewSchedule();
+  if (!id) { var n = ROOT.querySelector('.au-ename'); if (n) n.focus(); }
+}
+function loadLastRun(id) {
+  call('runs', 'list', { automation: id, status: null, limit: 1, before: null }, function(r) {
+    if (fail(r) || !r.data || !r.data.length) return;
+    call('runs', 'get', { run: r.data[0].id }, function(g) { if (!fail(g) && EDIT && EDIT.routeId === id) EDIT.lastRun = g.data; });
+  });
+}
+
+// Inputs write straight into EDIT.rec; only structural changes re-render.
+function changed() {
+  if (!EDIT) return;
+  var save = ROOT.querySelector('.au-save');
+  if (save) {
+    var d = EDIT.dirty();
+    save.classList.toggle('au-dirty', d);
+    save.title = d ? 'Unsaved changes' : 'Saved';
+  }
+}
+function renderEditor() {
+  if (!EDIT) return;
+  var view = tabView('automations');
+  var scroller = ROOT.querySelector('.au-scroll'), top = scroller.scrollTop;
+  var focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.f : null;
+  clear(view);
+  var rec = EDIT.rec;
+  var ed = h('div', { class: 'au-editor' });
+  // top bar
+  var name = h('input', { class: 'au-ename', value: rec.name, placeholder: 'Untitled automation', 'aria-label': 'Automation name', dataset: { f: 'name' },
+    on: { input: function() { rec.name = name.value; changed(); } } });
+  var more = iconBtn('more', 'More', function(e) {
+    e.stopPropagation();
+    openMenu(more, [
+      { label: 'Duplicate', icon: 'dup', disabled: !EDIT.routeId, run: function() { duplicate(EDIT.routeId); } },
+      '-',
+      { label: 'Delete…', icon: 'delete', danger: true, disabled: !EDIT.routeId, run: function() {
+        removeAutomation({ id: EDIT.routeId, name: rec.name }, function() { EDIT = null; go('#'); });
+      } }
+    ]);
+  }, 'au-emore');
+  more.setAttribute('aria-haspopup', 'menu');
+  var saveBtn = btn('Save', 'au-primary au-save', function() { saveAutomation(false); });
+  add(ed, h('div', { class: 'au-ebar' },
+    iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back'),
+    name,
+    rec.id ? h('span', { class: 'au-k au-eid' }, rec.id) : null,
+    h('div', { class: 'au-ebar-r' },
+      h('label', { class: 'au-tglabel' }, 'On', key('enabled'), ' ',
+        h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: rec.enabled, 'aria-label': 'On', dataset: { f: 'enabled' },
+          on: { change: function() { rec.enabled = this.checked; changed(); } } }), h('span'))),
+      btn('Test run', 'au-outline', function() { testRun(); }, 'play'),
+      saveBtn),
+    more));
+  // problems from save
+  if (EDIT.problems.length) add(ed, problemsBox());
+  // When
+  add(ed, h('div', { class: 'au-sec-lbl' }, 'When', key('trigger')), triggerCard());
+  // Then
+  add(ed, h('div', { class: 'au-sec-lbl au-then' }, 'Then', key('steps')), stepsBlock());
+  add(ed, automationOptions());
+  add(view, ed);
+  changed();
+  scroller.scrollTop = top;
+  if (focusKey) { var f = view.querySelector('[data-f="' + focusKey + '"]'); if (f) f.focus(); }
+}
+
+// ---------------------------------------------------------------- save
+
+function saveAutomation(regen, cb) {
+  // Saving after the "this tool changed" banner accepts the tool as it is now.
+  if (EDIT.newFp) EDIT.rec.steps.forEach(function(s) { if (s.kind === 'mcp' && EDIT.newFp[s.id]) s.params.fingerprint = EDIT.newFp[s.id]; });
+  EDIT.newFp = null;
+  var rec = deep(EDIT.rec);
+  var btnEl = ROOT.querySelector('.au-save');
+  if (btnEl) btnEl.disabled = true;
+  call('automations', 'save', { automation: rec, regenerate_token: !!regen }, function(r) {
+    if (btnEl) btnEl.disabled = false;
+    var e = fail(r);
+    if (e) {
+      EDIT.problems = (r && (r.problems || (r.data && r.data.problems))) || [e];
+      renderEditor();
+      var box = ROOT.querySelector('.au-problems');
+      if (box) { box.scrollIntoView({ block: 'nearest' }); box.focus(); }
+      if (cb) cb(false);
+      return;
+    }
+    var wasNew = !EDIT.routeId;
+    EDIT.problems = [];
+    EDIT.rec = Object.assign(blankAutomation(), r.data);
+    EDIT.saved = canon(EDIT.rec);
+    EDIT.savedRec = deep(EDIT.rec);
+    EDIT.routeId = r.data.id;
+    if (r.token) EDIT.token = r.token;   // shown once, never again
+    STATE.list = null;
+    if (wasNew) { history.replaceState(null, '', '#edit/' + r.data.id); lastHash = location.hash; STATE.route = parseHash(); }
+    renderEditor();
+    previewSchedule();
+    toast('Saved.');
+    if (cb) cb(true);
+  });
+}
+
+// "Step 2 (s2) "Name": sentence" → {sid, msg}
+function problemOf(p) {
+  var m = /^Step (\d+) \(([^)]+)\)(?: "(?:[^"\\]|\\.)*")?: ([\s\S]*)$/.exec(p);
+  return m ? { n: +m[1], sid: m[2], msg: m[3] } : { msg: p };
+}
+function stepProblems(sid) {
+  return EDIT.problems.map(problemOf).filter(function(p) { return p.sid === sid; }).map(function(p) { return p.msg; });
+}
+function problemsBox() {
+  var list = h('ul');
+  EDIT.problems.forEach(function(p) {
+    var q = problemOf(p);
+    var step = q.sid ? EDIT.rec.steps.filter(function(s) { return s.id === q.sid; })[0] : null;
+    if (step) {
+      add(list, h('li', null, h('a', { href: '#', on: { click: function(e) {
+        e.preventDefault();
+        EDIT.open[step.id] = true;
+        renderEditor();
+        var card = ROOT.querySelector('[data-step="' + step.id + '"]');
+        if (card) { card.scrollIntoView({ block: 'center' }); var n = card.querySelector('.au-sname'); if (n) n.focus(); }
+      } } }, 'Step ' + q.n + ' · ' + (step.name || KIND[step.kind].label)), ': ' + q.msg));
+    } else add(list, h('li', null, q.msg));
+  });
+  var n = EDIT.problems.length;
+  return h('div', { class: 'au-problems', role: 'alert', tabindex: '-1' },
+    h('div', { class: 'au-problems-t' }, n === 1 ? '1 problem. Fix it, then save again.' : n + ' problems. Fix them, then save again.'), list);
+}
+
+// ---------------------------------------------------------------- trigger
+
+function seg(options, value, label, onpick, cls) {
+  var s = h('div', { class: 'au-seg' + (cls ? ' ' + cls : ''), role: 'radiogroup', 'aria-label': label });
+  options.forEach(function(o) {
+    var b = h('button', { type: 'button', role: 'radio', 'aria-checked': o[0] === value ? 'true' : 'false', tabindex: o[0] === value ? '0' : '-1',
+      on: { click: function() { onpick(o[0]); } } }, o[1]);
+    add(s, b);
+  });
+  s.addEventListener('keydown', function(e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    var bs = [].slice.call(s.querySelectorAll('button')), i = bs.indexOf(document.activeElement);
+    var j = (i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length;
+    e.preventDefault(); bs[j].click();
+    var again = ROOT.querySelector('[aria-label="' + label + '"] [aria-checked="true"]'); if (again) again.focus();
+  });
+  return s;
+}
+function catalogTrigger(kind) { return ((STATE.catalog && STATE.catalog.triggers) || []).filter(function(t) { return t.kind === kind; })[0] || {}; }
+
+function triggerCard() {
+  var t = EDIT.rec.trigger || (EDIT.rec.trigger = { kind: 'manual' });
+  var body = h('div', { class: 'au-card-body' });
+  add(body, seg(TRIGGERS, t.kind, 'Trigger', function(kind) {
+    if (kind === t.kind) return;
+    EDIT.trigCache[t.kind] = t;
+    var next = EDIT.trigCache[kind] || ({ schedule: { kind: 'schedule', every: { n: 1, unit: 'days' }, at: '02:00' }, event: { kind: 'event', app: '', event: '', match: {} } }[kind]) || { kind: kind };
+    EDIT.rec.trigger = next;
+    changed(); renderEditor(); previewSchedule();
+  }, 'au-seg-trig'));
+  var desc = catalogTrigger(t.kind).description;
+  if (desc) add(body, h('div', { class: 'au-hint au-trig-hint' }, desc));
+  if (t.kind === 'schedule') scheduleForm(body, t);
+  else if (t.kind === 'event') eventForm(body, t);
+  else if (t.kind === 'webhook') webhookForm(body, t);
+  else add(body, h('p', { class: 'au-manual' }, 'Runs only when you press Run now or Test run.'));
+  return h('div', { class: 'au-card au-trigger' }, body);
+}
+
+function scheduleForm(body, t) {
+  var useCron = t.cron != null && t.cron !== false;
+  var row = h('div', { class: 'au-sched' });
+  if (useCron) {
+    add(row, h('span', null, 'Cron'), h('input', { class: 'au-in au-mono au-cron', value: t.cron || '', placeholder: '0 2 * * *', 'aria-label': 'Cron line (minute hour day month weekday)', dataset: { f: 'cron' },
+      on: { input: function() { t.cron = this.value; changed(); previewSchedule(); } } }));
+  } else {
+    if (!t.every) t.every = { n: 1, unit: 'days' };
+    var units = [['minutes', 'minutes'], ['hours', 'hours'], ['days', 'days'], ['weeks', 'weeks']];
+    if (t.every.unit === 'seconds') units.unshift(['seconds', 'seconds']);
+    var unit = h('select', { class: 'au-in au-u', 'aria-label': 'Unit', dataset: { f: 'unit' }, on: { change: function() {
+      t.every.unit = this.value;
+      if (this.value !== 'days' && this.value !== 'weeks') delete t.at;
+      else if (!t.at) t.at = '02:00';
+      changed(); renderEditor(); previewSchedule();
+    } } }, units.map(function(u) { return h('option', { value: u[0], selected: t.every.unit === u[0] }, u[1]); }));
+    add(row, h('span', null, 'Every'),
+      h('input', { class: 'au-in au-n', type: 'number', min: '1', value: String(t.every.n || 1), 'aria-label': 'Every how many', dataset: { f: 'n' },
+        on: { input: function() { var v = parseInt(this.value, 10); t.every.n = isNaN(v) ? this.value : v; changed(); previewSchedule(); } } }),
+      unit,
+      (t.every.unit === 'days' || t.every.unit === 'weeks') ? h('span', { class: 'au-at' }, 'at ',
+        h('input', { class: 'au-in au-t', value: t.at || '', placeholder: 'HH:MM', 'aria-label': 'At (local time, HH:MM)', dataset: { f: 'at' },
+          on: { input: function() { t.at = this.value; changed(); previewSchedule(); } } })) : null);
+  }
+  add(row, h('label', { class: 'au-tglabel' }, 'Use cron', key('cron'), ' ',
+    h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: useCron, 'aria-label': 'Use cron', dataset: { f: 'usecron' }, on: { change: function() {
+      if (this.checked) { t.cron = t.cron || '0 2 * * *'; } else { delete t.cron; if (!t.every) t.every = { n: 1, unit: 'days' }; }
+      changed(); renderEditor(); previewSchedule();
+    } } }), h('span'))));
+  add(body, row);
+  var next = h('div', { class: 'au-next', 'aria-live': 'polite' });
+  fillPreview(next);
+  add(body, next);
+}
+function fillPreview(next) {
+  clear(next);
+  add(next, h('span', { class: 'au-nl' }, 'Next'));
+  if (EDIT.previewErr) { add(next, h('span', { class: 'au-errtext' }, EDIT.previewErr)); return; }
+  if (!EDIT.preview) { add(next, h('span', { class: 'au-v au-dim' }, '…')); return; }
+  if (!EDIT.preview.length) { add(next, h('span', { class: 'au-v au-dim' }, 'Never within a year')); return; }
+  EDIT.preview.forEach(function(ms, i) {
+    if (i) add(next, h('span', { class: 'au-sep', 'aria-hidden': 'true' }, '·'));
+    add(next, h('span', { class: 'au-v', title: absTime(ms) }, dayTime(ms)));
+  });
+}
+// The preview comes from the engine (preview_schedule), so it can't disagree
+// with the real schedule. Unsaved changes count from now, like a save would.
+function previewSchedule() {
+  if (!EDIT || !EDIT.rec.trigger || EDIT.rec.trigger.kind !== 'schedule') return;
+  debounce('preview', function() {
+    if (!EDIT) return;
+    var t = EDIT.rec.trigger;
+    var saved = EDIT.savedRec || null;
+    var same = saved && JSON.stringify(saved.trigger) === JSON.stringify(t);
+    call('automations', 'preview_schedule', { trigger: t, updated: same ? (saved.updated || null) : null, count: 3 }, function(r) {
+      if (!EDIT) return;
+      var e = fail(r);
+      EDIT.previewErr = e;
+      EDIT.preview = e ? null : (r.data.times || []);
+      var next = ROOT.querySelector('.au-next');
+      if (next) fillPreview(next);
+    });
+  }, 250);
+}
+
+function eventForm(body, t) {
+  var events = (STATE.catalog && STATE.catalog.events) || [];
+  var apps = [];
+  events.forEach(function(e) { if (apps.indexOf(e.app) === -1) apps.push(e.app); });
+  apps.sort();
+  var custom = (t.app && apps.indexOf(t.app) === -1) || EDIT.customEvent;
+  var grid = h('div', { class: 'au-grid2', style: 'margin-top:16px' });
+  if (!custom) {
+    var appSel = h('select', { class: 'au-in au-mono', id: 'au-ev-app', dataset: { f: 'evapp' }, on: { change: function() {
+      if (this.value === '__other') { EDIT.customEvent = true; renderEditor(); return; }
+      t.app = this.value; t.event = ''; changed(); renderEditor();
+    } } }, h('option', { value: '', selected: !t.app }, 'Choose an app'),
+      apps.map(function(a) { return h('option', { value: a, selected: a === t.app }, a); }), h('option', { value: '__other' }, 'Another app…'));
+    var evs = events.filter(function(e) { return e.app === t.app; }).map(function(e) { return e.event; }).sort();
+    var evSel = h('select', { class: 'au-in au-mono', id: 'au-ev-ev', disabled: !t.app, dataset: { f: 'evev' }, on: { change: function() { t.event = this.value; changed(); } } },
+      h('option', { value: '', selected: !t.event }, t.app ? 'Choose an event' : 'Choose an app first'),
+      evs.map(function(e) { return h('option', { value: e, selected: e === t.event }, e); }));
+    add(grid, field('App', 'app', appSel, 'au-ev-app'), field('Event', 'event', evSel, 'au-ev-ev'));
+  } else {
+    add(grid,
+      field('App', 'app', h('input', { class: 'au-in au-mono', id: 'au-ev-app', value: t.app || '', dataset: { f: 'evapp' }, on: { input: function() { t.app = this.value; changed(); } } }), 'au-ev-app'),
+      field('Event', 'event', h('input', { class: 'au-in au-mono', id: 'au-ev-ev', value: t.event || '', dataset: { f: 'evev' }, on: { input: function() { t.event = this.value; changed(); } } }), 'au-ev-ev'));
+  }
+  add(body, grid);
+  if (STATE.catalog && STATE.catalog.events_note) add(body, h('div', { class: 'au-hint' }, STATE.catalog.events_note));
+  if (!t.match) t.match = {};
+  var f = h('div', { class: 'au-field', style: 'margin-top:14px' }, h('div', { class: 'au-lbl' }, 'Only when', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('match')));
+  add(f, kvRows(t.match, { keyLabel: 'Data field', valueLabel: 'equals', addLabel: 'Add a condition', typed: true, prefix: 'match' }));
+  add(f, h('div', { class: 'au-hint' }, 'Runs only when every field of the event data equals its value.'));
+  add(body, f);
+}
+
+function webhookForm(body, t) {
+  var id = EDIT.rec.id;
+  var url = id ? location.origin + '/automations/webhook?id=' + id : '';
+  add(body, h('div', { class: 'au-field', style: 'margin-top:16px' },
+    h('label', { class: 'au-lbl', for: 'au-wh-url' }, 'URL'),
+    id ? h('div', { class: 'au-urlrow' }, h('input', { class: 'au-in au-mono', id: 'au-wh-url', readOnly: true, value: url }), copyBtn(function() { return url; }))
+      : h('p', { class: 'au-dim au-small' }, 'Save the automation to get its URL and token.')));
+  if (EDIT.token) {
+    var tok = EDIT.token;
+    add(body, h('div', { class: 'au-callout', role: 'status' },
+      h('div', { class: 'au-callout-t' }, ic('key'), 'Copy this token now. It won’t be shown again.'),
+      h('div', { class: 'au-urlrow' }, h('input', { class: 'au-in au-mono', readOnly: true, 'aria-label': 'Webhook token', value: tok }), copyBtn(function() { return tok; })),
+      h('div', { class: 'au-callout-note' }, 'Send it in the header ', h('code', null, 'X-Automations-Token'), ', or add ', h('code', null, '&token=…'), ' to the URL for services that can only call a URL.')));
+  } else if (id && t.has_token) {
+    add(body, h('div', { class: 'au-hint' }, 'The token was shown once when it was made. Regenerate makes a new one; callers using the old one stop working.'));
+  }
+  add(body, h('div', { class: 'au-whrow' },
+    h('label', { class: 'au-tglabel' }, 'Also accept GET', key('allow_get'), ' ',
+      h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: !!t.allow_get, 'aria-label': 'Also accept GET', dataset: { f: 'allowget' },
+        on: { change: function() { t.allow_get = this.checked; changed(); } } }), h('span'))),
+    id ? btn('Regenerate token', 'au-outline', function() {
+      UI.confirm({ title: 'Regenerate the token?', text: 'Callers using the current token stop working until they use the new one.', ok: 'Regenerate', cancel: 'Cancel',
+        cb: function(yes) { if (yes) saveAutomation(true); } });
+    }, 'refresh') : null));
+  add(body, h('div', { class: 'au-hint' }, 'GET is for services that can only open a URL; the token then travels in the URL.'));
+  var host = location.hostname;
+  var local = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  add(body, h('div', { class: 'au-note' }, ic('info'), h('span', null, local
+    ? 'The caller has to be able to reach this machine. Newbound answers only on ' + host + ' here, so only programs on this computer can call this URL.'
+    : 'The caller has to be able to reach this machine at ' + host + '.')));
+}
+
+function copyBtn(get) {
+  return btn('Copy', 'au-outline', function() {
+    var text = get();
+    var done = function() { toast('Copied.'); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function() { fallbackCopy(text); done(); });
+    else { fallbackCopy(text); done(); }
+  }, 'copy');
+}
+function fallbackCopy(text) {
+  var ta = h('textarea', { style: 'position:fixed;left:-9999px;top:0' }); ta.value = text;
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (x) {}
+  ta.remove();
+}
+
+// A labelled field: label text + its key (details switch) above the control.
+function field(label, k, control, id, hintText, opt) {
+  // the label points at the form control itself, even inside a wrapper
+  var first = Array.isArray(control) ? control[0] : control;
+  var target = first && /^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName) ? first : first && first.querySelector ? first.querySelector('input, select, textarea') : null;
+  if (target && id && !target.id) target.id = id;
+  return h('div', { class: 'au-field' },
+    h('label', { class: 'au-lbl', for: target && target.id ? target.id : null }, label, opt ? h('span', { class: 'au-lbl-opt au-hint' }, opt) : null, k ? key(k) : null),
+    control, hintText ? h('div', { class: 'au-hint' }, hintText) : null);
+}
+
+// Rows of name → value (env, headers, query, match). Values may hold templates.
+function kvRows(obj, o) {
+  var wrap = h('div', { class: 'au-kvs' });
+  function redraw() { var n = kvRows(obj, o); wrap.replaceWith(n); }
+  Object.keys(obj).forEach(function(k, i) {
+    var v = obj[k];
+    var shown = o.typed && typeof v !== 'string' ? JSON.stringify(v) : (v == null ? '' : String(v));
+    var nameIn = h('input', { class: 'au-in au-mono', value: k, 'aria-label': o.keyLabel, dataset: { f: o.prefix + '-k-' + i } });
+    nameIn.addEventListener('change', function() {
+      var nk = nameIn.value.trim();
+      if (!nk || nk === k) { nameIn.value = k; return; }
+      if (obj.hasOwnProperty(nk)) { toast('There is already a ' + nk + '.'); nameIn.value = k; return; }
+      var copy = {}; Object.keys(obj).forEach(function(x) { copy[x === k ? nk : x] = obj[x]; });
+      Object.keys(obj).forEach(function(x) { delete obj[x]; }); Object.assign(obj, copy);
+      changed(); redraw();
+    });
+    var valIn;
+    if (o.secretPick) {
+      valIn = o.secretPick(obj, k);
+    } else {
+      valIn = h('input', { class: 'au-in' + (/\{\{/.test(shown) ? ' au-hastpl' : ''), value: shown, 'aria-label': (k || o.keyLabel) + ' ' + o.valueLabel, dataset: { f: o.prefix + '-v-' + i },
+        on: { input: function() {
+          var s = this.value;
+          if (o.typed) { try { obj[k] = /^(true|false|null|-?\d+(\.\d+)?)$/.test(s.trim()) ? JSON.parse(s.trim()) : s; } catch (x) { obj[k] = s; } }
+          else obj[k] = s;
+          this.classList.toggle('au-hastpl', /\{\{/.test(s));
+          changed();
+        } } });
+      if (o.templates !== false) valIn = tplWrap(valIn, o.sources);
+    }
+    add(wrap, h('div', { class: 'au-kv' }, nameIn, valIn,
+      iconBtn('close', 'Remove ' + k, function() { delete obj[k]; changed(); redraw(); })));
+  });
+  add(wrap, h('button', { type: 'button', class: 'au-btn au-btn-sm au-kv-add', on: { click: function() {
+    var base = o.newKey || 'NAME', k = base, n = 2;
+    while (obj.hasOwnProperty(k)) k = base + '_' + n++;
+    obj[k] = '';
+    changed(); redraw();
+    var rows = ROOT.querySelectorAll('[data-f^="' + o.prefix + '-k-"]'); if (rows.length) { rows[rows.length - 1].focus(); rows[rows.length - 1].select(); }
+  } } }, ic('add'), o.addLabel));
+  return wrap;
+}
+
+// ---------------------------------------------------------------- steps
+
+function peerName(id) {
+  if (!id) return 'this machine';
+  var p = ((STATE.catalog && STATE.catalog.peers) || []).filter(function(x) { return x.id === id; })[0];
+  return p ? (p.name || p.id) : id;
+}
+function newStepId() {
+  var used = {}; EDIT.rec.steps.forEach(function(s) { used[s.id] = true; });
+  for (var i = 1; ; i++) if (!used['s' + i]) return 's' + i;
+}
+var STEP_NAMES = { command: 'Run a command', script: 'Run a script', http: 'Call a URL', mcp: 'Use a tool', condition: 'Only if' };
+function newStep(kind) {
+  var s = { id: newStepId(), name: STEP_NAMES[kind], kind: kind, peer: null, when: null, continue_on_error: false, retries: 0,
+    timeout_secs: kind === 'script' ? 600 : kind === 'http' ? 30 : 300, params: {} };
+  if (kind === 'command') s.params = { lib: '', ctl: '', cmd: '', params: {} };
+  if (kind === 'script') s.params = { shell: '', script: '', cwd: '', env: {} };
+  if (kind === 'http') s.params = { method: 'GET', url: '', headers: {}, query: {} };
+  if (kind === 'mcp') s.params = { server: '', tool: '', args: {}, fingerprint: null };
+  if (kind === 'condition') { s.when = ''; delete s.peer; }
+  return s;
+}
+
+function stepsBlock() {
+  var wrap = h('div', { class: 'au-steps' });
+  var steps = EDIT.rec.steps;
+  steps.forEach(function(s, i) {
+    if (i) add(wrap, joinRow(i));
+    add(wrap, stepCard(s, i));
+  });
+  if (steps.length) add(wrap, h('div', { class: 'au-join' }));
+  var addWrap = h('div', { class: 'au-addwrap' });
+  var addBtn = h('button', { type: 'button', class: 'au-addstep', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    on: { click: function(e) { e.stopPropagation(); openAddMenu(addWrap, addBtn, steps.length); } } }, ic('add'), 'Add step');
+  add(addWrap, addBtn);
+  add(wrap, addWrap);
+  if (!steps.length) add(wrap, h('p', { class: 'au-hint', style: 'margin-top:10px' }, 'Steps run in order. A failed step stops the run unless it may fail.'));
+  return wrap;
+}
+function joinRow(i) {
+  var j = h('div', { class: 'au-join' });
+  var b = h('button', { type: 'button', class: 'au-join-add', 'aria-haspopup': 'menu', 'aria-label': 'Add a step before step ' + (i + 1),
+    on: { click: function(e) { e.stopPropagation(); openAddMenu(j, b, i); } } }, ic('add'), 'Add step');
+  add(j, b);
+  return j;
+}
+
+// The Add step menu: every kind with one line; one that can't be used here
+// is disabled and says why.
+var POP = null;
+function closePop(refocus) {
+  if (!POP) return;
+  var p = POP; POP = null;
+  p.el.remove();
+  if (p.button) { p.button.setAttribute('aria-expanded', 'false'); if (refocus) p.button.focus(); }
+  document.removeEventListener('mousedown', p.outside, true);
+}
+function openPop(anchorWrap, button, el, firstFocus) {
+  closePop();
+  anchorWrap.appendChild(el);
+  var outside = function(e) { if (!el.contains(e.target) && e.target !== button && !button.contains(e.target)) closePop(); };
+  POP = { el: el, button: button, outside: outside };
+  button.setAttribute('aria-expanded', 'true');
+  document.addEventListener('mousedown', outside, true);
+  el.addEventListener('keydown', function(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(true); } });
+  if (firstFocus) firstFocus.focus();
+}
+function kindAvailable(kind) {
+  var c = ((STATE.catalog && STATE.catalog.steps) || []).filter(function(s) { return s.kind === kind; })[0];
+  if (c && !c.available) return 'Not available on this instance.';
+  if (kind === 'mcp' && !(STATE.servers || []).length) return 'mcp-none';
+  return null;
+}
+function openAddMenu(anchorWrap, button, index) {
+  var menu = h('div', { class: 'au-pop au-addmenu', role: 'menu', 'aria-label': 'Add step' });
+  ['command', 'script', 'http', 'mcp', 'condition'].forEach(function(kind) {
+    var why = kindAvailable(kind);
+    var k = KIND[kind];
+    var d;
+    if (why === 'mcp-none') d = h('span', { class: 'au-kd' }, 'No MCP servers yet. Add one in ', h('a', { href: '#connections', on: { click: function(e) { e.stopPropagation(); closePop(); } } }, 'Connections'), '.');
+    else if (why) d = h('span', { class: 'au-kd' }, why);
+    else d = h('span', { class: 'au-kd au-hint' }, k.desc);
+    add(menu, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow', 'aria-disabled': why ? 'true' : null,
+      on: { click: function(e) {
+        if (why) { e.preventDefault(); return; }
+        closePop();
+        var s = newStep(kind);
+        EDIT.rec.steps.splice(index, 0, s);
+        EDIT.open[s.id] = true;
+        changed(); renderEditor();
+        var card = ROOT.querySelector('[data-step="' + s.id + '"] .au-sname'); if (card) { card.focus(); card.select(); }
+      } } }, ic(k.icon), h('span', null, h('span', { class: 'au-kt' }, k.label, key(kind)), d)));
+  });
+  menu.addEventListener('keydown', function(e) {
+    var items = [].slice.call(menu.querySelectorAll('.au-kindrow:not([aria-disabled])'));
+    var i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+  menu.style.top = (button.offsetTop + button.offsetHeight + 6) + 'px';
+  if (button.classList.contains('au-join-add')) { menu.style.left = '0'; }
+  else { menu.style.left = '50%'; menu.style.transform = 'translateX(-50%)'; }
+  anchorWrap.classList.add('au-popanchor');
+  openPop(anchorWrap, button, menu, menu.querySelector('.au-kindrow:not([aria-disabled])'));
+}
+
+function stepSummary(s) {
+  var p = s.params || {};
+  switch (s.kind) {
+    case 'script': return (p.shell || 'default shell') + ' · ' + (String(p.script || '').split('\n').filter(function(l) { return l.trim(); })[0] || 'no script yet');
+    case 'http': return (p.method || 'GET') + ' ' + (p.url || 'no URL yet');
+    case 'command': return p.cmd ? p.lib + '.' + p.ctl + '.' + p.cmd : 'no command yet';
+    case 'mcp': return p.tool ? serverName(p.server) + ' · ' + p.tool : 'no tool yet';
+    case 'condition': return 'Continue only if ' + (s.when || '…');
+  }
+  return '';
+}
+function serverName(id) {
+  var s = (STATE.servers || []).filter(function(x) { return x.id === id; })[0];
+  return s ? s.name : (id || '?');
+}
+
+function stepCard(s, i) {
+  var open = !!EDIT.open[s.id];
+  var probs = stepProblems(s.id);
+  var name = h('input', { class: 'au-sname', value: s.name || '', placeholder: KIND[s.kind].label, 'aria-label': 'Step ' + (i + 1) + ' name', dataset: { f: 'sname-' + s.id },
+    on: { input: function() { s.name = this.value; changed(); } } });
+  var chips = h('span', { class: 'au-schips' });
+  if (s.kind !== 'condition' && s.peer) add(chips, h('span', { class: 'au-pchip', title: 'Runs on ' + peerName(s.peer) }, ic('peer'), peerName(s.peer)));
+  if (s.kind !== 'condition' && s.when) add(chips, h('span', { class: 'au-pchip au-cchip', title: 'Only if ' + s.when }, ic('branch'), 'only if ' + s.when));
+  var more = iconBtn('more', 'Step ' + (i + 1) + ' menu', function(e) {
+    e.stopPropagation();
+    var steps = EDIT.rec.steps;
+    openMenu(more, [
+      { label: 'Move up', icon: 'up', disabled: i === 0, run: function() { steps.splice(i - 1, 0, steps.splice(i, 1)[0]); changed(); renderEditor(); } },
+      { label: 'Move down', icon: 'chev', disabled: i === steps.length - 1, run: function() { steps.splice(i + 1, 0, steps.splice(i, 1)[0]); changed(); renderEditor(); } },
+      { label: 'Duplicate', icon: 'dup', run: function() {
+        var c = deep(s); c.id = newStepId(); c.name = (s.name || KIND[s.kind].label) + ' (copy)';
+        steps.splice(i + 1, 0, c); EDIT.open[c.id] = true; changed(); renderEditor();
+      } },
+      '-',
+      { label: 'Delete', icon: 'delete', danger: true, run: function() { steps.splice(i, 1); changed(); renderEditor(); } }
+    ]);
+  });
+  more.setAttribute('aria-haspopup', 'menu');
+  var caret = h('button', { type: 'button', class: 'au-btn au-iconbtn au-caret', 'aria-expanded': open ? 'true' : 'false',
+    'aria-label': (open ? 'Collapse' : 'Expand') + ' step ' + (i + 1), title: open ? 'Collapse' : 'Expand',
+    on: { click: function() { EDIT.open[s.id] = !open; renderEditor(); } } }, ic('chev'));
+  var card = h('div', { class: 'au-card au-step' + (open ? '' : ' au-collapsed') + (probs.length ? ' au-card-bad' : ''), dataset: { step: s.id } },
+    h('div', { class: 'au-step-head' },
+      h('span', { class: 'au-num', 'aria-hidden': 'true' }, String(i + 1)),
+      ic(KIND[s.kind].icon, 'au-kind'), name, key(s.id), chips,
+      h('span', { class: 'au-step-tools' }, caret, more)));
+  if (!open) add(card, h('div', { class: 'au-step-sum', title: stepSummary(s) }, stepSummary(s)));
+  probs.forEach(function(p) { add(card, h('div', { class: 'au-step-err', role: 'alert' }, p)); });
+  if (open) {
+    add(card, h('div', { class: 'au-step-body au-stack' }, stepForm(s, i)));
+    if (s.kind !== 'condition') add(card, stepOptions(s, i));
+  }
+  return card;
+}
+
+// Options (collapsed): machine (not for scripts: their form has it),
+// condition, continue on error, retries, timeout.
+function stepOptions(s, i) {
+  var open = !!EDIT.opts[s.id];
+  var sum = [];
+  if (s.kind !== 'script') sum.push(s.peer ? 'on ' + peerName(s.peer) : 'this machine');
+  sum.push(s.when ? 'only if ' + s.when : 'no condition');
+  sum.push(s.continue_on_error ? 'may fail' : 'stop the run on error');
+  sum.push(s.retries ? 'retries ' + s.retries : 'no retries');
+  var head = h('button', { type: 'button', class: 'au-opts', 'aria-expanded': open ? 'true' : 'false',
+    on: { click: function() { EDIT.opts[s.id] = !open; renderEditor(); } } },
+    ic(open ? 'chev' : 'chevr'), h('span', null, 'Options'), h('span', { class: 'au-opts-sum' }, sum.join(' · ')));
+  if (!open) return head;
+  var body = h('div', { class: 'au-optsbody au-stack' });
+  var row = h('div', { class: 'au-grid2' });
+  if (s.kind !== 'script') add(row, field('Machine', 'peer', machineSelect(s, 'au-m-' + s.id), 'au-m-' + s.id));
+  add(row, field('Retries', 'retries', h('select', { class: 'au-in', id: 'au-r-' + s.id, dataset: { f: 'retries-' + s.id }, on: { change: function() { s.retries = +this.value; changed(); } } },
+    [0, 1, 2, 3, 4, 5].map(function(n) { return h('option', { value: String(n), selected: (s.retries || 0) === n }, n ? String(n) : 'None'); })), 'au-r-' + s.id, 'Waits 2, 4, 8… seconds between tries.'));
+  if (s.kind !== 'script') add(row, field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-t-' + s.id, 1, 3600), 'au-t-' + s.id));
+  add(body, row);
+  add(body, field('Only if', 'when', tplWrap(h('input', { class: 'au-in' + (/\{\{/.test(s.when || '') ? ' au-hastpl' : ''), id: 'au-w-' + s.id, value: s.when || '', placeholder: 'Always', dataset: { f: 'when-' + s.id },
+    on: { input: function() { s.when = this.value || null; this.classList.toggle('au-hastpl', /\{\{/.test(this.value)); changed(); } } }), sourcesFor(i)), null,
+    'Skipped unless this is true. False is false, 0, null, empty or "false".', 'optional'));
+  add(body, h('label', { class: 'au-tglabel' }, 'May fail without stopping the run', key('continue_on_error'), ' ',
+    h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: !!s.continue_on_error, 'aria-label': 'May fail without stopping the run', dataset: { f: 'coe-' + s.id },
+      on: { change: function() { s.continue_on_error = this.checked; changed(); } } }), h('span'))));
+  if (s.peer && s.kind !== 'script') add(body, peerNote(s.peer));
+  return h('div', null, head, body);
+}
+function machineSelect(s, id, onchange) {
+  var peers = (STATE.catalog && STATE.catalog.peers) || [];
+  return h('select', { class: 'au-in', id: id, dataset: { f: id }, on: { change: function() {
+    s.peer = this.value || null; changed(); if (onchange) onchange(); else renderEditor();
+  } } }, h('option', { value: '', selected: !s.peer }, 'This machine'),
+    peers.map(function(p) { return h('option', { value: p.id, selected: p.id === s.peer }, p.name || p.id); }),
+    s.peer && !peers.some(function(p) { return p.id === s.peer; }) ? h('option', { value: s.peer, selected: true }, s.peer + ' (not connected)') : null);
+}
+function peerNote(peer) {
+  return h('div', { class: 'au-note' }, ic('lock'), h('span', null, 'Credentials go to ' + peerName(peer) + ' only as part of this step, over the encrypted peer link.'));
+}
+function numberInput(obj, k, id, min, max) {
+  return h('input', { class: 'au-in au-mono', id: id, type: 'number', min: String(min), max: String(max), value: obj[k] == null ? '' : String(obj[k]), inputmode: 'numeric', dataset: { f: id },
+    on: { input: function() { var v = parseInt(this.value, 10); obj[k] = isNaN(v) ? null : v; changed(); } } });
+}
+
+// Options of the whole automation (collapsed under the steps).
+function automationOptions() {
+  var rec = EDIT.rec;
+  var open = EDIT.autoOpts;
+  var others = (STATE.list || []).filter(function(a) { return a.id !== rec.id; });
+  var fail_ = rec.on_failure ? (others.filter(function(a) { return a.id === rec.on_failure; })[0] || { name: rec.on_failure }).name : 'nothing';
+  var head = h('button', { type: 'button', class: 'au-opts au-opts-top', 'aria-expanded': open ? 'true' : 'false', on: { click: function() { EDIT.autoOpts = !open; renderEditor(); } } },
+    ic(open ? 'chev' : 'chevr'), h('span', null, 'Automation options'),
+    h('span', { class: 'au-opts-sum' }, 'if already running: ' + (rec.concurrency || 'skip') + ' · run timeout ' + duration((rec.timeout_secs || 3600) * 1000) + ' · on failure: ' + fail_));
+  var card = h('div', { class: 'au-card au-autoopts' }, head);
+  if (!open) return card;
+  var body = h('div', { class: 'au-optsbody au-stack' });
+  add(body, h('div', { class: 'au-grid2' },
+    field('If it’s already running', 'concurrency', h('select', { class: 'au-in', id: 'au-conc', dataset: { f: 'conc' }, on: { change: function() { rec.concurrency = this.value; changed(); } } },
+      h('option', { value: 'skip', selected: rec.concurrency !== 'queue' }, 'Skip this run'), h('option', { value: 'queue', selected: rec.concurrency === 'queue' }, 'Queue it (at most 10)')), 'au-conc'),
+    field('Run timeout, seconds', 'timeout_secs', numberInput(rec, 'timeout_secs', 'au-rto', 1, 86400), 'au-rto')));
+  add(body, field('On failure, start', 'on_failure', h('select', { class: 'au-in', id: 'au-onf', dataset: { f: 'onf' }, on: { change: function() { rec.on_failure = this.value || null; changed(); } } },
+    h('option', { value: '', selected: !rec.on_failure }, 'Nothing'),
+    others.map(function(a) { return h('option', { value: a.id, selected: a.id === rec.on_failure }, a.name || a.id); })), 'au-onf',
+    'That automation gets this run as {{trigger.data.run}}, with the automation and the error.'));
+  add(card, body);
+  return card;
+}
+
+// ---------------------------------------------------------------- template picker
+
+// Every field that takes templates gets a { } button. The picker lists the
+// trigger's fields, each earlier step's outputs (values from the last run
+// when there is one), the run, and credential names; Enter inserts {{…}} at
+// the caret. A field holding a template switches to Newbound Mono.
+function tplWrap(input, sources) {
+  var wrap = h('div', { class: 'au-tplwrap' });
+  var sel = { s: null, e: null };
+  var b = h('button', { type: 'button', class: 'au-tplbtn', 'aria-label': 'Insert a field', title: 'Insert a field', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+    on: { mousedown: function() { sel.s = input.selectionStart; sel.e = input.selectionEnd; },
+      click: function(e) {
+        e.stopPropagation();
+        if (POP && POP.button === b) { closePop(true); return; }
+        if (sel.s == null) { sel.s = input.selectionStart; sel.e = input.selectionEnd; }
+        openPicker(wrap, input, b, sources || sourcesFor(EDIT ? EDIT.rec.steps.length : 0), sel);
+      } } }, '{ }');
+  add(wrap, input, b);
+  input.addEventListener('keydown', function(e) {
+    // Ctrl/Cmd + Space opens the picker from the keyboard too.
+    if ((e.ctrlKey || e.metaKey) && e.key === ' ') { e.preventDefault(); b.click(); }
+  });
+  return wrap;
+}
+function short(v) {
+  if (v === undefined) return '';
+  var s = typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v);
+  if (s == null) return '';
+  return s.length > 34 ? s.slice(0, 33) + '…' : s;
+}
+function flatten(obj, prefix, out, depth) {
+  Object.keys(obj).forEach(function(k) {
+    if (!/^[A-Za-z0-9_-]+$/.test(k)) return;
+    var v = obj[k], p = prefix + '.' + k;
+    out.push({ path: p, hint: Array.isArray(v) ? 'list of ' + v.length : (v && typeof v === 'object') ? 'object' : short(v) });
+    if (depth > 1 && v && typeof v === 'object' && !Array.isArray(v)) flatten(v, p, out, depth - 1);
+  });
+}
+var KNOWN_OUTPUT = {
+  script: ['stdout', 'stderr', 'exit_code', 'timed_out'],
+  http: ['http_status', 'json', 'body_text', 'headers'],
+  mcp: ['structured', 'text', 'content'],
+  command: [],
+  condition: ['value']
+};
+function stepFields(s) {
+  var base = 'steps.' + s.id;
+  var lr = EDIT.lastRun && (EDIT.lastRun.steps || []).filter(function(x) { return x.id === s.id; })[0];
+  var out = [
+    { path: base + '.ok', hint: lr ? short(lr.status === 'ok') : 'true or false' },
+    { path: base + '.ms', hint: lr ? short(lr.ms) : 'milliseconds' },
+    { path: base + '.error', hint: lr ? short(lr.error) : 'text or null' }
+  ];
+  if (lr && lr.output && typeof lr.output === 'object') flatten(lr.output, base + '.output', out, 2);
+  else if (s.kind === 'command') out.push({ path: base + '.output', hint: 'the command’s reply' });
+  else KNOWN_OUTPUT[s.kind].forEach(function(k) { out.push({ path: base + '.output.' + k, hint: '' }); });
+  return out;
+}
+function sourcesFor(i) {
+  return function() {
+    var groups = [];
+    var t = EDIT.rec.trigger || {};
+    var lt = EDIT.lastRun && EDIT.lastRun.trigger;
+    var trig;
+    if (t.kind === 'schedule') trig = [{ path: 'trigger.at', hint: 'when it fired (ms)' }];
+    else if (t.kind === 'webhook') trig = [{ path: 'trigger.body', hint: 'the request body' }, { path: 'trigger.query', hint: 'URL parameters' },
+      { path: 'trigger.headers', hint: 'selected headers' }, { path: 'trigger.method', hint: 'GET, POST…' }];
+    else if (t.kind === 'event') {
+      trig = [{ path: 'trigger.data', hint: 'the event data' }];
+      Object.keys(t.match || {}).forEach(function(k) { trig.push({ path: 'trigger.data.' + k, hint: short(t.match[k]) }); });
+      if (lt && lt.data && typeof lt.data === 'object') flatten(lt.data, 'trigger.data', trig, 1);
+    } else trig = [{ path: 'trigger.data', hint: 'what Run now was given' }];
+    groups.push({ title: 'Trigger', items: dedupe(trig) });
+    EDIT.rec.steps.slice(0, i).forEach(function(s, k) {
+      groups.push({ title: 'Step ' + (k + 1) + ' · ' + (s.name || KIND[s.kind].label), items: stepFields(s) });
+    });
+    groups.push({ title: 'Run', items: [{ path: 'run.id', hint: '' }, { path: 'automation.name', hint: short(EDIT.rec.name) }] });
+    var creds = ((STATE.vault && STATE.vault.entries) || []).map(function(e) { return { path: 'secret:' + e.name, hint: e.kind }; });
+    if (creds.length) groups.push({ title: 'Credentials', items: creds });
+    return groups;
+  };
+}
+function dedupe(items) { var seen = {}; return items.filter(function(it) { if (seen[it.path]) return false; seen[it.path] = 1; return true; }); }
+
+var TPLSEQ = 0;
+function openPicker(wrap, input, b, sources, sel) {
+  var groups = sources();
+  var lid = 'au-tpl-' + (++TPLSEQ);
+  var search = h('input', { class: 'au-in', placeholder: 'Search fields', 'aria-label': 'Search fields', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': lid, 'aria-autocomplete': 'list' });
+  var list = h('div', { class: 'au-tpllist', role: 'listbox', id: lid, 'aria-label': 'Fields' });
+  var pop = h('div', { class: 'au-pop au-tplpick', role: 'dialog', 'aria-label': 'Insert a field' },
+    h('div', { class: 'au-tplsearch' }, ic('search'), search), list,
+    h('div', { class: 'au-tplfoot au-hint' }, '↑ ↓ move · Enter inserts at the caret · Esc closes'));
+  var rows = [], cur = 0;
+  function hl(i) {
+    if (!rows.length) return;
+    cur = (i + rows.length) % rows.length;
+    rows.forEach(function(r, k) { r.classList.toggle('au-hl', k === cur); r.setAttribute('aria-selected', k === cur ? 'true' : 'false'); });
+    search.setAttribute('aria-activedescendant', rows[cur].id);
+    rows[cur].scrollIntoView({ block: 'nearest' });
+  }
+  function draw() {
+    var q = search.value.trim().toLowerCase();
+    clear(list); rows = [];
+    groups.forEach(function(g) {
+      var m = g.items.filter(function(it) { return !q || it.path.toLowerCase().indexOf(q) !== -1; });
+      if (!m.length) return;
+      add(list, h('div', { class: 'au-tplgrp', role: 'presentation' }, g.title));
+      m.forEach(function(it) {
+        var row = h('div', { class: 'au-tplrow', role: 'option', id: lid + '-' + rows.length, on: { mousedown: function(e) { e.preventDefault(); pick(it.path); } } },
+          h('code', null, it.path), h('span', null, it.hint || ''));
+        rows.push(row); add(list, row);
+      });
+    });
+    if (!rows.length) add(list, h('div', { class: 'au-tplempty' }, 'Nothing matches.'));
+    hl(0);
+  }
+  function pick(path) {
+    var text = '{{' + path + '}}';
+    var s = sel.s == null ? input.value.length : sel.s, e = sel.e == null ? s : sel.e;
+    input.value = input.value.slice(0, s) + text + input.value.slice(e);
+    closePop();
+    input.focus();
+    input.setSelectionRange(s + text.length, s + text.length);
+    sel.s = sel.e = null;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  search.addEventListener('input', draw);
+  search.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); hl(cur + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); hl(cur - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[cur]) pick(rows[cur].querySelector('code').textContent); }
+    else if (e.key === 'Tab') { closePop(); }
+  });
+  pop.style.top = (input.offsetTop + input.offsetHeight + 6) + 'px';
+  draw();
+  openPop(wrap, b, pop, search);
+}
+
+// ---------------------------------------------------------------- step forms (U3)
+
+function stepForm(s, i) {
+  var f = { command: commandForm, script: scriptForm, http: httpForm, mcp: mcpForm, condition: conditionForm }[s.kind];
+  return f ? f(s, i) : h('p', { class: 'au-err' }, 'This step kind (' + s.kind + ') has no form here.');
+}
+function hasTpl(v) { return /\{\{/.test(v || ''); }
+// A one-line text field bound to obj[k] that takes templates.
+function textField(obj, k, id, o) {
+  o = o || {};
+  var v = obj[k] == null ? '' : String(obj[k]);
+  var inp = h('input', { class: 'au-in' + (o.mono || hasTpl(v) ? ' au-hastpl' : ''), id: id, value: v, placeholder: o.placeholder || null, dataset: { f: id },
+    on: { input: function() { obj[k] = this.value; if (!o.mono) this.classList.toggle('au-hastpl', hasTpl(this.value)); changed(); if (o.after) o.after(); } } });
+  return o.templates === false ? inp : tplWrap(inp, o.sources);
+}
+// A textarea that grows to 20 lines, then scrolls; Tab inserts two spaces.
+function codeArea(value, id, oninput, o) {
+  o = o || {};
+  var ta = h('textarea', { class: 'au-ta', id: id, spellcheck: 'false', rows: String(o.rows || 3), wrap: o.wrap === false ? 'off' : null, dataset: { f: id }, placeholder: o.placeholder || null });
+  ta.value = value || '';
+  function fit() {
+    var lines = Math.min(20, Math.max(o.rows || 3, ta.value.split('\n').length));
+    ta.rows = lines;
+  }
+  ta.addEventListener('input', function() { fit(); oninput(ta.value, ta); });
+  ta.addEventListener('keydown', function(e) {
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  fit();
+  return ta;
+}
+// JSON in a mono textarea, checked as you type (templates count as valid).
+function jsonArea(value, id, onvalue, o) {
+  var err = h('div', { class: 'au-err', hidden: true });
+  var text = value === undefined ? '' : typeof value === 'string' && o && o.raw ? value : JSON.stringify(value, null, 2);
+  var ta = codeArea(text, id, function(t) {
+    if (!t.trim()) { err.hidden = true; ta.classList.remove('au-bad'); onvalue(undefined); return; }
+    try { onvalue(JSON.parse(t)); err.hidden = true; ta.classList.remove('au-bad'); }
+    catch (x) {
+      if (/^\s*\{\{[^{}]+\}\}\s*$/.test(t)) { onvalue(t.trim()); err.hidden = true; ta.classList.remove('au-bad'); return; }
+      err.textContent = 'Not valid JSON yet: ' + x.message; err.hidden = false; ta.classList.add('au-bad');
+    }
+  }, { rows: (o && o.rows) || 3 });
+  return [tplWrap(ta, o && o.sources), err];
+}
+
+// ---- command: one searchable picker, then a form from the command's params
+function cmdLabel(c) { return c.lib + ' · ' + c.ctl + ' · ' + c.cmd; }
+function plain(html) { return String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); }
+function findCommand(p) {
+  return ((STATE.catalog && STATE.catalog.commands) || []).filter(function(c) { return c.lib === p.lib && c.ctl === p.ctl && c.cmd === p.cmd; })[0];
+}
+function commandForm(s, i) {
+  var p = s.params; if (!p.params) p.params = {};
+  var cur = findCommand(p);
+  var id = 'au-cmd-' + s.id;
+  var input = h('input', { class: 'au-in au-mono', id: id, value: p.cmd ? (cur ? cmdLabel(cur) : p.lib + ' · ' + p.ctl + ' · ' + p.cmd) : '', placeholder: 'Search: peer, backup, echo…',
+    role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list', autocomplete: 'off', dataset: { f: id } });
+  var wrap = h('div', { class: 'au-cmdpick' }, input);
+  var listId = id + '-list';
+  function openList() {
+    var q = input.value.trim().toLowerCase().replace(/[·.]/g, ' ').split(/\s+/).filter(Boolean);
+    var all = (STATE.catalog && STATE.catalog.commands) || [];
+    var m = all.filter(function(c) {
+      var hay = (c.lib + ' ' + c.ctl + ' ' + c.cmd + ' ' + plain(c.desc)).toLowerCase();
+      return q.every(function(w) { return hay.indexOf(w) !== -1; });
+    }).slice(0, 60);
+    var list = h('div', { class: 'au-pop au-cmdlist', role: 'listbox', id: listId, 'aria-label': 'Commands' });
+    var rows = [], cur = 0;
+    m.forEach(function(c, k) {
+      var r = h('div', { class: 'au-cmdrow', role: 'option', id: listId + '-' + k, on: { mousedown: function(e) { e.preventDefault(); pick(c); } } },
+        h('code', null, cmdLabel(c)), h('span', null, plain(c.desc)));
+      rows.push(r); add(list, r);
+    });
+    if (!m.length) add(list, h('div', { class: 'au-tplempty' }, 'No command matches.'));
+    function hl(k) { if (!rows.length) return; cur = (k + rows.length) % rows.length; rows.forEach(function(r, j) { r.classList.toggle('au-hl', j === cur); r.setAttribute('aria-selected', j === cur ? 'true' : 'false'); }); input.setAttribute('aria-activedescendant', rows[cur].id); rows[cur].scrollIntoView({ block: 'nearest' }); }
+    input.onkeydown = function(e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); hl(cur + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); hl(cur - 1); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (m[cur]) pick(m[cur]); }
+      else if (e.key === 'Escape') { e.preventDefault(); closePop(); }
+    };
+    list.style.top = (input.offsetHeight + 6) + 'px';
+    if (POP && POP.button === input) { POP.el.replaceWith(list); POP.el = list; } else openPop(wrap, input, list);
+    input.setAttribute('aria-expanded', 'true');
+    hl(0);
+  }
+  function pick(c) {
+    var old = p.params || {};
+    p.lib = c.lib; p.ctl = c.ctl; p.cmd = c.cmd; p.params = {};
+    (c.params || []).forEach(function(x) { if (old.hasOwnProperty(x.name)) p.params[x.name] = old[x.name]; });
+    closePop(); changed(); renderEditor();
+  }
+  input.addEventListener('focus', openList);
+  input.addEventListener('input', openList);
+  input.addEventListener('blur', function() { setTimeout(function() { if (POP && POP.button === input) closePop(); input.setAttribute('aria-expanded', 'false'); }, 150); });
+  var out = [field('Command', p.cmd ? p.lib + '.' + p.ctl + '.' + p.cmd : null, wrap, id)];
+  if (cur && cur.desc) out.push(h('div', { class: 'au-cmddesc' }, plain(cur.desc)));
+  if (p.cmd && !cur) out.push(h('div', { class: 'au-err' }, 'This instance has no command ' + p.lib + '.' + p.ctl + '.' + p.cmd + '.'));
+  if (cur) {
+    var ps = (cur.params || []).filter(function(x) { return !/^nn_/.test(x.name); });
+    if (!ps.length) out.push(h('p', { class: 'au-dim au-small' }, 'This command takes no parameters.'));
+    var grid = h('div', { class: 'au-stack' });
+    ps.forEach(function(x) {
+      var fid = 'au-cp-' + s.id + '-' + x.name;
+      var json = /JSON|Any/.test(x.type);
+      var v = p.params[x.name];
+      var ctl;
+      if (json) {
+        var parts = jsonArea(v === undefined ? undefined : v, fid, function(val) { if (val === undefined) delete p.params[x.name]; else p.params[x.name] = val; changed(); }, { sources: sourcesFor(i), rows: 2 });
+        if (v === undefined) parts[0].querySelector('textarea').value = '';
+        ctl = parts;
+      } else if (x.type === 'Boolean') {
+        ctl = h('select', { class: 'au-in', id: fid, dataset: { f: fid }, on: { change: function() { if (this.value === '') delete p.params[x.name]; else p.params[x.name] = this.value === 'true'; changed(); } } },
+          h('option', { value: '', selected: v === undefined }, 'Not set'), h('option', { value: 'true', selected: v === true }, 'true'), h('option', { value: 'false', selected: v === false }, 'false'));
+      } else {
+        ctl = textField(p.params, x.name, fid, { sources: sourcesFor(i), placeholder: x.type });
+        if (/Integer|Float/.test(x.type)) ctl.querySelector('input').addEventListener('input', function() {
+          var t = this.value.trim(); if (t !== '' && !hasTpl(t) && !isNaN(Number(t))) p.params[x.name] = Number(t);
+        });
+      }
+      grid.appendChild(h('div', { class: 'au-field' },
+        h('label', { class: 'au-lbl au-lbl-param', for: fid }, x.name, h('span', { class: 'au-lbl-opt' }, x.type), key('params.' + x.name)),
+        ctl));
+    });
+    out.push(grid);
+  }
+  if (s.peer) out.push(peerNote(s.peer));
+  return out;
+}
+
+// ---- script: machine, its shells, the script, folder, timeout, environment
+var SHELLS = {};
+function loadShells(peer) {
+  var k = peer || '';
+  if (SHELLS[k]) return;
+  SHELLS[k] = { loading: true };
+  call('scripts', 'shells', {}, function(r) {
+    var e = fail(r);
+    SHELLS[k] = e ? { error: e } : r;
+    if (EDIT) renderEditor();
+  }, peer || null);
+}
+function scriptForm(s, i) {
+  var p = s.params;
+  if (p.env == null) p.env = {};
+  var k = s.peer || '';
+  loadShells(s.peer);
+  var sh = SHELLS[k] || { loading: true };
+  var shellSel = h('select', { class: 'au-in', id: 'au-sh-' + s.id, disabled: !!sh.loading, dataset: { f: 'au-sh-' + s.id }, on: { change: function() { p.shell = this.value; changed(); } } });
+  if (sh.loading) add(shellSel, h('option', null, 'Looking at ' + peerName(s.peer) + '…'));
+  else if (sh.error) add(shellSel, h('option', { value: p.shell || '' }, p.shell || 'Default shell'));
+  else {
+    add(shellSel, h('option', { value: '', selected: !p.shell }, (sh.default || 'default') + ' (default)'));
+    (sh.shells || []).forEach(function(x) { if (x.name !== sh.default) add(shellSel, h('option', { value: x.name, selected: p.shell === x.name, title: x.version || x.path }, x.name)); });
+    if (p.shell && p.shell !== sh.default && !(sh.shells || []).some(function(x) { return x.name === p.shell; }))
+      add(shellSel, h('option', { value: p.shell, selected: true }, p.shell + ' (not on ' + peerName(s.peer) + ')'));
+    if (p.shell === sh.default) shellSel.value = '';
+  }
+  var out = [h('div', { class: 'au-grid2' },
+    field('Machine', 'peer', machineSelect(s, 'au-m-' + s.id), 'au-m-' + s.id),
+    field('Shell', 'shell', shellSel, 'au-sh-' + s.id, sh.os_label && !sh.error ? sh.os_label + (sh.machine ? ' · ' + sh.machine : '') : null))];
+  if (sh.error) out.push(h('div', { class: 'au-err' }, 'Could not list the shells on ' + peerName(s.peer) + ': ' + sh.error));
+  if (sh.as_root) out.push(h('div', { class: 'au-note au-note-danger' }, ic('info'), h('span', null, 'Newbound runs as root on ' + peerName(s.peer) + ', so this script runs as root too.')));
+  out.push(field('Script', 'script', tplWrap(codeArea(p.script, 'au-sc-' + s.id, function(t) { p.script = t; changed(); }, { rows: 3, wrap: false, placeholder: 'echo "hello"' }), sourcesFor(i)), 'au-sc-' + s.id));
+  out.push(h('div', { class: 'au-grid2' },
+    field('Working folder', 'cwd', textField(p, 'cwd', 'au-wd-' + s.id, { sources: sourcesFor(i), mono: true }), 'au-wd-' + s.id, 'Empty: runtime/automations/work on that machine.', 'optional'),
+    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-to-' + s.id, 1, 86400), 'au-to-' + s.id, 'The script is stopped, with everything it started, after this.')));
+  out.push(h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Environment', key('env')),
+    kvRows(p.env, { keyLabel: 'Variable name', valueLabel: 'value', addLabel: 'Add variable', newKey: 'NAME', prefix: 'env-' + s.id, sources: sourcesFor(i) })));
+  out.push(h('div', { class: 'au-note' }, ic('lock'), h('span', null,
+    s.peer ? 'Credentials go to ' + peerName(s.peer) + ' only as part of this step, over the encrypted peer link. ' : 'Credentials are filled in on this machine just before the step runs, and masked in its output. ',
+    h('a', { class: 'au-link', href: '#', on: { click: function(e) { e.preventDefault(); adminRightsDialog(); } } }, 'Running a command that needs admin rights'))));
+  return out;
+}
+
+// ---- HTTP request
+function httpForm(s, i) {
+  var p = s.params;
+  if (!p.headers) p.headers = {};
+  if (!p.query) p.query = {};
+  var body = p.json !== undefined ? 'json' : p.form !== undefined ? 'form' : p.body !== undefined ? 'text' : 'none';
+  var method = h('select', { class: 'au-in au-mono', 'aria-label': 'Method', dataset: { f: 'au-hm-' + s.id }, on: { change: function() { p.method = this.value; changed(); } } },
+    ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map(function(m) { return h('option', { selected: (p.method || 'GET') === m }, m); }));
+  var out = [field('Request', 'method · url', h('div', { class: 'au-reqrow' }, method,
+    textField(p, 'url', 'au-u-' + s.id, { sources: sourcesFor(i), placeholder: 'https://example.com/hook', mono: true })), 'au-u-' + s.id)];
+  out.push(h('div', { class: 'au-grid2' },
+    h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Headers', key('headers')),
+      kvRows(p.headers, { keyLabel: 'Header name', valueLabel: 'value', addLabel: 'Add header', newKey: 'Header', prefix: 'hh-' + s.id, sources: sourcesFor(i) })),
+    h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Query', key('query')),
+      kvRows(p.query, { keyLabel: 'Parameter', valueLabel: 'value', addLabel: 'Add parameter', newKey: 'name', prefix: 'hq-' + s.id, sources: sourcesFor(i) }))));
+  var bf = h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Body', key(body === 'none' ? 'body' : body === 'text' ? 'body' : body)),
+    seg([['none', 'None'], ['json', 'JSON'], ['form', 'Form'], ['text', 'Text']], body, 'Body of step ' + (i + 1), function(k) {
+      delete p.json; delete p.form; delete p.body;
+      if (k === 'json') p.json = {}; if (k === 'form') p.form = {}; if (k === 'text') p.body = '';
+      changed(); renderEditor();
+    }));
+  if (body === 'json') { var parts = jsonArea(p.json, 'au-hj-' + s.id, function(v) { p.json = v === undefined ? {} : v; changed(); }, { sources: sourcesFor(i), rows: 3 }); parts[0].style.marginTop = '8px'; parts[0].querySelector('textarea').setAttribute('aria-label', 'JSON body'); add(bf, parts); }
+  if (body === 'form') add(bf, h('div', { style: 'margin-top:8px' }, kvRows(p.form, { keyLabel: 'Field', valueLabel: 'value', addLabel: 'Add field', newKey: 'field', prefix: 'hf-' + s.id, sources: sourcesFor(i) })));
+  if (body === 'text') { var w = tplWrap(codeArea(p.body, 'au-hb-' + s.id, function(t) { p.body = t; changed(); }, { rows: 3 }), sourcesFor(i)); w.style.marginTop = '8px'; w.querySelector('textarea').setAttribute('aria-label', 'Text body'); add(bf, w); }
+  out.push(bf);
+  var exp = h('input', { class: 'au-in au-mono', id: 'au-ex-' + s.id, value: (p.expect || []).join(', '), placeholder: '200–299', dataset: { f: 'au-ex-' + s.id },
+    on: { input: function() {
+      var list = this.value.split(/[\s,]+/).filter(Boolean).map(Number);
+      p.expect = list.length && list.every(function(n) { return n >= 100 && n <= 599 && n === Math.floor(n); }) ? list : (this.value.trim() ? p.expect : null);
+      this.classList.toggle('au-bad', !!this.value.trim() && !list.every(function(n) { return n >= 100 && n <= 599; }));
+      changed();
+    } } });
+  out.push(h('div', { class: 'au-grid2' },
+    field('Expected status codes', 'expect', exp, 'au-ex-' + s.id, 'Any other status fails the step. Empty: 200–299.'),
+    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-ht-' + s.id, 1, 600), 'au-ht-' + s.id)));
+  if (s.peer) out.push(peerNote(s.peer));
+  return out;
+}
+
+// ---- MCP tool: server, tool (description as text), a form from its schema
+var TOOLS = {};
+function loadTools(server) {
+  if (!server || TOOLS[server]) return;
+  TOOLS[server] = { loading: true };
+  call('mcp', 'tools', { server: server, refresh: false }, function(r) {
+    var e = fail(r);
+    TOOLS[server] = e ? { error: e, detail: r && r.detail } : { tools: r.tools || [] };
+    if (EDIT) renderEditor();
+  });
+}
+function serverState(sv) {
+  var st = sv.status || {};
+  if (st.needs_sign_in) return 'needs sign-in';
+  if (st.connected) return 'connected';
+  if (st.state === 'error') return 'not connecting';
+  return 'not connected';
+}
+function mcpForm(s, i) {
+  var p = s.params; if (!p.args || typeof p.args !== 'object') p.args = {};
+  var servers = STATE.servers || [];
+  var sv = servers.filter(function(x) { return x.id === p.server; })[0];
+  var srvSel = h('select', { class: 'au-in', id: 'au-ms-' + s.id, dataset: { f: 'au-ms-' + s.id }, on: { change: function() { p.server = this.value; p.tool = ''; p.args = {}; p.fingerprint = null; changed(); renderEditor(); } } },
+    h('option', { value: '', selected: !p.server }, servers.length ? 'Choose a server' : 'No servers in Connections'),
+    servers.map(function(x) { return h('option', { value: x.id, selected: x.id === p.server }, x.name + ' · ' + serverState(x)); }),
+    p.server && !sv ? h('option', { value: p.server, selected: true }, p.server + ' (removed)') : null);
+  var out = [];
+  var dot = sv ? h('span', { class: 'au-dot au-dot-' + (sv.status && sv.status.connected ? 'on' : sv.status && sv.status.state === 'error' ? 'err' : 'off'), 'aria-hidden': 'true' }) : null;
+  out.push(field('Server', 'server', h('div', { class: 'au-srvrow' }, dot, srvSel), 'au-ms-' + s.id));
+  if (p.server) loadTools(p.server);
+  var T = p.server ? TOOLS[p.server] || { loading: true } : null;
+  var tool = T && T.tools ? T.tools.filter(function(t) { return t.name === p.tool; })[0] : null;
+  if (T) {
+    var toolSel = h('select', { class: 'au-in au-mono', id: 'au-mt-' + s.id, disabled: !T.tools, dataset: { f: 'au-mt-' + s.id }, on: { change: function() {
+      var t = T.tools.filter(function(x) { return x.name === this.value; }, this)[0];
+      p.tool = this.value; p.args = {}; p.fingerprint = t ? t.fingerprint : null; changed(); renderEditor();
+    } } });
+    if (T.loading) add(toolSel, h('option', null, 'Asking ' + (sv ? sv.name : 'the server') + ' for its tools…'));
+    else if (T.error) add(toolSel, h('option', { value: p.tool || '' }, p.tool || 'No tools'));
+    else {
+      add(toolSel, h('option', { value: '', selected: !p.tool }, T.tools.length ? 'Choose a tool' : 'This server has no tools'));
+      T.tools.forEach(function(t) { add(toolSel, h('option', { value: t.name, selected: t.name === p.tool }, t.name)); });
+      if (p.tool && !tool) add(toolSel, h('option', { value: p.tool, selected: true }, p.tool + ' (gone from this server)'));
+    }
+    out.push(field('Tool', p.tool || 'tool', toolSel, 'au-mt-' + s.id));
+    if (T.error) out.push(h('div', { class: 'au-err' }, T.error), errDetail(T.detail));
+  }
+  if (tool) {
+    if (tool.description) out.push(h('div', { class: 'au-cmddesc' }, tool.description));
+    if (p.fingerprint && tool.fingerprint && p.fingerprint !== tool.fingerprint) {
+      EDIT.newFp = EDIT.newFp || {}; EDIT.newFp[s.id] = tool.fingerprint;
+      out.push(h('div', { class: 'au-banner-danger', role: 'alert' }, ic('info'), h('span', null, 'This tool changed on ' + (sv ? sv.name : p.server) + '. Check the fields and save again.')));
+    }
+    out.push(schemaForm(tool.input_schema || {}, p.args, s, i));
+  }
+  if (s.peer) out.push(peerNote(s.peer));
+  return out;
+}
+function schemaForm(schema, args, s, i) {
+  var props = schema.properties || {};
+  var req = schema.required || [];
+  var names = Object.keys(props);
+  var wrap = h('div', { class: 'au-stack' });
+  if (!names.length) { add(wrap, h('p', { class: 'au-dim au-small' }, 'This tool takes no arguments.')); return wrap; }
+  names.forEach(function(n) {
+    var sc = props[n] || {};
+    var fid = 'au-ma-' + s.id + '-' + n.replace(/[^A-Za-z0-9_-]/g, '_');
+    var v = args[n];
+    var type = Array.isArray(sc.type) ? sc.type.filter(function(t) { return t !== 'null'; })[0] : sc.type;
+    var ctl;
+    if (Array.isArray(sc.enum)) {
+      ctl = h('select', { class: 'au-in', id: fid, dataset: { f: fid }, on: { change: function() { if (this.value === '') delete args[n]; else args[n] = JSON.parse(this.value); changed(); } } },
+        h('option', { value: '', selected: v === undefined }, 'Not set'),
+        sc.enum.map(function(x) { return h('option', { value: JSON.stringify(x), selected: JSON.stringify(x) === JSON.stringify(v) }, String(x)); }));
+    } else if (type === 'boolean') {
+      ctl = h('select', { class: 'au-in', id: fid, dataset: { f: fid }, on: { change: function() { if (this.value === '') delete args[n]; else args[n] = this.value === 'true'; changed(); } } },
+        h('option', { value: '', selected: v === undefined }, 'Not set'), h('option', { value: 'true', selected: v === true }, 'true'), h('option', { value: 'false', selected: v === false }, 'false'));
+    } else if (type === 'string' || type === 'number' || type === 'integer') {
+      ctl = h('input', { class: 'au-in' + (hasTpl(v) ? ' au-hastpl' : ''), id: fid, value: v == null ? '' : String(v), inputmode: type === 'string' ? null : 'decimal', dataset: { f: fid },
+        on: { input: function() {
+          var t = this.value;
+          if (t === '') delete args[n];
+          else if (type !== 'string' && !hasTpl(t) && !isNaN(Number(t))) args[n] = Number(t);
+          else args[n] = t;
+          this.classList.toggle('au-hastpl', hasTpl(t)); changed();
+        } } });
+      ctl = tplWrap(ctl, sourcesFor(i));
+    } else {
+      ctl = jsonArea(v, fid, function(val) { if (val === undefined) delete args[n]; else args[n] = val; changed(); }, { sources: sourcesFor(i), rows: 2 });
+      if (v === undefined) ctl[0].querySelector('textarea').value = '';
+    }
+    add(wrap, h('div', { class: 'au-field' },
+      h('label', { class: 'au-lbl au-lbl-param', for: fid }, sc.title || n, req.indexOf(n) !== -1 ? h('span', { class: 'au-lbl-req' }, 'required') : h('span', { class: 'au-lbl-opt' }, 'optional'), key('args.' + n)),
+      ctl, sc.description ? h('div', { class: 'au-hint' }, sc.description) : null));
+  });
+  return wrap;
+}
+
+// ---- condition
+function conditionForm(s, i) {
+  return field('Continue only if', 'when', textField(s, 'when', 'au-c-' + s.id, { sources: sourcesFor(i), placeholder: '{{steps.s1.ok}}' }), 'au-c-' + s.id,
+    'The run stops here (as OK) when this is false, 0, null, empty or "false"; anything else continues.');
+}
+
+// ---------------------------------------------------------------- dialogs
+
+// The ⚙ Settings dialog's anatomy (app.app .ss-*): head with an 18px title,
+// a mono sub, the dialog's own details switch and ✕; a scrolling body; a
+// ruled foot with status left and buttons right. Opened with the kit's
+// ui.popup; focus stays inside; Escape closes.
+var DIALOGS = [];
+var DLGSEQ = 0;
+function openDialog(o) {
+  var tid = 'au-dlg-t-' + (++DLGSEQ);
+  var card = h('div', { class: 'card modal au-dlg' + (o.cls ? ' ' + o.cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': tid });
+  var status = h('div', { class: 'au-dlg-status', 'aria-live': 'polite' }, o.status || '');
+  var err = h('div', { class: 'au-dlg-err', role: 'alert', hidden: true });
+  var btns = h('div', { class: 'au-dlg-btns' });
+  var close = h('button', { type: 'button', class: 'au-dlg-close', 'aria-label': 'Close', title: 'Close' }, ic('close'));
+  var body = h('div', { class: 'au-dlg-body' }, o.body);
+  add(card, h('div', { class: 'au-dlg-frame' },
+    h('div', { class: 'au-dlg-head' },
+      h('div', { class: 'au-dlg-hl' }, h('div', { class: 'au-dlg-title', id: tid }, o.title), o.sub ? h('div', { class: 'au-dlg-sub', title: o.sub }, o.sub) : null),
+      h('div', { class: 'au-dlg-hr' }, o.noDetails ? null : detailsSwitch(card), close)),
+    body,
+    h('div', { class: 'au-dlg-foot' }, err, status, btns)));
+  var opener = document.activeElement;
+  var d = {
+    card: card, body: body,
+    setStatus: function(t) { status.textContent = t || ''; },
+    setError: function(t) { err.textContent = t || ''; err.hidden = !t; },
+    close: function() { UI.closePopup(data); },
+    buttons: btns
+  };
+  (o.buttons || []).forEach(function(b) {
+    var el = btn(b.label, b.cls, function() { b.run(d, el); });
+    if (b.cancel) el.addEventListener('click', function() { d.close(); });
+    add(btns, el);
+  });
+  ROOT.appendChild(card);
+  var data = { modal: true, selector: card, closeselector: close, clientX: window.innerWidth / 2, clientY: window.innerHeight / 2,
+    close: function() {
+      DIALOGS = DIALOGS.filter(function(x) { return x !== d; });
+      card.remove();
+      if (o.onClose) o.onClose();
+      if (opener && opener.focus && document.contains(opener)) opener.focus();
+    } };
+  DIALOGS.push(d);
+  card.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      if (POP && card.contains(POP.el)) return;   // the picker closes first
+      e.preventDefault(); e.stopPropagation(); d.close(); return;
+    }
+    if (e.key !== 'Tab') return;
+    var f = [].slice.call(card.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'))
+      .filter(function(x) { return !x.disabled && x.getClientRects().length; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  UI.popup(data, function() {
+    var first = o.focus ? card.querySelector(o.focus) : card.querySelector('.au-dlg-body input, .au-dlg-body select, .au-dlg-body textarea');
+    (first || close).focus();
+  });
+  return d;
+}
+
+// "Running a command that needs admin rights": the safe ways, from
+// docs/scripts.md ("Privileged commands, safely"), shown in the page because
+// the repo's docs aren't served by Newbound.
+function adminRightsDialog() {
+  function p(t) { return h('p', { class: 'au-doc-p' }, t); }
+  function code(t) { return h('pre', { class: 'au-code au-doc-code' }, t); }
+  openDialog({ title: 'Commands that need admin rights', sub: 'docs/scripts.md · Privileged commands, safely', noDetails: true,
+    body: h('div', { class: 'au-doc' },
+      p('Allow one exact command, never a shell, an editor, a wildcard or a script the Newbound user can change: each of those gives full root.'),
+      h('div', { class: 'au-dlg-sec-t' }, 'sudo (Linux, macOS, Pi)'),
+      p('As an administrator, run sudo visudo -f /etc/sudoers.d/newbound and add one line per command, with its full path (command -v shows it):'),
+      code('newbound ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx.service'),
+      p('The step then runs it with -n, so it fails at once instead of asking for a password:'),
+      code('sudo -n /usr/bin/systemctl restart nginx.service'),
+      p('On NixOS, put the rule in configuration.nix (security.sudo.extraRules) instead.'),
+      h('div', { class: 'au-dlg-sec-t' }, 'polkit (Linux, systemd units)'),
+      p('A rule in /etc/polkit-1/rules.d/50-newbound.rules can let the Newbound user restart one service; the step then runs systemctl restart nginx.service.'),
+      h('div', { class: 'au-dlg-sec-t' }, 'Windows'),
+      p('An administrator creates a scheduled task that does the one privileged action ("Run with highest privileges") and lets the Newbound user run it; the step runs schtasks /Run /TN "Newbound\\Restart nginx". A UAC prompt can’t appear for a step.')),
+    buttons: [{ label: 'Close', cls: 'au-outline', cancel: true, run: function() {} }] });
+}
+
+// ---------------------------------------------------------------- Runs tab (U4)
+
+var RUNS = { rows: [], next: null, filter: { automation: '', status: '' }, loading: false };
+var RUNS_PAGE = 50;
+function loadRuns(more, cb) {
+  if (RUNS.loading) return;
+  RUNS.loading = true;
+  call('runs', 'list', { automation: RUNS.filter.automation || null, status: RUNS.filter.status || null, limit: RUNS_PAGE, before: more ? RUNS.next : null }, function(r) {
+    RUNS.loading = false;
+    var e = fail(r);
+    if (e) { if (cb) cb(e); return; }
+    RUNS.rows = more ? RUNS.rows.concat(r.data || []) : (r.data || []);
+    RUNS.next = r.next_before || null;
+    if (cb) cb(null);
+  });
+}
+function showRuns(r) {
+  var view = tabView('runs');
+  if (!RUNS.rows.length) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  ensureList(function() {
+    loadRuns(false, function(e) {
+      if (STATE.route.tab !== 'runs') return;
+      if (e) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, e)); return; }
+      renderRuns();
+      if (r && r.run) openRun(r.run, true);
+    });
+  });
+}
+function runName(row) { return row.name || ((STATE.list || []).filter(function(a) { return a.id === row.automation; })[0] || {}).name || row.automation; }
+function renderRuns() {
+  var view = clear(tabView('runs'));
+  var n = RUNS.rows.length;
+  add(view, sectionHead('Runs', n + (RUNS.next ? '+' : ''), 'Every run of every automation, newest first. The newest 200 of each automation are kept.'));
+  var autos = (STATE.list || []).slice().sort(function(a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; });
+  add(view, h('div', { class: 'au-filters' },
+    h('select', { class: 'au-in', 'aria-label': 'Automation', on: { change: function() { RUNS.filter.automation = this.value; showRuns(); } } },
+      h('option', { value: '', selected: !RUNS.filter.automation }, 'All automations'),
+      autos.map(function(a) { return h('option', { value: a.id, selected: a.id === RUNS.filter.automation }, a.name || a.id); })),
+    h('select', { class: 'au-in au-f2', 'aria-label': 'Status', on: { change: function() { RUNS.filter.status = this.value; showRuns(); } } },
+      [['', 'Any status'], ['ok', 'OK'], ['failed', 'Failed'], ['running', 'Running'], ['queued', 'Queued'], ['skipped', 'Skipped'], ['cancelled', 'Cancelled']]
+        .map(function(o) { return h('option', { value: o[0], selected: o[0] === RUNS.filter.status }, o[1]); }))));
+  if (!n) {
+    add(view, h('div', { class: 'au-table au-rlist' }, h('div', { class: 'au-emptyrow' },
+      RUNS.filter.automation || RUNS.filter.status ? 'No runs match.' : 'No runs yet. They appear here when an automation runs.')));
+    return;
+  }
+  var table = h('div', { class: 'au-table au-rlist', role: 'table', 'aria-label': 'Runs' },
+    h('div', { class: 'au-thead', role: 'row' }, h('span', null, 'Status'), h('span', null, 'Automation'), h('span', { class: 'au-c-kind' }, 'Trigger'),
+      h('span', { class: 'au-c-start' }, 'Started'), h('span', { class: 'au-c-dur' }, 'Duration'), h('span', { class: 'au-c-by' }, 'By')));
+  var now = Date.now();
+  var open = PANEL && PANEL.id;
+  RUNS.rows.forEach(function(r) {
+    var dur = r.finished ? r.finished - r.started : (r.status === 'running' ? now - r.started : null);
+    var row = h('div', { class: 'au-row' + (r.id === open ? ' au-sel' : ''), role: 'row', tabindex: '0', dataset: { run: r.id }, 'aria-label': runName(r) + ', ' + (STATUS[r.status] || [r.status])[0] },
+      h('div', { class: 'au-cell au-c-st' }, chip(r.status)),
+      nameKey('au-cell au-c-name au-name', runName(r), r.id),
+      h('div', { class: 'au-cell au-c-kind' }, r.trigger_kind || ''),
+      h('div', { class: 'au-cell au-c-start', title: absTime(r.started) }, relTime(r.started, now)),
+      h('div', { class: 'au-cell au-c-dur' }, dur == null ? '—' : duration(dur)),
+      h('div', { class: 'au-cell au-c-by au-ell', title: r.by || '' }, r.by || ''));
+    rowKeys(row, function() { go('#runs/' + r.id); });
+    add(table, row);
+  });
+  add(view, table);
+  if (RUNS.next) add(view, h('div', { class: 'au-more-row' }, btn('Load more', 'au-outline', function() {
+    var b = this; b.disabled = true;
+    loadRuns(true, function(e) { if (e) { b.disabled = false; toast(e); return; } renderRuns(); });
+  })));
+}
+
+// ---------------------------------------------------------------- run detail
+
+// ≥ 1024: a side panel from the right, like the Peers panel; below that a
+// full view under the tabs, with ←.
+var PANEL = null;
+function openRun(id, fromRoute) {
+  if (!fromRoute && STATE.route.tab === 'runs') { go('#runs/' + id); return; }
+  closeRunPanel(true);
+  var scrim = h('div', { class: 'au-scrim', on: { click: function() { closeRunPanel(); } } });
+  var side = h('aside', { class: 'au-side', role: 'dialog', 'aria-modal': 'false', 'aria-label': 'Run' });
+  var nav = ROOT.querySelector('.navbar');
+  ROOT.style.setProperty('--au-top', nav.getBoundingClientRect().bottom + 'px');
+  ROOT.appendChild(scrim); ROOT.appendChild(side);
+  PANEL = { id: id, side: side, scrim: scrim, open: {}, run: null, opener: document.activeElement, tails: {} };
+  add(side, h('div', { class: 'au-rd-body' }, h('p', { class: 'au-desc' }, 'Loading…')));
+  ROOT.querySelectorAll('.au-rlist .au-row').forEach(function(r) { r.classList.toggle('au-sel', r.dataset.run === id); });
+  fetchRun(true);
+}
+function closeRunPanel(quiet) {
+  if (!PANEL) return;
+  var p = PANEL; PANEL = null;
+  p.side.remove(); p.scrim.remove();
+  ROOT.querySelectorAll('.au-rlist .au-row.au-sel').forEach(function(r) { r.classList.remove('au-sel'); });
+  if (quiet) return;
+  if (STATE.route.tab === 'runs' && STATE.route.run) { ignoreHash = false; go('#runs'); }
+  if (p.opener && document.contains(p.opener)) p.opener.focus();
+}
+function fetchRun(first) {
+  if (!PANEL) return;
+  var id = PANEL.id;
+  call('runs', 'get', { run: id }, function(r) {
+    if (!PANEL || PANEL.id !== id) return;
+    var e = fail(r);
+    if (e) { clear(PANEL.side); add(PANEL.side, runHead(null), h('div', { class: 'au-rd-body' }, h('p', { class: 'au-err', role: 'alert' }, e))); return; }
+    var run = r.data;
+    if (first) (run.steps || []).forEach(function(s) { if (s.status === 'failed' || s.status === 'running') PANEL.open[s.id] = true; });
+    PANEL.run = run;
+    renderRun();
+  });
+}
+function narrow() { return window.innerWidth < 1024; }
+function runHead(run) {
+  var acts = h('div', { class: 'au-rd-acts' });
+  if (run && (run.status === 'running' || run.status === 'queued')) add(acts, btn('Cancel', 'au-outline', function() {
+    var b = this; b.disabled = true;
+    call('engine', 'cancel', { run: run.id }, function(r) { b.disabled = false; var e = fail(r); if (e) toast(e); else toast('Cancelling after the current step.'); fetchRun(); });
+  }, 'stop'));
+  else if (run) add(acts, btn('Retry', 'au-outline', function() {
+    var b = this; b.disabled = true;
+    call('runs', 'retry', { run: run.id }, function(r) {
+      b.disabled = false;
+      var e = fail(r); if (e) { toast(e); return; }
+      toast('Retrying ' + (run.name || 'the run') + '.');
+      if (r.data && r.data.id) openRun(r.data.id, STATE.route.tab !== 'runs' ? true : false);
+    });
+  }, 'refresh'));
+  var tk = run && run.trigger ? run.trigger.kind + (run.trigger.test ? ' (test)' : '') : '';
+  return h('div', { class: 'au-rd-head' },
+    narrow() ? iconBtn('back', 'Back', function() { closeRunPanel(); }, 'au-close au-back')
+      : h('button', { type: 'button', class: 'au-btn au-iconbtn au-close', 'aria-label': 'Close', title: 'Close', on: { click: function() { closeRunPanel(); } } }, ic('close')),
+    h('div', { class: 'au-rd-title' },
+      h('div', { class: 'au-rd-name', title: run ? run.name : '' }, run ? (run.name || 'Run') : 'Run'),
+      run ? h('div', { class: 'au-rd-sub' }, tk + (run.by ? ' · by ' + run.by : ''), key(run.id)) : null),
+    acts);
+}
+function triggerText(t) {
+  if (!t) return '';
+  var s = { manual: 'Manual', schedule: 'Schedule', event: 'Event', webhook: 'Webhook' }[t.kind] || t.kind;
+  if (t.kind === 'event' && t.app) s += ' · ' + t.app + ' ' + t.event;
+  if (t.kind === 'webhook' && t.method) s += ' · ' + t.method;
+  if (t.kind === 'schedule' && t.at) s += ' · ' + dayTime(t.at);
+  if (t.test) s += ' · test run';
+  return s;
+}
+function renderRun() {
+  var p = PANEL, run = p.run;
+  var keepScroll = p.side.scrollTop;
+  // live updates redraw the panel: keep the keyboard focus where it was
+  var a = document.activeElement, refocus = null;
+  if (a && p.side.contains(a)) refocus = a.getAttribute('aria-label') ? '[aria-label="' + CSS.escape(a.getAttribute('aria-label')) + '"]' : a.classList.contains('au-close') ? '.au-close' : null;
+  else if (!p.focused) refocus = '.au-close';
+  clear(p.side);
+  var now = Date.now();
+  var failed = (run.steps || []).filter(function(s) { return s.status === 'failed'; })[0];
+  var facts = h('dl', { class: 'au-facts' },
+    h('dt', null, 'Status'), h('dd', null, chip(run.status)),
+    h('dt', null, 'Started'), h('dd', { title: absTime(run.started) }, dayClock(run.started, now), ' ', h('span', { class: 'au-dim' }, '(' + relTime(run.started, now) + ')')),
+    h('dt', null, 'Duration'), h('dd', null, run.finished ? duration(run.finished - run.started) : run.status === 'running' ? duration(now - run.started) + ' so far' : '—'),
+    h('dt', null, 'Trigger'), h('dd', null, triggerText(run.trigger)),
+    run.retry_of ? [h('dt', null, 'Retry of'), h('dd', null, h('a', { class: 'au-link', href: '#runs/' + run.retry_of, on: { click: function(e) { e.preventDefault(); openRun(run.retry_of, STATE.route.tab !== 'runs'); } } }, run.retry_of))] : null,
+    run.note ? [h('dt', null, 'Note'), h('dd', null, run.note)] : null,
+    run.error ? [h('dt', null, 'Error'), h('dd', { class: 'au-errline' }, run.error, failed ? key('steps.' + failed.id + '.error') : null)] : null);
+  var tl = h('ol', { class: 'au-tl' });
+  (run.steps || []).forEach(function(s, i) { add(tl, timelineItem(s, i)); });
+  add(p.side, runHead(run), h('div', { class: 'au-rd-body' }, facts, h('div', { class: 'au-sec-lbl' }, 'Steps'), tl));
+  p.side.setAttribute('aria-label', 'Run of ' + (run.name || 'an automation'));
+  p.side.scrollTop = keepScroll;
+  if (refocus) { var f = p.side.querySelector(refocus); if (f) { f.focus({ preventScroll: true }); p.focused = true; } }
+}
+var TLICON = { ok: 'check', failed: 'close', skipped: null, cancelled: 'stop', pending: null, running: null };
+function timelineItem(s, i) {
+  var open = !!PANEL.open[s.id];
+  var icon = h('span', { class: 'au-tlic au-' + (s.status === 'ok' ? 'ok' : s.status === 'failed' ? 'failed' : s.status === 'running' ? 'running' : 'skipped'), title: (STATUS[s.status] || [s.status])[0] },
+    s.status === 'running' ? h('span', { class: 'au-spin', 'aria-hidden': 'true' }) : TLICON[s.status] ? ic(TLICON[s.status]) : null);
+  var meta = [s.kind, s.kind === 'condition' ? null : peerName(s.peer)];
+  if (s.attempt > 1) meta.push('attempt ' + s.attempt);
+  if (s.status === 'skipped' || s.status === 'pending') meta.push(s.status === 'pending' ? 'not run yet' : 'not run');
+  var has = s.input != null || s.output != null || s.error || PANEL.tails[s.id];
+  var toggle = has ? h('button', { type: 'button', class: 'au-btn au-iconbtn au-btn-sm', 'aria-expanded': open ? 'true' : 'false',
+    'aria-label': (open ? 'Hide' : 'Show') + ' step ' + (i + 1), on: { click: function() { PANEL.open[s.id] = !open; renderRun(); } } }, ic(open ? 'up' : 'chev'))
+    : h('button', { type: 'button', class: 'au-btn au-iconbtn au-btn-sm', disabled: true, 'aria-hidden': 'true', tabindex: '-1' });
+  var li = h('li', { class: 'au-tli' }, icon,
+    h('span', { class: 'au-tln' }, h('b', null, s.name || KIND[s.kind] && KIND[s.kind].label || s.id), key(s.id),
+      h('span', { class: 'au-tlm' }, meta.filter(Boolean).join(' · '))),
+    h('span', { class: 'au-tlms' }, s.status === 'skipped' || s.status === 'pending' ? '—' : duration(s.ms), toggle));
+  if (open && has) {
+    var x = h('div', { class: 'au-tlx' });
+    if (s.error) add(x, h('div', { class: 'au-errblk' }, s.error));
+    if (s.input != null) add(x, codeBlock('Input', s.input, null));
+    if (PANEL.tails[s.id] && s.status === 'running') add(x, codeBlock('Live output', PANEL.tails[s.id], null, true));
+    if (s.output != null) add(x, codeBlock('Output', s.output, 'steps.' + s.id + '.output'));
+    if (s.kind === 'script' && s.status !== 'pending') add(x, btn('Full log', 'au-outline au-btn-sm au-loglink', function() { logDialog(PANEL.run, s); }, 'file'));
+    add(li, x);
+  }
+  return li;
+}
+var SHOW_MAX = 100000;
+function codeBlock(label, value, k, live) {
+  var text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  var shown = text.length > SHOW_MAX ? text.slice(0, SHOW_MAX) : text;
+  var pre = h('pre', { class: 'au-code', tabindex: '0', 'aria-label': label }, shown);
+  return h('div', { class: 'au-blk' },
+    h('div', { class: 'au-blk-h' }, h('span', { class: 'au-lbl' }, label, k ? key(k) : null),
+      live ? null : btn('Copy', 'au-btn-sm', function() { copyText(text); }, 'copy')),
+    pre,
+    text.length > SHOW_MAX ? h('div', { class: 'au-hint au-show' }, 'Showing the first ' + Math.round(SHOW_MAX / 1000) + ' KB of ' + Math.round(text.length / 1000) + ' KB; Copy takes all of it.') : null);
+}
+function copyText(text) {
+  var done = function() { toast('Copied.'); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, function() { fallbackCopy(text); done(); });
+  else { fallbackCopy(text); done(); }
+}
+
+// The full log of a script step (runs.log), paged.
+function logDialog(run, s) {
+  var pre = h('pre', { class: 'au-code au-logpre', tabindex: '0' });
+  var more = btn('Load more', 'au-outline', function() { page(); });
+  var state = { offset: 0 };
+  var d = openDialog({ title: 'Full log', sub: (run.name || 'Run') + ' · ' + (s.name || s.id), cls: 'au-dlg-wide', noDetails: true,
+    body: h('div', { class: 'au-dlg-sec' }, pre),
+    buttons: [{ label: 'Copy', cls: 'au-outline', run: function() { copyText(pre.textContent); } }, { label: 'Close', cls: 'au-primary', cancel: true, run: function() {} }] });
+  d.buttons.insertBefore(more, d.buttons.firstChild);
+  function page() {
+    more.disabled = true;
+    call('runs', 'log', { run: run.id, step: s.id, offset: state.offset, limit: 262144 }, function(r) {
+      more.disabled = false;
+      var e = fail(r);
+      if (e) { d.setError(e); return; }
+      var dd = r.data || {};
+      pre.textContent += dd.text || '';
+      state.offset = dd.next_offset || state.offset;
+      more.hidden = !!dd.eof;
+      d.setStatus(dd.size != null ? Math.round(state.offset / 1024) + ' of ' + Math.round(dd.size / 1024) + ' KB' : '');
+      if (!pre.textContent) pre.textContent = 'The log is empty.';
+    });
+  }
+  page();
+}
+
+// ---------------------------------------------------------------- live updates
+
+function onRunEvent(d) {
+  if (!d) return;
+  if (STATE.route.tab === 'automations' && !STATE.route.view) debounce('list', showList, 400);
+  if (STATE.route.tab === 'runs') debounce('runs', function() {
+    var n = Math.max(RUNS_PAGE, RUNS.rows.length);
+    call('runs', 'list', { automation: RUNS.filter.automation || null, status: RUNS.filter.status || null, limit: n, before: null }, function(r) {
+      if (fail(r) || STATE.route.tab !== 'runs') return;
+      RUNS.rows = r.data || []; RUNS.next = r.next_before || null;
+      var scroller = ROOT.querySelector('.au-scroll'), top = scroller.scrollTop;
+      renderRuns(); scroller.scrollTop = top;
+    });
+  }, 400);
+  if (PANEL && d.run === PANEL.id) debounce('panel', function() { fetchRun(); }, 150);
+}
+function onStepOutput(d) {
+  if (!PANEL || !d || d.run !== PANEL.id) return;
+  PANEL.tails[d.step] = d.tail || '';
+  var li = null;
+  if (PANEL.open[d.step] === undefined) PANEL.open[d.step] = true;
+  debounce('tail', function() { if (PANEL && PANEL.run) renderRun(); }, 200);
+}
+// Running durations tick while something is running.
+setInterval(function() {
+  if (PANEL && PANEL.run && PANEL.run.status === 'running') renderRun();
+}, 1000);
+
+// ---------------------------------------------------------------- Test run
+
+// Saves first (problems stop it), asks for sample trigger data for event
+// and webhook triggers, then runs and opens the run.
+function testRun() {
+  if (!EDIT) return;
+  if (EDIT.dirty() || !EDIT.routeId) { saveAutomation(false, function(ok) { if (ok) testRun(); else toast('Fix the problems, then try the test run again.'); }); return; }
+  var id = EDIT.routeId, kind = (EDIT.rec.trigger || {}).kind;
+  if (kind !== 'event' && kind !== 'webhook') { startTest(id, null); return; }
+  lastTrigger(id, kind, function(sample) { sampleDialog(id, kind, sample); });
+}
+function lastTrigger(id, kind, cb) {
+  call('runs', 'list', { automation: id, status: null, limit: 25, before: null }, function(r) {
+    var hit = !fail(r) && (r.data || []).filter(function(x) { return x.trigger_kind === kind; })[0];
+    if (!hit) { cb(kind === 'webhook' ? { method: 'POST', body: {}, query: {} } : {}); return; }
+    call('runs', 'get', { run: hit.id }, function(g) {
+      if (fail(g)) { cb({}); return; }
+      var t = g.data.trigger || {};
+      cb(kind === 'webhook' ? { method: t.method || 'POST', body: t.body == null ? {} : t.body, query: t.query || {}, headers: t.headers || {} } : (t.data || {}));
+    });
+  });
+}
+function sampleDialog(id, kind, sample) {
+  var err = h('div', { class: 'au-err', hidden: true });
+  var ta = codeArea(JSON.stringify(sample, null, 2), 'au-sample', function() { err.hidden = true; ta.classList.remove('au-bad'); }, { rows: 8 });
+  var d = openDialog({ title: 'Test run', sub: EDIT ? EDIT.rec.name || 'Untitled automation' : '',
+    body: h('div', { class: 'au-dlg-sec' }, field(kind === 'webhook' ? 'Sample request' : 'Sample event data', kind === 'webhook' ? 'method · body · query · headers' : 'trigger.data', ta, 'au-sample',
+      kind === 'webhook' ? 'What a caller would send: method, body, query and headers. The steps read them as {{trigger.body}} and so on.' : 'The data the event would carry; the steps read it as {{trigger.data…}}.'), err),
+    status: 'Runs now; the run is marked as a test.',
+    buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
+      { label: 'Run test', cls: 'au-primary', run: function(dd) {
+        var v;
+        try { v = JSON.parse(ta.value || '{}'); } catch (x) { err.textContent = 'Not valid JSON: ' + x.message; err.hidden = false; ta.classList.add('au-bad'); ta.focus(); return; }
+        if (!v || typeof v !== 'object' || Array.isArray(v)) { err.textContent = 'Give a JSON object, in { }.'; err.hidden = false; return; }
+        dd.close();
+        startTest(id, v);
+      } }] });
+}
+function startTest(id, sample) {
+  call('automations', 'test_run', { id: id, sample: sample }, function(r) {
+    var e = fail(r);
+    if (e) { toast(e); return; }
+    if (EDIT) loadLastRunSoon(id);
+    openRun(r.data.id, true);
+  });
+}
+function loadLastRunSoon(id) { setTimeout(function() { if (EDIT && EDIT.routeId === id) loadLastRun(id); }, 3000); }
+
+// ---------------------------------------------------------------- Credentials tab (U5)
+
+var CRED_KINDS = [['token', 'Token'], ['password', 'Password'], ['header', 'Header'], ['oauth', 'OAuth'], ['other', 'Other']];
+function kindLabel(k) { return (CRED_KINDS.filter(function(x) { return x[0] === k; })[0] || [k, k])[1]; }
+function reloadVault(cb) {
+  call('vault', 'list', {}, function(r) {
+    var e = fail(r);
+    if (!e) STATE.vault = r;
+    if (cb) cb(e);
+  });
+}
+function showCredentials() {
+  var view = tabView('credentials');
+  if (!STATE.vault) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  reloadVault(function(e) {
+    if (STATE.route.tab !== 'credentials') return;
+    if (e) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, e)); return; }
+    renderCredentials();
+  });
+}
+function usedLabel(list) {
+  var a = list.filter(function(u) { return u.automation; }).length, s = list.length - a;
+  var parts = [];
+  if (a) parts.push(a + (a === 1 ? ' automation' : ' automations'));
+  if (s) parts.push(s + (s === 1 ? ' connection' : ' connections'));
+  return parts.join(', ') || 'Not used';
+}
+function renderCredentials() {
+  var view = clear(tabView('credentials'));
+  var v = STATE.vault || {};
+  var entries = (v.entries || []).slice().sort(function(a, b) { return a.name < b.name ? -1 : 1; });
+  var store = { keychain: 'OS keychain', file: 'Key file', none: 'No key yet' }[v.key_store] || v.key_store || '';
+  add(view, sectionHead('Credentials', entries.length,
+    h('span', null, 'Secrets used by steps as ', h('code', null, '{{secret:name}}'), '. Values are encrypted on this machine and never shown again.'),
+    btn('Add credential', 'au-primary', function() { credDialog(null); }, 'add'),
+    store ? h('span', { class: 'au-chip', title: v.key_store_note || '', tabindex: '0', 'aria-label': 'Key store: ' + store + (v.key_store_note ? '. ' + v.key_store_note : '') }, ic('lock'), store) : null));
+  if (!entries.length) {
+    add(view, h('div', { class: 'au-table au-clist' }, h('div', { class: 'au-emptyrow' }, 'No credentials yet. Add one, then use it in a step as {{secret:name}}.')));
+    return;
+  }
+  var table = h('div', { class: 'au-table au-clist', role: 'table', 'aria-label': 'Credentials' },
+    h('div', { class: 'au-thead', role: 'row' }, h('span', null, 'Name'), h('span', { class: 'au-c-kind' }, 'Kind'), h('span', { class: 'au-c-note' }, 'Note'),
+      h('span', null, 'Used by'), h('span', { class: 'au-c-upd' }, 'Updated'), h('span')));
+  var now = Date.now();
+  entries.forEach(function(c) {
+    var used = c.used_by || [];
+    var usedChip = h('span', { class: 'au-used' + (used.length ? '' : ' au-zero'), tabindex: used.length ? '0' : null, 'aria-haspopup': used.length ? 'true' : null }, usedLabel(used));
+    var cell = h('div', { class: 'au-cell au-c-used' }, usedChip);
+    if (used.length) usedPopover(cell, usedChip, used);
+    var more = iconBtn('more', 'More: ' + c.name, function(e) {
+      e.stopPropagation();
+      openMenu(more, [
+        { label: 'Replace value', icon: 'key', run: function() { credDialog(c); } },
+        '-',
+        { label: 'Delete…', icon: 'delete', danger: true, run: function() { deleteCred(c); } }
+      ]);
+    }, 'au-more');
+    more.setAttribute('aria-haspopup', 'menu');
+    add(table, h('div', { class: 'au-row au-row-static', role: 'row' },
+      h('div', { class: 'au-cell au-c-n au-ell', title: c.name }, c.name),
+      h('div', { class: 'au-cell au-c-kind' }, kindLabel(c.kind)),
+      c.note ? h('div', { class: 'au-cell au-c-note au-dim au-ell', title: c.note }, c.note) : h('div', { class: 'au-cell au-c-note au-none' }, '—'),
+      cell,
+      h('div', { class: 'au-cell au-c-upd au-dim', title: absTime(c.updated) + (c.by ? ' · by ' + c.by : '') }, relTime(c.updated, now).replace(/ ago$/, '')),
+      more));
+  });
+  add(view, table);
+}
+// Hover or focus lists what uses a credential.
+function usedPopover(cell, chip, used) {
+  var pop = null;
+  function show() {
+    if (pop) return;
+    pop = h('div', { class: 'au-pop au-usedpop', role: 'tooltip' }, h('div', { class: 'au-tplgrp' }, 'Used by'),
+      used.map(function(u) {
+        return u.automation
+          ? h('a', { href: '#edit/' + u.automation }, u.name || u.automation, h('span', null, 'step ' + u.step))
+          : h('a', { href: '#connections' }, u.name || u.server, h('span', null, u.field));
+      }));
+    pop.style.top = (chip.offsetTop + chip.offsetHeight + 6) + 'px';
+    pop.style.left = chip.offsetLeft + 'px';
+    cell.appendChild(pop);
+    // near the right edge it moves left to stay inside the page (no sideways scroll)
+    var room = ROOT.querySelector('.au-scroll').getBoundingClientRect().right - 8, over = pop.getBoundingClientRect().right - room;
+    if (over > 0) pop.style.left = (chip.offsetLeft - over) + 'px';
+  }
+  function hide() { setTimeout(function() { if (pop && !cell.matches(':hover') && !cell.contains(document.activeElement)) { pop.remove(); pop = null; } }, 120); }
+  cell.style.position = 'relative';
+  cell.addEventListener('mouseenter', show); cell.addEventListener('mouseleave', hide);
+  chip.addEventListener('focus', show); cell.addEventListener('focusout', hide);
+  chip.addEventListener('keydown', function(e) { if (e.key === 'Escape' && pop) { e.stopPropagation(); pop.remove(); pop = null; } });
+}
+
+var NAME_RE = /^[a-z0-9_]{1,48}$/; // the vault's rule (vault::core::valid_name)
+// Add a credential, or replace one's value (the name stays).
+function credDialog(c, after) {
+  var replacing = !!c;
+  var nameIn = h('input', { class: 'au-in au-mono', id: 'au-cr-name', value: c ? c.name : '', maxlength: '48', autocomplete: 'off', spellcheck: 'false', disabled: replacing });
+  var nameHint = h('div', { class: 'au-hint' }, 'Steps use it as ', h('code', null, '{{secret:' + (c ? c.name : 'name') + '}}'), '. Lowercase letters, digits and _, up to 48.');
+  nameIn.addEventListener('input', function() { nameHint.querySelector('code').textContent = '{{secret:' + (nameIn.value || 'name') + '}}'; });
+  var kindSel = h('select', { class: 'au-in', id: 'au-cr-kind' }, CRED_KINDS.map(function(k) { return h('option', { value: k[0], selected: (c ? c.kind : 'token') === k[0] }, k[1]); }));
+  var val = h('input', { class: 'au-in', id: 'au-cr-val', type: 'password', autocomplete: 'new-password', spellcheck: 'false' });
+  var eye = h('button', { type: 'button', class: 'au-eye', 'aria-label': 'Show the value', 'aria-pressed': 'false', on: { click: function() {
+    var shown = val.type === 'text';
+    val.type = shown ? 'password' : 'text';
+    eye.setAttribute('aria-pressed', shown ? 'false' : 'true');
+    eye.setAttribute('aria-label', shown ? 'Show the value' : 'Hide the value');
+  } } }, ic('eye'));
+  var note = h('input', { class: 'au-in', id: 'au-cr-note', value: c ? (c.note || '') : '' });
+  var nameErr = h('div', { class: 'au-err', hidden: true }), valErr = h('div', { class: 'au-err', hidden: true });
+  var d = openDialog({ title: replacing ? 'Replace value' : 'Add credential', sub: replacing ? c.name : 'Encrypted on this machine',
+    focus: replacing ? '#au-cr-val' : '#au-cr-name',
+    body: h('section', { class: 'au-dlg-sec' },
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-name' }, 'Name', key('name')), nameIn, nameErr, nameHint),
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-kind' }, 'Kind', key('kind')), kindSel),
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-val' }, replacing ? 'New value' : 'Value', key('value')), h('div', { class: 'au-pw' }, val, eye), valErr,
+        h('div', { class: 'au-hint' }, 'Shown only while you type. Once saved, nobody can read it back; Replace value sets a new one.')),
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-note' }, 'Note', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('note')), note)),
+    status: replacing ? 'Steps using it get the new value' : 'Not saved yet',
+    onClose: function() { val.value = ''; },
+    buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
+      { label: 'Save', cls: 'au-primary', run: function(dd, b) {
+        var name = nameIn.value.trim();
+        nameErr.hidden = valErr.hidden = true; nameIn.classList.remove('au-bad'); val.classList.remove('au-bad'); dd.setError('');
+        if (!NAME_RE.test(name)) { nameErr.textContent = 'Use 1 to 48 lowercase letters, digits and _ (for example github_token).'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return; }
+        if (!replacing && ((STATE.vault && STATE.vault.entries) || []).some(function(x) { return x.name === name; })) {
+          nameErr.textContent = 'There is already a credential named ' + name + '. Use Replace value on it instead.'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return;
+        }
+        if (!val.value) { valErr.textContent = 'Give the value.'; valErr.hidden = false; val.classList.add('au-bad'); val.focus(); return; }
+        b.disabled = true;
+        call('vault', 'set', { name: name, kind: kindSel.value, value: val.value, note: note.value || null }, function(r) {
+          b.disabled = false;
+          var e = fail(r);
+          if (e) { dd.setError(e); return; }
+          val.value = '';
+          dd.close();
+          toast(replacing ? 'Replaced the value of ' + name + '.' : 'Added ' + name + '.');
+          reloadVault(function() { if (STATE.route.tab === 'credentials') renderCredentials(); if (after) after(name); });
+        });
+      } }] });
+}
+
+// In use: the first confirm lists what uses it, a second one deletes.
+function deleteCred(c) {
+  var used = c.used_by || [];
+  function doDelete() {
+    call('vault', 'delete', { name: c.name, force: used.length > 0 }, function(r) {
+      var e = fail(r);
+      if (e) { toast(e); return; }
+      toast('Deleted ' + c.name + '.');
+      reloadVault(function() { if (STATE.route.tab === 'credentials') renderCredentials(); });
+    });
+  }
+  if (!used.length) {
+    UI.confirm({ title: 'Delete credential?', text: '<b>' + esc(c.name) + '</b> is deleted from the vault. This can’t be undone.', ok: 'Delete', cancel: 'Cancel', cb: function(y) { if (y) doDelete(); } });
+    return;
+  }
+  var list = used.map(function(u) { return '<li>' + esc(u.name || u.automation || u.server) + ' <span style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">' + esc(u.automation ? 'step ' + u.step : u.field) + '</span></li>'; }).join('');
+  UI.confirm({ title: 'This credential is in use', ok: 'Continue', cancel: 'Keep it',
+    text: '<b>' + esc(c.name) + '</b> is used by:<ul style="margin:8px 0 0 18px">' + list + '</ul><div style="margin-top:8px">Those steps fail until they use another credential.</div>',
+    cb: function(y) {
+      if (!y) return;
+      setTimeout(function() {
+        UI.confirm({ title: 'Delete ' + esc(c.name) + ' anyway?', text: 'It’s deleted from the vault and can’t be brought back.', ok: 'Delete', cancel: 'Cancel', cb: function(y2) { if (y2) doDelete(); } });
+      }, 350);
+    } });
+}
+
+// ---------------------------------------------------------------- Connections tab (U5)
+
+var CONN = { open: {}, all: {} };
+function reloadServers(cb) {
+  call('mcp', 'servers', {}, function(r) {
+    var e = fail(r);
+    if (!e) STATE.servers = r.servers || [];
+    if (cb) cb(e);
+  });
+}
+function showConnections() {
+  var view = tabView('connections');
+  if (!STATE.servers) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  reloadServers(function(e) {
+    if (STATE.route.tab !== 'connections') return;
+    if (e) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, e)); return; }
+    renderConnections();
+  });
+}
+// After an OAuth sign-in in another tab, coming back refreshes the list.
+window.addEventListener('focus', function() { if (STATE.route.tab === 'connections' && CONN.signing) { CONN.signing = false; showConnections(); } });
+
+function renderConnections() {
+  var view = clear(tabView('connections'));
+  var list = STATE.servers || [];
+  add(view, sectionHead('Connections', list.length, 'MCP servers: programs or services whose tools a step can call. Their sign-in details live in Credentials.',
+    btn('Add server', 'au-primary', function() { serverDialog(null); }, 'add')));
+  if (!list.length) {
+    add(view, h('div', { class: 'au-table au-xlist' }, h('div', { class: 'au-emptyrow' }, 'No MCP servers yet. Add one to use its tools in a step.')));
+    return;
+  }
+  var table = h('div', { class: 'au-table au-xlist', role: 'table', 'aria-label': 'MCP servers' },
+    h('div', { class: 'au-thead', role: 'row' }, h('span', null, 'Server'), h('span', { class: 'au-c-tr' }, 'Runs as'), h('span', { class: 'au-c-where' }, 'Address'),
+      h('span', { class: 'au-c-tools' }, 'Tools'), h('span')));
+  list.forEach(function(sv) { add(table, serverRow(sv)); });
+  add(view, table);
+}
+function serverAddress(sv) { return sv.transport === 'stdio' ? [sv.command].concat(sv.args || []).join(' ') : sv.url; }
+function serverRow(sv) {
+  var st = sv.status || {};
+  var open = !!CONN.open[sv.id];
+  var dot = st.connected ? 'on' : st.state === 'error' ? 'err' : 'off';
+  var line;
+  if (st.needs_sign_in) line = h('div', { class: 'au-statusline' }, h('span', null, 'Needs sign-in (OAuth)'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); signIn(sv); } } }, 'Sign in'));
+  else if (st.connected) line = h('div', { class: 'au-statusline' }, 'Connected' + (st.server_name ? ' · ' + st.server_name + (st.server_version ? ' ' + st.server_version : '') : ''));
+  else if (st.state === 'error' || st.last_error) line = [h('div', { class: 'au-statusline au-bad' }, h('span', null, st.last_error || 'Could not connect.'),
+    h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Reconnect')), errDetail(st.last_error_detail)];
+  else line = h('div', { class: 'au-statusline' }, h('span', null, 'Not connected'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Connect'));
+  var T = TOOLS[sv.id];
+  var count = T && T.tools ? T.tools.length : st.tool_count;
+  var more = iconBtn('more', 'More: ' + sv.name, function(e) {
+    e.stopPropagation();
+    var items = [{ label: st.connected ? 'Reconnect' : 'Connect', icon: 'refresh', run: function() { reconnect(sv); } }];
+    if (sv.auth && sv.auth.kind === 'oauth') items.push({ label: 'Sign in', icon: 'key', run: function() { signIn(sv); } });
+    items.push({ label: 'Edit', icon: 'edit', run: function() { serverDialog(sv); } }, '-', { label: 'Remove…', icon: 'delete', danger: true, run: function() { removeServer(sv); } });
+    openMenu(more, items);
+  }, 'au-more');
+  more.setAttribute('aria-haspopup', 'menu');
+  var row = h('div', { class: 'au-row' + (open ? ' au-open' : ''), role: 'row', tabindex: '0', 'aria-expanded': open ? 'true' : 'false', 'aria-label': sv.name + ', ' + (st.connected ? 'connected' : 'not connected') + '. Show its tools' },
+    h('span', { class: 'au-dot au-dot-' + dot, title: st.connected ? 'Connected' : st.needs_sign_in ? 'Needs sign-in' : st.state === 'error' ? 'Not connecting' : 'Not connected' }),
+    h('div', { class: 'au-cell au-c-name' }, nameKey('au-name', sv.name, sv.id), line),
+    h('div', { class: 'au-cell au-c-tr' }, h('span', { class: 'au-chip' }, sv.transport === 'stdio' ? 'Local program' : 'Remote')),
+    h('div', { class: 'au-cell au-c-where au-ell', title: serverAddress(sv) }, serverAddress(sv)),
+    h('div', { class: 'au-cell au-c-tools' + (count == null ? ' au-none' : '') }, count == null ? '—' : String(count)),
+    more);
+  if (open) add(row, toolsBlock(sv));
+  rowKeys(row, function(e) {
+    if (e && e.target && e.target.closest('.au-tools')) return;
+    CONN.open[sv.id] = !open;
+    if (!open) loadToolsFor(sv);
+    renderConnections();
+    var again = ROOT.querySelector('.au-xlist .au-row[aria-label^="' + CSS.escape(sv.name) + ',"]'); if (again) again.focus();
+  });
+  return row;
+}
+function loadToolsFor(sv) {
+  if (TOOLS[sv.id] && TOOLS[sv.id].tools) return;
+  TOOLS[sv.id] = { loading: true };
+  call('mcp', 'tools', { server: sv.id, refresh: false }, function(r) {
+    var e = fail(r);
+    TOOLS[sv.id] = e ? { error: e, detail: r && r.detail } : { tools: r.tools || [] };
+    if (STATE.route.tab === 'connections') renderConnections();
+  });
+}
+// The server's tools: names and descriptions as text only (they come from
+// the server, so they are untrusted).
+function toolsBlock(sv) {
+  var T = TOOLS[sv.id] || { loading: true };
+  var box = h('div', { class: 'au-tools' });
+  if (T.loading) { add(box, h('div', { class: 'au-tool au-tool-msg' }, 'Asking ' + sv.name + ' for its tools…')); return box; }
+  if (T.error) { add(box, h('div', { class: 'au-tool au-tool-msg au-errtext' }, T.error, errDetail(T.detail))); return box; }
+  if (!T.tools.length) { add(box, h('div', { class: 'au-tool au-tool-msg' }, 'This server offers no tools.')); return box; }
+  var all = !!CONN.all[sv.id], shown = all ? T.tools : T.tools.slice(0, 6);
+  shown.forEach(function(t) {
+    var req = ((t.input_schema && t.input_schema.required) || []);
+    add(box, h('div', { class: 'au-tool' }, h('code', null, t.name),
+      h('div', { class: 'au-tool-d' }, t.description || h('span', { class: 'au-none' }, 'No description.'),
+        req.length ? h('span', { class: 'au-tool-req' }, 'needs ', req.map(function(n, k) { return [k ? ', ' : '', h('b', null, n)]; })) : null)));
+  });
+  if (T.tools.length > 6) add(box, h('div', { class: 'au-tool au-tool-more' }, h('button', { type: 'button', class: 'au-link', on: { click: function(e) {
+    e.stopPropagation(); CONN.all[sv.id] = !all; renderConnections();
+  } } }, all ? 'Show fewer' : 'Show all ' + T.tools.length + ' tools')));
+  return box;
+}
+function reconnect(sv) {
+  toast('Connecting to ' + sv.name + '…');
+  call('mcp', 'connect', { id: sv.id }, function(r) {
+    var e = fail(r);
+    delete TOOLS[sv.id];
+    if (e) toast(e); else toast('Connected to ' + sv.name + '.');
+    reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
+  });
+}
+function signIn(sv) {
+  call('mcp', 'oauth_start', { server: sv.id, origin: location.origin }, function(r) {
+    var e = fail(r);
+    if (e) { toast(e); return; }
+    var url = r.url || (r.data && r.data.url);
+    if (!url || !/^https?:\/\//i.test(url)) { toast('The server gave no sign-in page.'); return; }
+    CONN.signing = true;
+    window.open(url, '_blank', 'noopener');
+    toast('Finish signing in on the page that opened, then come back here.');
+  });
+}
+function removeServer(sv) {
+  UI.confirm({ title: 'Remove server?', text: '<b>' + esc(sv.name) + '</b> is removed. Steps that use its tools fail until you pick another server.', ok: 'Remove', cancel: 'Cancel',
+    cb: function(y) {
+      if (!y) return;
+      call('mcp', 'remove_server', { id: sv.id }, function(r) {
+        var e = fail(r);
+        if (e) { toast(e); return; }
+        var used = r.used_by || (r.data && r.data.used_by) || [];
+        toast('Removed ' + sv.name + '.' + (used.length ? ' ' + used.length + (used.length === 1 ? ' step uses' : ' steps use') + ' it.' : ''));
+        delete TOOLS[sv.id];
+        reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
+      });
+    } });
+}
+
+// Add or edit a server: name, how it runs (remote URL or local program),
+// and its sign-in; secrets are credential names from the vault.
+function credSelect(id, value, onchange) {
+  var names = ((STATE.vault && STATE.vault.entries) || []).map(function(e) { return e.name; });
+  var sel = h('select', { class: 'au-in au-mono', id: id, on: { change: function() {
+    if (this.value === '__new') {
+      var s = this;
+      s.value = value || '';
+      credDialog(null, function(name) { refill(name); onchange(name); });
+      return;
+    }
+    value = this.value; onchange(this.value);
+  } } });
+  function refill(v) {
+    value = v;
+    clear(sel);
+    var list = ((STATE.vault && STATE.vault.entries) || []).map(function(e) { return e.name; });
+    add(sel, h('option', { value: '', selected: !v }, list.length ? 'Choose a credential' : 'No credentials yet'),
+      list.map(function(n) { return h('option', { value: n, selected: n === v }, n); }),
+      v && list.indexOf(v) === -1 ? h('option', { value: v, selected: true }, v + ' (missing)') : null,
+      h('option', { value: '__new' }, 'New credential…'));
+  }
+  refill(value);
+  return sel;
+}
+function serverDialog(sv) {
+  var editing = !!sv;
+  var m = sv ? deep(sv) : { name: '', transport: 'http', url: '', command: '', args: [], cwd: '', env: {}, auth: { kind: 'none' } };
+  if (!m.auth) m.auth = { kind: 'none' };
+  if (!m.env) m.env = {};
+  var body = h('div');
+  var d;
+  function draw() {
+    clear(body);
+    var nameIn = h('input', { class: 'au-in', id: 'au-sv-name', value: m.name, on: { input: function() { m.name = this.value; } } });
+    var choice = function(val, title, desc) {
+      return h('label', { class: 'au-choice' }, h('input', { type: 'radio', name: 'au-sv-tr', value: val, checked: m.transport === val, on: { change: function() { m.transport = val; if (val === 'stdio' && m.auth.kind !== 'none') m.auth = { kind: 'none' }; draw(); var r = body.querySelector('input[value="' + val + '"]'); if (r) r.focus(); } } }),
+        h('span', { class: 'au-choice-box' }, h('span', { class: 'au-radio' }), h('span', null, h('span', { class: 'au-choice-t' }, title), h('span', { class: 'au-choice-d au-hint' }, desc))));
+    };
+    add(body, h('section', { class: 'au-dlg-sec' },
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-name' }, 'Name', key('name')), nameIn),
+      h('div', { class: 'au-field' }, h('div', { class: 'au-lbl', id: 'au-sv-tr-l' }, 'Runs as', key('transport')),
+        h('div', { class: 'au-choices', role: 'radiogroup', 'aria-labelledby': 'au-sv-tr-l' },
+          choice('http', 'Remote server', 'A service at a URL (streamable HTTP).'),
+          choice('stdio', 'Local program', 'A program on this machine that talks over stdin and stdout.')))));
+    var sec = h('section', { class: 'au-dlg-sec' });
+    if (m.transport === 'http') {
+      add(sec, h('div', { class: 'au-dlg-sec-t' }, 'Server'),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-url' }, 'URL', key('url')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-url', value: m.url || '', placeholder: 'https://example.com/mcp', on: { input: function() { m.url = this.value; } } })),
+        h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Sign-in', key('auth.kind')),
+          seg([['none', 'None'], ['bearer', 'Bearer token'], ['header', 'Header'], ['oauth', 'OAuth']], m.auth.kind || 'none', 'Sign-in', function(k) {
+            m.auth = { kind: k, secret: k === 'bearer' || k === 'header' ? (m.auth.secret || '') : undefined, header: k === 'header' ? (m.auth.header || '') : undefined };
+            draw();
+          }, 'au-seg-full')));
+      if (m.auth.kind === 'bearer' || m.auth.kind === 'header') {
+        if (m.auth.kind === 'header') add(sec, h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-hn' }, 'Header name', key('auth.header')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-hn', value: m.auth.header || '', placeholder: 'X-Api-Key', on: { input: function() { m.auth.header = this.value; } } })));
+        add(sec, h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cred' }, 'Credential', key('auth.secret')),
+          credSelect('au-sv-cred', m.auth.secret, function(v) { m.auth.secret = v; }),
+          h('div', { class: 'au-hint' }, m.auth.kind === 'bearer' ? 'Sent as Authorization: Bearer …. The value stays in the vault.' : 'Sent in that header. The value stays in the vault.')));
+      }
+      if (m.auth.kind === 'oauth') add(sec,
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cid' }, 'Client id', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('auth.client_id')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-cid', value: m.auth.client_id || '', placeholder: 'Registered automatically when empty', on: { input: function() { m.auth.client_id = this.value; } } })),
+        h('div', { class: 'au-hint' }, 'After saving, use Sign in: the provider’s page opens, and the tokens go into Credentials.'));
+    } else {
+      add(sec, h('div', { class: 'au-dlg-sec-t' }, 'Program'),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cmd' }, 'Command', key('command')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-cmd', value: m.command || '', placeholder: 'npx', on: { input: function() { m.command = this.value; } } })),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-args' }, 'Arguments', h('span', { class: 'au-lbl-opt au-hint' }, 'one per line'), key('args')),
+          codeArea((m.args || []).join('\n'), 'au-sv-args', function(t) { m.args = t.split('\n').map(function(x) { return x.trim(); }).filter(Boolean); }, { rows: 2 })),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cwd' }, 'Working folder', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('cwd')),
+          h('input', { class: 'au-in au-mono', id: 'au-sv-cwd', value: m.cwd || '', placeholder: 'runtime/automations/work', on: { input: function() { m.cwd = this.value; } } })),
+        h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Environment', key('env')),
+          kvRows(m.env, { keyLabel: 'Variable name', valueLabel: 'credential', addLabel: 'Add variable', newKey: 'NAME', prefix: 'svenv', templates: false,
+            secretPick: function(obj, k) { var c = credSelect('au-sv-env-' + k, obj[k], function(v) { obj[k] = v; }); c.setAttribute('aria-label', k + ' credential'); return c; } }),
+          h('div', { class: 'au-hint' }, 'Each variable gets the value of a credential, filled in when the program starts.')),
+        h('div', { class: 'au-warn' }, 'This runs a program on this machine with Newbound’s permissions: it can read and change anything Newbound can. Add only programs you trust.'));
+    }
+    add(body, sec);
+  }
+  draw();
+  d = openDialog({ title: editing ? 'Edit server' : 'Add server', sub: editing ? sv.name : 'Tools that steps can call', body: body,
+    status: 'Connects when you save',
+    buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
+      { label: editing ? 'Save' : 'Add server', cls: 'au-primary', run: function(dd, b) {
+        dd.setError('');
+        if (!m.name.trim()) { dd.setError('Give the server a name.'); body.querySelector('#au-sv-name').focus(); return; }
+        var out = { name: m.name.trim(), transport: m.transport, auth: { kind: m.auth.kind || 'none' } };
+        if (editing) out.id = sv.id;
+        if (m.transport === 'http') {
+          out.url = (m.url || '').trim();
+          if (!/^https?:\/\//i.test(out.url)) { dd.setError('The URL must start with http:// or https://.'); return; }
+          if (out.auth.kind === 'bearer' || out.auth.kind === 'header') {
+            if (!m.auth.secret) { dd.setError('Choose the credential to send.'); return; }
+            out.auth.secret = m.auth.secret;
+            if (out.auth.kind === 'header') { if (!(m.auth.header || '').trim()) { dd.setError('Give the header name.'); return; } out.auth.header = m.auth.header.trim(); }
+          }
+          if (out.auth.kind === 'oauth' && (m.auth.client_id || '').trim()) out.auth.client_id = m.auth.client_id.trim();
+        } else {
+          out.command = (m.command || '').trim();
+          if (!out.command) { dd.setError('Give the program to run.'); return; }
+          out.args = m.args || []; out.cwd = (m.cwd || '').trim(); out.env = {};
+          for (var k in m.env) { if (!m.env[k]) { dd.setError('Choose a credential for ' + k + ', or remove it.'); return; } out.env[k] = m.env[k]; }
+        }
+        b.disabled = true;
+        dd.setStatus('Saving and connecting…');
+        call('mcp', 'add_server', { server: out }, function(r) {
+          b.disabled = false;
+          var e = fail(r);
+          if (e) { dd.setStatus('Connects when you save'); dd.setError(e); return; }
+          var id = r.id || (r.server && r.server.id);
+          dd.close();
+          toast((editing ? 'Saved ' : 'Added ') + out.name + '.');
+          if (id) { delete TOOLS[id]; call('mcp', 'connect', { id: id }, function() { reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); }); }); }
+          reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
+        });
+      } }] });
+}
+
+// ---------------------------------------------------------------- page keys
+
+var TIMERS = {};
+function debounce(k, f, ms) { clearTimeout(TIMERS[k]); TIMERS[k] = setTimeout(f, ms); }
+// Escape closes the innermost thing open: a dialog handles its own; then a
+// popover (picker, Add step menu), a ⋮ menu, the run panel.
+function onGlobalKey(e) {
+  if (e.key !== 'Escape' || DIALOGS.length) return;
+  if (POP) { closePop(true); return; }
+  if (MENU) { closeMenu(true); return; }
+  if (PANEL) { closeRunPanel(); }
+}
+
+// ---------------------------------------------------------------- start
+
+me.uiReady = function(ui) {
+  UI = ui;
+  ROOT.style.display = 'flex';
+  var sw = ROOT.querySelector('.titlebar .au-details-in');
+  setDetails(readDetails());
+  sw.addEventListener('change', function() { setDetails(sw.checked); writeDetails(sw.checked); });
+  ROOT.querySelectorAll('.navbar-tab').forEach(function(t) {
+    t.addEventListener('click', function(e) { e.preventDefault(); go(t.dataset.tab === 'automations' ? '#' : '#' + t.dataset.tab); });
+  });
+  window.addEventListener('hashchange', onHash);
+  window.addEventListener('beforeunload', function(e) { if (EDIT && EDIT.dirty()) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('keydown', onGlobalKey);
+  subscribe('automations', 'run', onRunEvent);
+  subscribe('automations', 'step_output', onStepOutput);
+  loadCatalog(function() { route(); });
+};

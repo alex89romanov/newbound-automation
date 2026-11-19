@@ -1,0 +1,170 @@
+[
+ {
+  "name": "01-section-head-button",
+  "shot": "list-1440-details",
+  "box": [
+   180,
+   140,
+   1260,
+   212
+  ],
+  "scale": 1,
+  "label": "list head at 1440: New automation 3.5px above the title's baseline"
+ },
+ {
+  "name": "02-list-row-controls",
+  "shot": "list-1440-details",
+  "box": [
+   180,
+   250,
+   1260,
+   440
+  ],
+  "scale": 1,
+  "label": "list rows at 1440: switch and menu button 7.5-8.8px below the name line"
+ },
+ {
+  "name": "03-editor-bar",
+  "shot": "edit-backup-1440-details",
+  "box": [
+   280,
+   140,
+   1150,
+   200
+  ],
+  "scale": 1,
+  "label": "editor bar: 40px name field, On label 1.5px high"
+ },
+ {
+  "name": "04-step-summary",
+  "shot": "edit-backup-1440",
+  "box": [
+   290,
+   470,
+   1150,
+   580
+  ],
+  "scale": 1,
+  "label": "collapsed steps: summary 6px under the head's caret and menu button"
+ },
+ {
+  "name": "05-schedule-row-375",
+  "shot": "edit-backup-375-details",
+  "box": [
+   16,
+   380,
+   360,
+   470
+  ],
+  "scale": 2,
+  "label": "schedule row at 375: Use cron 1.5px off the row's baseline"
+ },
+ {
+  "name": "06-webhook-row",
+  "shot": "edit-webhook-1440",
+  "box": [
+   300,
+   368,
+   1140,
+   408
+  ],
+  "scale": 1,
+  "label": "webhook: Also accept GET 1.5px above Regenerate token"
+ },
+ {
+  "name": "07-run-panel-head",
+  "shot": "run-failed-1440-details",
+  "box": [
+   880,
+   0,
+   1440,
+   90
+  ],
+  "scale": 2,
+  "label": "run panel head: Retry at the top, the close button centred"
+ },
+ {
+  "name": "08-block-copy",
+  "shot": "run-failed-1440-details",
+  "box": [
+   930,
+   375,
+   1420,
+   410
+  ],
+  "scale": 2,
+  "label": "INPUT label vs Copy: 1.2px"
+ },
+ {
+  "name": "09-credential-rows",
+  "shot": "creds-1440",
+  "box": [
+   180,
+   250,
+   1260,
+   420
+  ],
+  "scale": 1,
+  "label": "credential rows: menu button off the name line"
+ },
+ {
+  "name": "10-connection-rows",
+  "shot": "conns-1440-details",
+  "box": [
+   180,
+   250,
+   1260,
+   580
+  ],
+  "scale": 1,
+  "label": "connection rows: menu button low, Reconnect indented 8px"
+ },
+ {
+  "name": "11-label-wrap-375",
+  "shot": "edit-sample-375-details",
+  "box": [
+   16,
+   270,
+   360,
+   330
+  ],
+  "scale": 2,
+  "label": "375: SAMPLE REQUEST breaks, key 52px away"
+ },
+ {
+  "name": "12-used-popover-720",
+  "shot": "creds-used-720",
+  "box": [
+   0,
+   0,
+   720,
+   600
+  ],
+  "scale": 1,
+  "label": "720px: the Used by popover runs past the right edge (61px sideways scroll)"
+ },
+ {
+  "name": "13-step-head-circle",
+  "shot": "edit-backup-open-1440-details",
+  "box": [
+   290,
+   480,
+   1150,
+   530
+  ],
+  "scale": 2,
+  "label": "step head: number circle 2.5px below the kind icon and name"
+ },
+ {
+  "name": "14-connections-mcp-detail",
+  "shot": "conns-1440-details",
+  "box": [
+   180,
+   250,
+   1260,
+   560
+  ],
+  "scale": 1,
+  "label": "failing MCP server: the whole rmcp chain in the row (after: sentence + one detail line, details on)"
+ }
+]

@@ -1,0 +1,1 @@
+{"data":{"attachmentkeynames":["rs"],"desc":"Deletes one finished run and its logs. Replies {status, data: {run}}.","import":"use ndata::dataobject::DataObject;\nuse crate::automations::engine::files::*;\n","params":[{"name":"run","type":"String"}],"returntype":"FLAT","type":"rust"},"id":"hvhzot1a1f020ad8em91","readers":[],"time":1795030370638,"username":"system","writers":[]}

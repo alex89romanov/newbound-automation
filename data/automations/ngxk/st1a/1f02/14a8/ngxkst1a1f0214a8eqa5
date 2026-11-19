@@ -1,0 +1,1 @@
+{"data":{"attachmentkeynames":["rs"],"desc":"Test helper: always answers {status: err, msg}.","import":"use ndata::dataobject::DataObject;\nuse ndata::data::Data;\nuse crate::automations::engine::files::*;\n","params":[{"name":"msg","type":"Any"}],"returntype":"FLAT","type":"rust"},"id":"ngxkst1a1f0214a8eqa5","readers":[],"time":1795030143950,"username":"system","writers":[]}
