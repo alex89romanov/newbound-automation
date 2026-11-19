@@ -87,7 +87,7 @@ match crate::automations::mcp::client::call(&def, &tool, args_v, fp, std::time::
         }
         flat_ok(o)
     }
-    Err(e) => reply_err(&e),
+    Err(e) => mcp_reply_err(&e),
 }
 
 }

@@ -259,10 +259,12 @@ fn m03_m04_m05_m08_call_results() {
     assert_eq!(r["ok"], json!(false));
     assert_eq!(r["error"], json!("It failed on purpose."));
 
-    // M05 slow with timeout 1: ok false, "timed out"
+    // M05 slow with timeout 1: ok false, "didn't answer within 1 s" (the
+    // tool is named in detail)
     let r = ok(&call(&mut c, &id, "slow", json!({"seconds": 4}), Value::Null, json!(1)));
     assert_eq!(r["ok"], json!(false));
-    assert!(r["error"].as_str().unwrap().contains("timed out"), "{}", r);
+    assert!(r["error"].as_str().unwrap().ends_with("didn't answer within 1 s."), "{}", r);
+    assert!(r["detail"].as_str().unwrap().contains("slow"), "{}", r);
     // and the server still answers afterwards
     let r = ok(&call(&mut c, &id, "echo", json!({"message": "after"}), Value::Null, Value::Null));
     assert_eq!(r["ok"], json!(true));
@@ -396,9 +398,11 @@ fn m10_secrets_reach_the_server_and_nowhere_else() {
     assert!(!seen.lines().any(|l| l == "auth bad"), "the server saw a wrong token");
 
     // without auth the same server says 401, and the reply says so plainly
+    // (the status itself is in detail)
     let open = add(&mut c, json!({"name": "No auth", "transport": "http", "url": fake.url}));
-    let m = err(&mcp(&mut c, "connect", json!({"id": open})));
-    assert!(m.contains("401"), "{}", m);
+    let r = mcp(&mut c, "connect", json!({"id": open}));
+    assert_eq!(err(&r), "No auth refused the credentials.");
+    assert!(r.1["detail"].as_str().unwrap_or("").contains("Auth required"), "{}", r.0);
 
     // a stdio server gets the secret as an environment variable; its stderr
     // (which prints it) is redacted in the server log
