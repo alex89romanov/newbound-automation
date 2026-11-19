@@ -176,9 +176,9 @@ fn s2_path_inputs_are_refused_and_nothing_lands_outside_the_data_folder() {
         let b = bad.as_str();
         let short = format!("{:?}", &b[..b.len().min(40)]);
         // automations.*
-        for cmd in ["get", "set_enabled", "duplicate", "delete", "run_now"] {
+        for cmd in ["get", "set_enabled", "duplicate", "delete", "run_now", "test_run"] {
             check(format!("automations.{} id={}", cmd, short),
-                admin.call("automations", cmd, &[("id", b), ("enabled", "false"), ("delete_runs", "true"), ("data", "")]));
+                admin.call("automations", cmd, &[("id", b), ("enabled", "false"), ("delete_runs", "true"), ("data", ""), ("sample", "")]));
         }
         let steps = json!([{"id": "s1", "kind": "command", "params": {"lib": "automations", "ctl": "test", "cmd": "echo", "params": {"value": 1}}}]);
         check(format!("save automation.id={}", short), admin.call("automations", "save", &[
