@@ -34,6 +34,8 @@ unshare -rn sh -c 'ip link set lo up && AUTOMATIONS_TEST_HOST=... cargo test --o
   --features=serde_support --test qa_peers --test peers -- --ignored'
 # S3 on a long-lived test instance + the history of both repos
 python3 qa/6-qa/s3_live_sweep.py <instance dir> <automations repo> <newbound-agent repo>
+# Q5 on a test instance with conn_fakesvc installed (session 5's FakeSvc fixture; sweeps the given repos too)
+python3 qa/6-qa/q5_connector.py <instance dir> . <newbound-agent>/qa/5-connectors/k/fakesvc.py <repo>...
 # the alignment audit (headless Chrome over DevTools, its own temporary profile)
 python3 qa/6-qa/alignment/tools/fixtures.py <instance> .      # sample data
 python3 qa/6-qa/alignment/tools/run.py <instance> . <states.json> <out dir> [--widths 375,768,1440] [--zoom]
@@ -60,7 +62,7 @@ checks, every level `ok` (engine.test_templates 7, test_schedule 5, test_run 5, 
 | Q2 | webhook on A → script step on B (ran in B's folder) → command step on A uses its stdout; B stops → next run fails in < 10 s with "peer-b is offline…", later step skipped | pass (namespace) |
 | Q3 | event with a two-key `match`: only matching events run; other camera, other kind, missing key, list instead of string don't; extra keys fine; disabled stops it; same event name on another app never fires | pass |
 | Q4 | MCP echo with templated args (types kept) + a secret; the tool's schema changes under the running server → "echo on … changed since this automation was saved…", later step skipped; refresh + save with the new fingerprint → ok. (In the page, G10 of session 4: the step shows the changed tool and Save accepts it.) | pass |
-| Q5 | connector `conn_fakesvc` with a credential | **waiting** for session 5's connector plugin; not run |
+| Q5 | session 5's `conn_fakesvc` (built with a scripted model on `nb-auto-5`, newbound-agent `automations-connectors` `f625010`) installed on `nb-auto-6a` the platform way: `dev.github.import` of its library repo (a read-only clone of `nb-auto-5/repositories/conn_fakesvc`, `24b4ed7`), autocommit then turned off; its `test_fakesvc` passes (7 checks) and `catalog` lists it. With session 5's FakeSvc fixture on a local port and its token stored as `fakesvc` (kind token): an automation's command steps `create_item` then `list_items` with `{{secret:fakesvc}}`, and a script step printing it from env → run ok; FakeSvc (which answers 401 to any other token) created the item and listed it back; step inputs read `token: ••••(fakesvc)`, the script's stdout, its `.log` and `runs.log` read `token=••••(fakesvc)`; no form of the value in the run record, `runs.log` or `vault.list`. Then S3 with that value: 1 898 instance files (links followed) and the full history of `automations`, `newbound-agent` and both `conn_fakesvc` repos → no hits. `qa/6-qa/q5_connector.py`, 12/12 | pass |
 | Q6 | restart (kill) during a long script → run `failed` "Newbound stopped during this run.", end time set, the script's process group gone within 15 s, hourly schedule re-armed for the same time, a 3 s schedule fires again | pass (F2 fixed by session 1) |
 | S1 | all 76 commands in the store: only `webhook`, `mcp_oauth_callback` have `anonymous`, the other 74 empty readers; each called as anonymous and as `tester` via `/app/exec`, main-control ones also via POST and GET `/automations/<cmd>` and the WebSocket → all `UNAUTHORIZED`; no file changed | pass |
 | S2 | 12 bad values (`..`, `../x`, `a/b`, `a\b`, NUL, `.`, `../../<canary>`, `..\..\<canary>`, an absolute temp path, `%2F..`, trailing space, 5000 chars) into every id-taking param of 30 commands (incl. the page's `test_run`, and `scripts.run`'s `run_id`/`step_id`/`automation_id`, which name the `.log`) → refused; no new file outside `runtime/automations`; no canary file anywhere | pass (O1) |
@@ -218,6 +220,12 @@ row's (A5 check). The test URL is deliberately long; a normal one keeps the sent
 | Windows | not tested; Job Objects (Q6, F2's Windows path and session 1's `#[cfg(windows)]` job test), PowerShell and cmd steps, the Credential Manager, folder permissions (S6 is Unix-only), the disk-check starter's PowerShell line |
 | Raspberry Pi | not tested; flowlang 0.3.47 doesn't build for 32-bit (session 2's finding) |
 
+**Needs a person:** a connector built by a real model (session 5's K-real gap). No LLM is configured
+on any test instance: the `claude_code` arm's sign-in has expired (`claude auth login`), and that arm
+can't call a build's tools anyway, so a real build needs an API provider set in the Agent app (or
+the arm exposing a call's tools over MCP, Marc's). Q5 used the connector session 5 built with a
+scripted model; reading real docs and writing code that compiles is untested.
+
 **Needs real hardware:** the macOS Keychain; Windows Job Objects, PowerShell/cmd scripts, the
 Credential Manager and ACLs; a Raspberry Pi (32-bit build first); peers over a real network; a real
 OAuth provider and remote MCP servers.
@@ -241,6 +249,10 @@ OAuth provider and remote MCP servers.
 - Two measuring mistakes caught on the way: the page's control CSS lives in `<body>`, so CSS injected
   into `<head>` for trying fixes lost the cascade; and under CSS zoom Chrome reports rects in zoomed
   px while canvas font metrics are unzoomed (the checker now scales them).
+- Installing `conn_fakesvc` with `dev.github.import` ran `dev.dev.activate_lib`, which rewrote
+  `automations/src/api.rs` in this worktree (00-COMMON §9.11); restored with `git checkout`, nothing
+  committed from it. The imported repo's origin is `nb-auto-5`'s folder; the FakeSvc token lived
+  only in a 600 temp file and the vault, both removed after Q5.
 - One full suite run, while the audit's Chrome ran and the machine had 26 of 30 GB in use, failed
   11 of the 16 script tests with "newbound exited during startup" (16 instances starting at once);
   the same tests pass with `--test-threads=4`, and the whole suite passed (152/0/3) once the audit
