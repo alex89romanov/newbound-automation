@@ -1,0 +1,113 @@
+name: test
+
+# Every pull request and every push to main builds the Newbound test host and
+# this library, then runs the test suite on Linux, macOS and Windows. Linux
+# also checks that the generated Rust matches the store, runs the peer tests
+# in a network namespace of their own, and byte-compiles the Python tools.
+#
+# The host is a Newbound checkout at HOST_REF: the commit this library was last
+# tested against. Its flowlang version must match automations/Cargo.toml, or
+# instances refuse the library ("ABI contract mismatch"). To try a newer
+# Newbound, run this workflow by hand with another host_ref; when it passes,
+# move HOST_REF.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      host_ref:
+        description: "mraiser/newbound commit, branch or tag to test against (empty: HOST_REF)"
+        required: false
+        default: ""
+
+env:
+  HOST_REF: 056d50be5dd3366611c8955a1a8aa9fa1195210a
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The tests start the host's newbound binary from here.
+      AUTOMATIONS_TEST_HOST: ${{ github.workspace }}/host
+    steps:
+      # The store's records must reach the instance byte for byte.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 0 # the security sweep reads the whole history
+
+      - uses: actions/checkout@v4
+        with:
+          repository: mraiser/newbound
+          ref: ${{ inputs.host_ref || env.HOST_REF }}
+          path: host
+
+      # One compiler for both: a Rust dylib only loads into a binary built by the same rustc.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            host -> target
+            repo/automations -> target
+          key: host-${{ inputs.host_ref || env.HOST_REF }}
+
+      - name: Build the test host
+        working-directory: host
+        run: cargo build --release --features=serde_support
+
+      - name: Build the library and its tests
+        working-directory: repo/automations
+        run: cargo test --release --features=serde_support --no-run
+
+      - name: Generated Rust matches the store
+        if: runner.os == 'Linux'
+        working-directory: repo
+        run: |
+          inst="$RUNNER_TEMP/store-check"
+          python3 tools/nb.py "$inst" make-instance "$PWD" 34299 "$AUTOMATIONS_TEST_HOST"
+          # rebuild_lib rewrites every command's source from the store and compiles the crate.
+          out=$(cd "$inst" && "$AUTOMATIONS_TEST_HOST/target/release/newbound" exec dev dev rebuild_lib '{"lib":"automations"}')
+          echo "$out" | tail -c 2000
+          echo "$out" | grep -q '"a":"OK"'
+          git status --short
+          git diff --exit-code
+
+      - name: Tests
+        working-directory: repo/automations
+        run: cargo test --release --features=serde_support
+
+      - name: Peer tests (own network namespace)
+        if: runner.os == 'Linux'
+        working-directory: repo/automations
+        run: |
+          # Ubuntu 24.04 blocks unprivileged user namespaces by default.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -rn sh -c 'ip link set lo up && cargo test --offline --release \
+            --features=serde_support --test peers --test qa_peers -- --ignored'
+
+      - name: Python tools compile
+        if: runner.os == 'Linux'
+        working-directory: repo
+        run: python3 -m py_compile tools/*.py qa/6-qa/*.py qa/6-qa/alignment/tools/*.py
