@@ -96,7 +96,7 @@ jobs:
 
       - name: Tests
         working-directory: repo/automations
-        run: cargo test --release --features=serde_support
+        run: cargo test --release --features=serde_support --no-fail-fast
 
       - name: Peer tests (own network namespace)
         if: runner.os == 'Linux'

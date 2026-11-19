@@ -281,6 +281,18 @@ pub fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// target/<profile>: where cargo puts this crate's dylib and its examples
+/// (`examples/fake_mcp`). Not derived from where the test binary sits: since
+/// Cargo 1.100 test binaries live under target/<profile>/build/<crate>/<hash>/,
+/// while the dylib and examples stay in target/<profile>/. The profile is the
+/// test binary's (`release` when built with --release).
+pub fn profile_dir() -> PathBuf {
+    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| crate_dir().join("target"));
+    let exe = std::env::current_exe().unwrap();
+    let release = exe.components().any(|c| c.as_os_str() == "release");
+    target.join(if release { "release" } else { "debug" })
+}
+
 /// This repo's checkout: the crate's parent, holding `data/automations`.
 pub fn repo_root() -> PathBuf {
     crate_dir().parent().expect("the crate sits inside the repo").to_path_buf()

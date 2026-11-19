@@ -234,8 +234,7 @@ fn i02_cancel_during_a_script_step_kills_its_process_group() {
 /// target/<profile>/examples/fake_mcp (session 3's fake MCP server), built
 /// when missing or older than its source (as tests/mcp.rs does).
 fn fake_bin() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    let profile_dir = exe.parent().unwrap().parent().unwrap().to_path_buf();
+    let profile_dir = profile_dir();
     let p = profile_dir.join("examples").join(if cfg!(windows) { "fake_mcp.exe" } else { "fake_mcp" });
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("support").join("fake_mcp.rs");
     let mtime = |f: &Path| fs::metadata(f).and_then(|m| m.modified()).ok();
