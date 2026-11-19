@@ -511,16 +511,35 @@ var STARTERS = [
       steps: [{ id: 's1', name: 'Post to the chat', kind: 'http', peer: null, when: null, continue_on_error: false, retries: 0, timeout_secs: 30,
         params: { method: 'POST', url: '', headers: {}, query: {}, json: { text: '{{trigger.body.text}}' } } }] };
   } },
-  { id: 'disks', icon: 'peer', title: 'Check disk space on all my machines', meta: 'Schedule · Script on each machine', make: function() {
-    var machines = [{ id: null, name: 'this machine' }].concat(((STATE.catalog && STATE.catalog.peers) || []).map(function(p) { return { id: p.id || p.uuid, name: p.name || p.id || p.uuid }; }));
+  { id: 'disks', icon: 'peer', title: 'Check disk space on all my machines', meta: 'Schedule · Script on each machine', perMachine: true, make: function(os) {
+    // os: each machine's OS ('' = this machine), from scripts.shells; the default shell is sh on
+    // Linux, macOS and the Pi, PowerShell on Windows, so the script follows the OS.
+    os = os || {};
     return { name: 'Disk space check', description: '', enabled: true,
       trigger: { kind: 'schedule', every: { n: 6, unit: 'hours' } },
-      steps: machines.map(function(m, i) {
+      steps: starterMachines().map(function(m, i) {
+        var win = os[m.id || ''] === 'windows';
         return { id: 's' + (i + 1), name: 'Check ' + m.name, kind: 'script', peer: m.id, when: null, continue_on_error: true, retries: 0, timeout_secs: 60,
-          params: { shell: '', script: 'df -h /', cwd: '', env: {} } };
+          params: { shell: '', script: win ? DF_WINDOWS : 'df -h /', cwd: '', env: {} } };
       }) };
   } }
 ];
+var DF_WINDOWS = "Get-PSDrive -PSProvider FileSystem | Where-Object Used | Format-Table Name, @{n='Used GB';e={[math]::Round($_.Used/1GB,1)}}, @{n='Free GB';e={[math]::Round($_.Free/1GB,1)}} -AutoSize";
+function starterMachines() {
+  return [{ id: null, name: 'this machine' }].concat(((STATE.catalog && STATE.catalog.peers) || []).map(function(p) { return { id: p.id || p.uuid, name: p.name || p.id || p.uuid }; }));
+}
+// Each machine's OS, through its scripts.shells (kept for the script form); a machine that
+// doesn't answer counts as not Windows.
+function machineOS(cb) {
+  var ms = starterMachines(), os = {}, left = ms.length;
+  ms.forEach(function(m) {
+    var k = m.id || '';
+    call('scripts', 'shells', {}, function(r) {
+      if (!fail(r)) { os[k] = r.os; if (!SHELLS[k] || SHELLS[k].loading) SHELLS[k] = r; }
+      if (!--left) cb(os);
+    }, m.id || null);
+  });
+}
 
 // ---------------------------------------------------------------- editor
 
@@ -582,9 +601,14 @@ function openEditor(r) {
   ensureCatalog(done);
   if (r.id) call('automations', 'get', { id: r.id }, function(res) { err = fail(res); if (!err) rec = res.data; done(); });
   else {
+    // A starter is built once the catalog (the peers) has loaded; the per-machine one also asks
+    // each machine for its OS.
     var st = STARTERS.filter(function(s) { return s.id === r.starter; })[0];
-    rec = st ? st.make() : blankAutomation();
-    done();
+    ensureCatalog(function() {
+      if (!st) { rec = blankAutomation(); done(); }
+      else if (st.perMachine) machineOS(function(os) { rec = st.make(os); done(); });
+      else { rec = st.make(); done(); }
+    });
   }
 }
 function ensureCatalog(cb) { if (STATE.catalog) cb(); else loadCatalog(cb); }
@@ -2147,6 +2171,9 @@ function usedPopover(cell, chip, used) {
     pop.style.top = (chip.offsetTop + chip.offsetHeight + 6) + 'px';
     pop.style.left = chip.offsetLeft + 'px';
     cell.appendChild(pop);
+    // near the right edge it moves left to stay inside the page (no sideways scroll)
+    var room = ROOT.querySelector('.au-scroll').getBoundingClientRect().right - 8, over = pop.getBoundingClientRect().right - room;
+    if (over > 0) pop.style.left = (chip.offsetLeft - over) + 'px';
   }
   function hide() { setTimeout(function() { if (pop && !cell.matches(':hover') && !cell.contains(document.activeElement)) { pop.remove(); pop = null; } }, 120); }
   cell.style.position = 'relative';

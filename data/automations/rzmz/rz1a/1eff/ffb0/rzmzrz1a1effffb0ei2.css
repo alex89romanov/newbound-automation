@@ -23,23 +23,26 @@
 .au-i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75;
   stroke-linecap: round; stroke-linejoin: round; }
 
-/* buttons: one 34px height (dev.shelf) */
-.au-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px;
+/* buttons: one 34px height (dev.shelf). The label is baseline-aligned and fills the 32px inside
+   the border, so it stays centred and the button's baseline is its label's (not its icon's bottom
+   edge): a button lines up with text beside it (QA A1). */
+.au-btn { display: inline-flex; align-items: baseline; justify-content: center; gap: 7px; height: 34px;
   padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: transparent;
-  color: var(--text); font: 13px/1.3 var(--sans); white-space: nowrap; cursor: pointer; }
+  color: var(--text); font: 13px/32px var(--sans); white-space: nowrap; cursor: pointer; }
+.au-btn > .au-i, .au-btn > .au-spin { align-self: center; }
 .au-btn:hover { background: var(--panel-2); }
 .au-outline { border-color: var(--line); }
 .au-primary { background: var(--accent); color: var(--ground); font-weight: 500; }
 .au-primary:hover { background: #ffc46d; }
 .au-iconbtn { width: 34px; padding: 0; color: var(--text-dim); align-self: center; }
 .au-iconbtn:hover { color: var(--text); }
-.au-btn-sm { height: 28px; padding: 0 10px; font-size: 12px; gap: 6px; }
+.au-btn-sm { height: 28px; padding: 0 10px; font-size: 12px; line-height: 26px; gap: 6px; }
 .au-btn-sm .au-i { width: 14px; height: 14px; }
 .au-iconbtn.au-btn-sm { width: 28px; padding: 0; }
 .au-page .au-link { color: var(--accent); font-size: 13px; font-weight: 400; text-decoration: none; }
 .au-page .au-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .au-dirty { position: relative; }
-.au-dirty::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ground); margin-left: 1px; }
+.au-dirty::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ground); margin-left: 1px; align-self: center; }
 
 /* fields: 34px, ground fill (dev.shelf) */
 .au-in { width: 100%; min-width: 0; height: 34px; padding: 0 10px; background: var(--ground);
@@ -52,7 +55,7 @@ select.au-in { padding-right: 6px; cursor: pointer; }
 .au-ta { width: 100%; min-height: 34px; padding: 8px 10px; background: var(--ground); border: 1px solid var(--line);
   border-radius: 6px; color: var(--text); line-height: 1.6; resize: vertical; caret-color: var(--accent); display: block; }
 .au-in.au-bad, .au-ta.au-bad { border-color: var(--danger); }
-.au-lbl { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font: 10px/12px var(--mono);
+.au-lbl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; white-space: nowrap; margin-bottom: 6px; font: 10px/12px var(--mono);
   letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
 .au-lbl-opt { letter-spacing: .04em; text-transform: none; color: var(--text-faint); }
 /* field hint lines; .au-hint on other elements (descriptions, tags) only marks them as help */
@@ -79,7 +82,8 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-tg input:checked + span { background: var(--accent-dim); }
 .au-tg input:checked + span::after { left: 17px; background: var(--text); }
 .au-tg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-.au-tglabel { display: inline-flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }
+.au-tglabel { display: inline-flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 22px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }
+/* (line-height = the switch's height: the text stays centred on the switch and on its row) */
 
 /* section heading per tab (Security's title + count + description) */
 .au-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -127,12 +131,23 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-dot-off { border: 1.5px solid var(--text-faint); }
 .au-dot-err { background: var(--danger); }
 .au-row .au-more { justify-self: end; }
+/* A row's ⋮, switch and dot sit on its first text line (QA A5). Each gets a zero-width line of text
+   in the row's name font, centred in it, and is baseline-aligned with the row's cells, so the
+   browser centres it on the name line whatever the platform's font metrics. (≤ 640 the rows are
+   cards and centre everything.) */
+@media (min-width: 641px) {
+  .au-row > .au-iconbtn { align-self: baseline; gap: 0; font: 500 14px/32px var(--sans); }
+  .au-clist .au-row > .au-iconbtn { font: 13px/32px var(--mono); }
+  .au-table .au-row > .au-dot { align-self: baseline; margin-top: 0; font: 500 14px/8px var(--sans); }
+  .au-table .au-row > .au-dot-off { line-height: 5px; } /* 8px less its 1.5px ring, so the line stays centred */
+  .au-row > .au-tg { display: inline-flex; align-self: baseline; font: 500 14px/22px var(--sans); }
+  .au-row > .au-iconbtn::before, .au-row > .au-tg::before, .au-table .au-row > .au-dot::before { content: "\200b"; width: 0; overflow: hidden; }
+}
 
 /* Automations list */
 .au-alist .au-thead, .au-alist .au-row {
   grid-template-columns: 8px minmax(120px, 1fr) minmax(0, 220px) 168px 104px 36px 34px; }
 .au-alist .au-thead > :first-child { grid-column: 2; }
-.au-alist .au-row { padding-top: 11px; padding-bottom: 11px; }
 .au-alist .au-dot { margin-top: 6px; }
 @media (max-width: 960px) {
   .au-alist .au-thead, .au-alist .au-row { grid-template-columns: 8px minmax(160px, 1fr) minmax(130px, 190px) 160px 36px 34px; }
@@ -184,7 +199,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-editor { max-width: 860px; margin: 0 auto; }
 .au-ebar { display: flex; align-items: center; gap: 8px; margin-bottom: 26px; }
 .au-ebar .au-back { margin-left: calc(-9px - 16px * 4 / 24); } /* the arrow glyph lands on the content edge */
-.au-ename { flex: 1; min-width: 0; height: 40px; padding: 0 8px; margin-right: 8px; background: transparent; border: 1px solid transparent;
+.au-ename { flex: 1; min-width: 0; height: 34px; padding: 0 8px; margin-right: 8px; background: transparent; border: 1px solid transparent;
   border-radius: 6px; font: 500 19px/1.3 var(--disp); color: var(--text); }
 .au-ename:hover { border-color: var(--line); }
 .au-ename:focus { outline: none; border-color: var(--accent); background: var(--ground); }
@@ -219,7 +234,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-sched .au-n { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 .au-sched .au-u { width: 104px; }
 .au-sched .au-t { width: 92px; font-family: var(--mono); font-size: 12.5px; }
-.au-sched .au-tglabel { margin-left: auto; align-self: center; }
+.au-sched .au-tglabel { margin-left: auto; align-self: baseline; }
 .au-sched .au-at { display: inline-flex; align-items: baseline; gap: 8px; }
 .au-next { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 14px; padding-top: 12px;
   border-top: 1px solid var(--line-soft); font: 12px/18px var(--mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
@@ -257,7 +272,8 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-step-tools { display: flex; align-items: center; gap: 0; align-self: center; flex: none; margin-right: -1px; } /* ⋮ on the editor bar's ⋮ */
 .au-caret .au-i { transition: transform .15s; }
 .au-collapsed .au-caret .au-i { transform: rotate(-90deg); }
-.au-step-sum { padding: 0 16px 14px 72px; margin-top: -6px; font: 12px/18px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-step-head:has(+ .au-step-sum) { min-height: 42px; padding-bottom: 1px; } /* the summary starts below the head, not under its buttons */
+.au-step-sum { padding: 0 16px 14px 72px; font: 12px/18px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-step-body { padding: 16px; border-top: 1px solid var(--line-soft); }
 .au-step-err { margin: 0 16px 0 0; padding: 0 0 12px 72px; font-size: 12.5px; line-height: 17px; color: #e08585; }
 .au-opts { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 40px; padding: 10px 16px; border-top: 1px solid var(--line-soft);
@@ -379,10 +395,11 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
   padding: 20px 24px 14px; border-bottom: 1px solid var(--line); }
 /* the ✕ glyph (6 units inset of 24, drawn at 16px) lands on the content edge */
 .au-rd-head .au-close { flex: none; margin-left: calc(-9px - 16px * 6 / 24); margin-top: -1px; }
-.au-rd-title { flex: 1; min-width: 0; }
+.au-rd-title { flex: 1; min-width: 0; align-self: center; }
 .au-rd-name { font-size: 18px; line-height: 32px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-rd-sub { font: 11px/16px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.au-rd-acts { display: flex; gap: 8px; flex: none; height: 32px; align-items: center; }
+.au-rd-acts { display: flex; gap: 8px; flex: none; height: 32px; align-items: center; align-self: center; }
+/* the ✕ and the actions are centred on the name and its sub line, as in the dialogs' heads */
 .au-rd-body { padding: 18px 24px 32px; }
 .au-facts { display: grid; grid-template-columns: max-content 1fr; column-gap: 20px; row-gap: 8px; align-items: baseline; margin-bottom: 22px; font-size: 13px; line-height: 20px; }
 .au-facts dt { font: 10px/12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
@@ -404,7 +421,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-tlms .au-iconbtn[disabled] { visibility: hidden; }
 .au-tlx { grid-column: 2 / -1; margin-top: 10px; }
 .au-blk + .au-blk { margin-top: 12px; }
-.au-blk-h { display: flex; align-items: center; justify-content: space-between; height: 28px; }
+.au-blk-h { display: flex; align-items: baseline; justify-content: space-between; height: 28px; }
 .au-blk-h .au-lbl { margin: 0; }
 .au-blk-h .au-btn { margin-right: -10px; color: var(--text-dim); }
 .au-code { margin: 0; padding: 10px 12px; max-height: 320px; overflow: auto; background: var(--ground); border: 1px solid var(--line-soft); border-radius: 6px;
@@ -456,9 +473,9 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-xlist .au-c-where { font: 12px/20px var(--mono); color: var(--text-dim); }
 .au-xlist .au-c-tools { font: 12px/20px var(--mono); color: var(--text-dim); text-align: right; font-variant-numeric: tabular-nums; }
 .au-xlist .au-thead .au-c-tools { text-align: right; }
-.au-xlist .au-statusline { font-size: 12px; line-height: 16px; color: var(--text-dim); margin-top: 2px; min-width: 0; overflow-wrap: anywhere; }
+.au-xlist .au-statusline { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: 12px; line-height: 16px; color: var(--text-dim); margin-top: 2px; min-width: 0; overflow-wrap: anywhere; }
 .au-xlist .au-statusline.au-bad { color: #e08585; }
-.au-xlist .au-statusline .au-link { margin-left: 8px; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.au-xlist .au-statusline .au-link { margin-left: 0; font-size: 12px; line-height: 16px; white-space: nowrap; }
 .au-xlist .au-statusline > span { min-width: 0; overflow-wrap: anywhere; }
 .au-tools { grid-column: 2 / -1; margin-top: 10px; border-top: 1px solid var(--line-soft); }
 .au-tool { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); column-gap: 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
@@ -654,5 +671,6 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 
 /* a name and its key on one line: the name ellipsizes, the key stays whole */
 .au-nk { display: flex; align-items: baseline; min-width: 0; }
-.au-nk > .au-ntext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.au-nk > .au-k { flex: none; }
+.au-nk > .au-ntext { flex: 0 1000 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the name gives way first; only when it is down to 3em does the key ellipsize instead of spilling into the next column */
+.au-nk > .au-k { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
