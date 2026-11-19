@@ -112,6 +112,9 @@ function call(ctl, cmd, args, cb, peer) {
 }
 // The two-level rule (00-COMMON 2.5): a sentence when the reply failed, at the
 // top or inside data; null when it worked.
+// The raw text behind an MCP error (mcp's `detail`): technical, so it shows only with the details
+// switch on, on one line (the whole text on hover), so a failing server's row stays short.
+function errDetail(d) { return d ? h('div', { class: 'au-errdetail', title: d }, d) : null; }
 function fail(r) {
   if (!r) return 'No answer from Newbound.';
   if (r.status !== 'ok') return r.msg || 'Something went wrong.';
@@ -1591,7 +1594,7 @@ function loadTools(server) {
   TOOLS[server] = { loading: true };
   call('mcp', 'tools', { server: server, refresh: false }, function(r) {
     var e = fail(r);
-    TOOLS[server] = e ? { error: e } : { tools: r.tools || [] };
+    TOOLS[server] = e ? { error: e, detail: r && r.detail } : { tools: r.tools || [] };
     if (EDIT) renderEditor();
   });
 }
@@ -1629,7 +1632,7 @@ function mcpForm(s, i) {
       if (p.tool && !tool) add(toolSel, h('option', { value: p.tool, selected: true }, p.tool + ' (gone from this server)'));
     }
     out.push(field('Tool', p.tool || 'tool', toolSel, 'au-mt-' + s.id));
-    if (T.error) out.push(h('div', { class: 'au-err' }, T.error));
+    if (T.error) out.push(h('div', { class: 'au-err' }, T.error), errDetail(T.detail));
   }
   if (tool) {
     if (tool.description) out.push(h('div', { class: 'au-cmddesc' }, tool.description));
@@ -2182,12 +2185,12 @@ function usedPopover(cell, chip, used) {
   chip.addEventListener('keydown', function(e) { if (e.key === 'Escape' && pop) { e.stopPropagation(); pop.remove(); pop = null; } });
 }
 
-var NAME_RE = /^[A-Za-z0-9_-]+$/;
+var NAME_RE = /^[a-z0-9_]{1,48}$/; // the vault's rule (vault::core::valid_name)
 // Add a credential, or replace one's value (the name stays).
 function credDialog(c, after) {
   var replacing = !!c;
-  var nameIn = h('input', { class: 'au-in au-mono', id: 'au-cr-name', value: c ? c.name : '', autocomplete: 'off', spellcheck: 'false', disabled: replacing });
-  var nameHint = h('div', { class: 'au-hint' }, 'Steps use it as ', h('code', null, '{{secret:' + (c ? c.name : 'name') + '}}'), '. Letters, digits, _ and -.');
+  var nameIn = h('input', { class: 'au-in au-mono', id: 'au-cr-name', value: c ? c.name : '', maxlength: '48', autocomplete: 'off', spellcheck: 'false', disabled: replacing });
+  var nameHint = h('div', { class: 'au-hint' }, 'Steps use it as ', h('code', null, '{{secret:' + (c ? c.name : 'name') + '}}'), '. Lowercase letters, digits and _, up to 48.');
   nameIn.addEventListener('input', function() { nameHint.querySelector('code').textContent = '{{secret:' + (nameIn.value || 'name') + '}}'; });
   var kindSel = h('select', { class: 'au-in', id: 'au-cr-kind' }, CRED_KINDS.map(function(k) { return h('option', { value: k[0], selected: (c ? c.kind : 'token') === k[0] }, k[1]); }));
   var val = h('input', { class: 'au-in', id: 'au-cr-val', type: 'password', autocomplete: 'new-password', spellcheck: 'false' });
@@ -2213,7 +2216,7 @@ function credDialog(c, after) {
       { label: 'Save', cls: 'au-primary', run: function(dd, b) {
         var name = nameIn.value.trim();
         nameErr.hidden = valErr.hidden = true; nameIn.classList.remove('au-bad'); val.classList.remove('au-bad'); dd.setError('');
-        if (!NAME_RE.test(name)) { nameErr.textContent = 'Use letters, digits, _ and - only.'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return; }
+        if (!NAME_RE.test(name)) { nameErr.textContent = 'Use 1 to 48 lowercase letters, digits and _ (for example github_token).'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return; }
         if (!replacing && ((STATE.vault && STATE.vault.entries) || []).some(function(x) { return x.name === name; })) {
           nameErr.textContent = 'There is already a credential named ' + name + '. Use Replace value on it instead.'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return;
         }
@@ -2302,8 +2305,8 @@ function serverRow(sv) {
   var line;
   if (st.needs_sign_in) line = h('div', { class: 'au-statusline' }, h('span', null, 'Needs sign-in (OAuth)'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); signIn(sv); } } }, 'Sign in'));
   else if (st.connected) line = h('div', { class: 'au-statusline' }, 'Connected' + (st.server_name ? ' · ' + st.server_name + (st.server_version ? ' ' + st.server_version : '') : ''));
-  else if (st.state === 'error' || st.last_error) line = h('div', { class: 'au-statusline au-bad' }, h('span', null, st.last_error || 'Could not connect.'),
-    h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Reconnect'));
+  else if (st.state === 'error' || st.last_error) line = [h('div', { class: 'au-statusline au-bad' }, h('span', null, st.last_error || 'Could not connect.'),
+    h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Reconnect')), errDetail(st.last_error_detail)];
   else line = h('div', { class: 'au-statusline' }, h('span', null, 'Not connected'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Connect'));
   var T = TOOLS[sv.id];
   var count = T && T.tools ? T.tools.length : st.tool_count;
@@ -2337,7 +2340,7 @@ function loadToolsFor(sv) {
   TOOLS[sv.id] = { loading: true };
   call('mcp', 'tools', { server: sv.id, refresh: false }, function(r) {
     var e = fail(r);
-    TOOLS[sv.id] = e ? { error: e } : { tools: r.tools || [] };
+    TOOLS[sv.id] = e ? { error: e, detail: r && r.detail } : { tools: r.tools || [] };
     if (STATE.route.tab === 'connections') renderConnections();
   });
 }
@@ -2347,7 +2350,7 @@ function toolsBlock(sv) {
   var T = TOOLS[sv.id] || { loading: true };
   var box = h('div', { class: 'au-tools' });
   if (T.loading) { add(box, h('div', { class: 'au-tool au-tool-msg' }, 'Asking ' + sv.name + ' for its tools…')); return box; }
-  if (T.error) { add(box, h('div', { class: 'au-tool au-tool-msg au-errtext' }, T.error)); return box; }
+  if (T.error) { add(box, h('div', { class: 'au-tool au-tool-msg au-errtext' }, T.error, errDetail(T.detail))); return box; }
   if (!T.tools.length) { add(box, h('div', { class: 'au-tool au-tool-msg' }, 'This server offers no tools.')); return box; }
   var all = !!CONN.all[sv.id], shown = all ? T.tools : T.tools.slice(0, 6);
   shown.forEach(function(t) {

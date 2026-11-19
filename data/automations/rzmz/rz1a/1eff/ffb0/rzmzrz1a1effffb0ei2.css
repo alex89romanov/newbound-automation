@@ -259,7 +259,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
   text-align: center; font: 11px/20px var(--mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .au-card-bad .au-num { border-color: var(--danger); color: #e08585; }
 .au-kind { color: var(--text-dim); align-self: center; }
-.au-sname { flex: 1 1 0; min-width: 60px; height: 32px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px;
+.au-sname { flex: 1 1 0; min-width: 60px; height: 34px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px;
   background: transparent; font: 500 14px/1.3 var(--sans); color: var(--text); text-overflow: ellipsis; }
 .au-sname:hover { border-color: var(--line); }
 .au-sname:focus { outline: none; border-color: var(--accent); background: var(--ground); }
@@ -674,3 +674,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-nk > .au-ntext { flex: 0 1000 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the name gives way first; only when it is down to 3em does the key ellipsize instead of spilling into the next column */
 .au-nk > .au-k { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the raw text behind an MCP error: only with the details switch on, one line, whole on hover */
+.au-errdetail { margin-top: 2px; min-width: 0; font: 11px/16px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-page:not(.au-details) .au-errdetail:not(.au-dlg *), .au-dlg:not(.au-details) .au-errdetail { display: none; }
