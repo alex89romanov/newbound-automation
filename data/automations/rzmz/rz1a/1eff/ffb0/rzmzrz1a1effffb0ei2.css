@@ -265,6 +265,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-sname:hover { border-color: var(--line); }
 .au-sname:focus { outline: none; border-color: var(--accent); background: var(--ground); }
 .au-schips { display: flex; align-items: baseline; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.au-schips:empty { display: none; } /* an empty chips box added a second 10px gap before the caret */
 .au-pchip { display: inline-block; max-width: 180px; height: 22px; padding: 0 9px 0 7px; border: 1px solid var(--line); border-radius: 11px;
   font: 11.5px/20px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--panel-2); }
 .au-pchip .au-i { width: 12px; height: 12px; vertical-align: -2px; margin-right: 5px; color: var(--text-dim); }
