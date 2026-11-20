@@ -234,8 +234,7 @@ fn i02_cancel_during_a_script_step_kills_its_process_group() {
 /// target/<profile>/examples/fake_mcp (session 3's fake MCP server), built
 /// when missing or older than its source (as tests/mcp.rs does).
 fn fake_bin() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    let profile_dir = exe.parent().unwrap().parent().unwrap().to_path_buf();
+    let profile_dir = profile_dir();
     let p = profile_dir.join("examples").join(if cfg!(windows) { "fake_mcp.exe" } else { "fake_mcp" });
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("support").join("fake_mcp.rs");
     let mtime = |f: &Path| fs::metadata(f).and_then(|m| m.modified()).ok();
@@ -346,6 +345,10 @@ fn i04_mcp_connection_errors_are_sentences_with_detail() {
             "args": ["-c", "echo 'boom: missing config file' >&2; exit 3"]}, "nn_sessionid": ""}));
         let r = mcp_raw(&mut c, "connect", json!({"id": added["id"]}));
         assert_eq!(r["msg"], json!("sh stopped: boom: missing config file."), "{}", r);
-        assert!(r["detail"].as_str().unwrap().contains("connection closed"), "{}", r);
+        // The raw transport text depends on timing: "connection closed" when the
+        // server exits while the client waits for its answer, "Broken pipe" when it
+        // is already gone as the initialize request is sent. The sentence is the same.
+        let detail = r["detail"].as_str().unwrap();
+        assert!(detail.contains("connection closed") || detail.contains("Broken pipe"), "{}", r);
     }
 }
