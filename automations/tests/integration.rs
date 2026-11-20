@@ -345,6 +345,10 @@ fn i04_mcp_connection_errors_are_sentences_with_detail() {
             "args": ["-c", "echo 'boom: missing config file' >&2; exit 3"]}, "nn_sessionid": ""}));
         let r = mcp_raw(&mut c, "connect", json!({"id": added["id"]}));
         assert_eq!(r["msg"], json!("sh stopped: boom: missing config file."), "{}", r);
-        assert!(r["detail"].as_str().unwrap().contains("connection closed"), "{}", r);
+        // The raw transport text depends on timing: "connection closed" when the
+        // server exits while the client waits for its answer, "Broken pipe" when it
+        // is already gone as the initialize request is sent. The sentence is the same.
+        let detail = r["detail"].as_str().unwrap();
+        assert!(detail.contains("connection closed") || detail.contains("Broken pipe"), "{}", r);
     }
 }
