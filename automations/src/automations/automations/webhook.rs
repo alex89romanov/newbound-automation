@@ -85,18 +85,7 @@ mod tests {
 }
 
 pub fn execute(o: DataObject) -> DataObject {
-    use std::panic;
-    for p in ["id", "token", "nn_method", "nn_headers", "nn_params", "nn_body", "nn_querystring"] {
-        if !o.has(p) {
-            let mut e = DataObject::new();
-            e.put_string("status", "err");
-            e.put_string("msg", &format!("missing required parameter: {}", p));
-            let mut result_obj = DataObject::new();
-            result_obj.put_object("a", e);
-            return result_obj;
-        }
-    }
-    let ax = panic::catch_unwind(panic::AssertUnwindSafe(|| {
+    ::flowlang::rustcmd::guard(&o, &["id", "token", "nn_method", "nn_headers", "nn_params", "nn_body", "nn_querystring"], || {
         let arg_0: Data = o.get_property("id");
         let arg_1: Data = o.get_property("token");
         let arg_2: Data = o.get_property("nn_method");
@@ -105,35 +94,7 @@ pub fn execute(o: DataObject) -> DataObject {
         let arg_5: Data = o.get_property("nn_body");
         let arg_6: Data = o.get_property("nn_querystring");
         webhook(arg_0, arg_1, arg_2, arg_3, arg_4, arg_5, arg_6)
-    }));
-    match ax {
-        Ok(ax) => {
-            let mut result_obj = DataObject::new();
-    result_obj.put_object("a", ax);
-            result_obj
-        }
-        Err(err) => {
-            let mut err_obj = DataObject::new();
-            err_obj.put_string("status", "err");
-
-            let msg = if let Some(s) = err.downcast_ref::<&str>() {
-                s.to_string()
-            } else if let Some(s) = err.downcast_ref::<String>() {
-                s.clone()
-            } else {
-                "Unknown panic occurred".to_string()
-            };
-
-            err_obj.put_string("msg", &msg);
-            // Wrapped in the same `a` envelope a successful return uses.
-            // Unwrapped, callers that unpack the envelope (newbound's
-            // format_result, for one) report an opaque 500 — "Not an object:
-            // DString(\"err\")" — instead of this message.
-            let mut result_obj = DataObject::new();
-            result_obj.put_object("a", err_obj);
-            result_obj
-        }
-    }
+    })
 }
 
 pub fn webhook(id: Data, token: Data, nn_method: Data, nn_headers: Data, nn_params: Data, nn_body: Data, nn_querystring: Data) -> DataObject {

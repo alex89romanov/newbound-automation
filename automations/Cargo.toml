@@ -23,7 +23,7 @@ windows-sys = { version = "=0.59.0", features = ["Win32_Foundation", "Win32_Secu
 chrono = "=0.4.45"
 sha2 = "=0.10.9"
 getrandom = "=0.2.17"
-flowlang = { version = "=0.3.47" }
+flowlang = { version = "=0.3.52" }
 ndata = { version = "=0.3.17" }
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
