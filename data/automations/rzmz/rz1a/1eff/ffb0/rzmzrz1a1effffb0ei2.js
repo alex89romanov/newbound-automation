@@ -251,12 +251,12 @@ function loadCatalog(cb) {
 
 // ---------------------------------------------------------------- routing
 
-// #  #new  #new/<starter>  #edit/<id>  #runs  #runs/<run id>  #credentials  #connections
+// #  #new (start screen)  #new/<draft|full|r-recipe|starter>  #edit/<id>  #runs  #runs/<run id>  #credentials  #connections
 var TABS = ['automations', 'runs', 'credentials', 'connections'];
 function parseHash() {
   var p = location.hash.replace(/^#/, '').split('/');
   var r = { tab: 'automations' };
-  if (p[0] === 'new') { r.view = 'edit'; r.starter = p[1] || null; }
+  if (p[0] === 'new') { if (p[1]) { r.view = 'edit'; r.starter = p[1]; } else r.view = 'start'; }
   else if (p[0] === 'edit' && p[1]) { r.view = 'edit'; r.id = p[1]; }
   else if (TABS.indexOf(p[0]) !== -1) { r.tab = p[0]; if (p[0] === 'runs' && p[1]) r.run = p[1]; }
   return r;
@@ -288,7 +288,11 @@ function route() {
   });
   ROOT.querySelectorAll('.tab-content').forEach(function(t) { t.classList.toggle('selected', t.classList.contains('au-tab-' + r.tab)); });
   closeRunPanel(true);
-  if (r.tab === 'automations') { if (r.view === 'edit') openEditor(r); else { EDIT = null; showList(); } }
+  if (r.tab === 'automations') {
+    if (r.view === 'edit') openEditor(r);
+    else if (r.view === 'start') { EDIT = null; ensureCatalog(function() { ensureVault(function() { ensureServers(function() { if (STATE.route.view === 'start') renderStart(tabView('automations'), false); }); }); }); }
+    else { EDIT = null; showList(); }
+  }
   else EDIT = null;
   if (r.tab === 'runs') showRuns(r);
   if (r.tab === 'credentials') showCredentials();
@@ -430,6 +434,7 @@ function listRow(a, now) {
     h('div', { class: 'au-cell au-c-name' },
       nameKey('au-name', a.name || 'Untitled automation', a.id),
       a.arm_error ? h('div', { class: 'au-sub au-ell au-errtext', title: a.arm_error }, a.arm_error)
+        : a.sentence ? h('div', { class: 'au-sub au-ell au-say', title: a.sentence }, a.sentence)
         : a.description ? h('div', { class: 'au-sub au-ell', title: a.description }, a.description) : null),
     h('div', { class: 'au-cell au-c-trig au-trig au-ell', title: a.trigger }, a.trigger),
     last, next,
@@ -488,6 +493,9 @@ function removeAutomation(a, after) {
 
 var APPICON = '<svg class="au-empty-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x=".5" y=".5" width="63" height="63" rx="15.5" fill="#1f242a" stroke="#3b4550"/><g transform="translate(8 8) scale(1.5)" fill="none" stroke="#d96ba0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12a11 11 0 0 1 20-4m0-5v5h-5M26 20A11 11 0 0 1 6 24m0 5v-5h5m6-18-7 12h6l-1 8 8-13h-7Z"/></g></svg>';
 function renderEmpty(view) {
+  renderStart(view, true);
+}
+function renderEmptyOld(view) {
   var icon = h('div'); icon.innerHTML = APPICON; // our own constant, not data
   add(view, h('div', { class: 'au-empty' },
     icon.firstChild,
@@ -593,12 +601,12 @@ function openEditor(r) {
   clear(view);
   add(view, h('p', { class: 'au-desc' }, 'Loading…'));
   var left = 3;
-  var rec = null, err = null;
+  var rec = null, err = null, extra = null;
   function done() {
     if (--left) return;
     if (STATE.route.view !== 'edit') return;
     if (err) { clear(view); add(view, h('div', { class: 'au-editor' }, h('div', { class: 'au-ebar' }, iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back')), h('p', { class: 'au-err', role: 'alert' }, err))); return; }
-    startEditor(rec, r.id || null, !r.id && !!r.starter);
+    startEditor(rec, r.id || null, !r.id && !!r.starter, extra);
   }
   ensureVault(function() { ensureServers(function() { ensureList(done); }); });
   ensureCatalog(done);
@@ -606,9 +614,18 @@ function openEditor(r) {
   else {
     // A starter is built once the catalog (the peers) has loaded; the per-machine one also asks
     // each machine for its OS.
-    var st = STARTERS.filter(function(s) { return s.id === r.starter; })[0];
     ensureCatalog(function() {
-      if (!st) { rec = blankAutomation(); done(); }
+      var sk = r.starter || '';
+      if (sk === 'draft' && STATE.draft) { rec = STATE.draft.rec; extra = { mode: 'simple' }; STATE.draft = null; done(); return; }
+      var def = /^r-/.test(sk) ? recipeById(sk.slice(2)) : null;
+      if (def) {
+        var vals = def.values(), out = def.build(vals);
+        rec = out.rec;
+        extra = { mode: 'simple', recipe: { def: def, values: vals, open: null, autoName: out.rec.name, companion: out.companion || null } };
+        done(); return;
+      }
+      var st = STARTERS.filter(function(x) { return x.id === sk; })[0];
+      if (!st) { rec = blankAutomation(); extra = { mode: 'full' }; done(); }
       else if (st.perMachine) machineOS(function(os) { rec = st.make(os); done(); });
       else { rec = st.make(); done(); }
     });
@@ -616,22 +633,26 @@ function openEditor(r) {
 }
 function ensureCatalog(cb) { if (STATE.catalog) cb(); else loadCatalog(cb); }
 
-function startEditor(rec, id, prefilled) {
+function startEditor(rec, id, prefilled, extra) {
   rec = Object.assign(blankAutomation(), rec);
   rec.steps = (rec.steps || []).map(function(s) { return Object.assign({ peer: null, when: null, continue_on_error: false, retries: 0, timeout_secs: 300, params: {} }, s); });
   EDIT = {
     rec: rec, routeId: id, saved: prefilled ? null : canon(rec), open: {}, opts: {}, autoOpts: false,
     problems: [], token: null, lastRun: null, preview: null, previewErr: null, trigCache: {},
+    mode: (extra && extra.mode) || readView(id) || 'full', recipe: (extra && extra.recipe) || null, sentence: null, tries: {}, rawView: {},
     dirty: function() { return canon(EDIT.rec) !== EDIT.saved; },
     discard: function() { EDIT = null; }
   };
   EDIT.savedRec = prefilled ? null : deep(rec);
-  // A new automation opens its first step; a saved one opens collapsed.
-  if (!id && rec.steps[0]) EDIT.open[rec.steps[0].id] = true;
+  // A new automation opens its first step (in the full view); a saved one opens collapsed.
+  if (!id && rec.steps[0] && EDIT.mode !== 'simple') EDIT.open[rec.steps[0].id] = true;
+  if (EDIT.recipe) EDIT.recipe.open = nextOpen(null);
   renderEditor();
+  refreshSentence();
   if (id) loadLastRun(id);
   previewSchedule();
-  if (!id) { var n = ROOT.querySelector('.au-ename'); if (n) n.focus(); }
+  if (!id && !EDIT.recipe) { var n = ROOT.querySelector('.au-ename'); if (n) n.focus(); }
+  else if (EDIT.recipe) { var b0 = ROOT.querySelector('.au-blankpanel input, .au-blankpanel select, .au-blankpanel textarea, .au-blankpanel button'); if (b0) b0.focus(); }
 }
 function loadLastRun(id) {
   call('runs', 'list', { automation: id, status: null, limit: 1, before: null }, function(r) {
@@ -643,6 +664,7 @@ function loadLastRun(id) {
 // Inputs write straight into EDIT.rec; only structural changes re-render.
 function changed() {
   if (!EDIT) return;
+  refreshSentence();
   var save = ROOT.querySelector('.au-save');
   if (save) {
     var d = EDIT.dirty();
@@ -681,17 +703,25 @@ function renderEditor() {
       h('label', { class: 'au-tglabel' }, 'On', key('enabled'), ' ',
         h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: rec.enabled, 'aria-label': 'On', dataset: { f: 'enabled' },
           on: { change: function() { rec.enabled = this.checked; changed(); } } }), h('span'))),
-      btn('Test run', 'au-outline', function() { testRun(); }, 'play'),
+      btn(EDIT.mode === 'simple' ? 'Try it now' : 'Test run', 'au-outline', function() { if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; } testRun(); }, 'play'),
       saveBtn),
     more));
   // problems from save
   if (EDIT.problems.length) add(ed, problemsBox());
-  // When
-  add(ed, h('div', { class: 'au-sec-lbl' }, 'When', key('trigger')), triggerCard());
-  // Then
-  add(ed, h('div', { class: 'au-sec-lbl au-then' }, 'Then', key('steps')), stepsBlock());
-  add(ed, automationOptions());
+  if (EDIT.mode === 'simple') renderSimple(ed);
+  else {
+    add(ed, sentenceCard());
+    // When
+    add(ed, h('div', { class: 'au-sec-lbl' }, 'When', key('trigger')), triggerCard());
+    // Then
+    add(ed, h('div', { class: 'au-sec-lbl au-then' }, 'Then', key('steps')), stepsBlock());
+    add(ed, automationOptions());
+    add(ed, h('div', { class: 'au-viewlink' }, h('button', { type: 'button', class: 'au-link', on: { click: function() { setMode('simple'); } } }, 'Simple view')));
+  }
+  if (recipeState() && blanksLeft()) { saveBtn.disabled = true; saveBtn.title = 'Fill in the blanks first'; }
   add(view, ed);
+  var rn = view.querySelector('.au-recipe-card .au-next');
+  if (rn) fillPreview(rn);
   changed();
   scroller.scrollTop = top;
   if (focusKey) { var f = view.querySelector('[data-f="' + focusKey + '"]'); if (f) f.focus(); }
@@ -700,6 +730,20 @@ function renderEditor() {
 // ---------------------------------------------------------------- save
 
 function saveAutomation(regen, cb) {
+  var R = recipeState();
+  if (R) {
+    if (blanksLeft()) { toast('Fill in the blanks first.'); if (cb) cb(false); return; }
+    if (R.companion && !R.companionId) {
+      call('automations', 'save', { automation: deep(R.companion), regenerate_token: false }, function(r) {
+        var e = fail(r);
+        if (e) { toast('Couldn’t save the failure message: ' + e); if (cb) cb(false); return; }
+        R.companionId = r.data.id;
+        EDIT.rec.on_failure = r.data.id;
+        saveAutomation(regen, cb);
+      });
+      return;
+    }
+  }
   // Saving after the "this tool changed" banner accepts the tool as it is now.
   if (EDIT.newFp) EDIT.rec.steps.forEach(function(s) { if (s.kind === 'mcp' && EDIT.newFp[s.id]) s.params.fingerprint = EDIT.newFp[s.id]; });
   EDIT.newFp = null;
@@ -723,11 +767,14 @@ function saveAutomation(regen, cb) {
     EDIT.saved = canon(EDIT.rec);
     EDIT.savedRec = deep(EDIT.rec);
     EDIT.routeId = r.data.id;
+    EDIT.recipe = null;
+    writeView(EDIT.routeId, EDIT.mode);
     if (r.token) EDIT.token = r.token;   // shown once, never again
     STATE.list = null;
     if (wasNew) { history.replaceState(null, '', '#edit/' + r.data.id); lastHash = location.hash; STATE.route = parseHash(); }
     renderEditor();
     previewSchedule();
+    refreshSentence();
     toast('Saved.');
     if (cb) cb(true);
   });
@@ -951,8 +998,8 @@ function field(label, k, control, id, hintText, opt) {
   var target = first && /^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName) ? first : first && first.querySelector ? first.querySelector('input, select, textarea') : null;
   if (target && id && !target.id) target.id = id;
   return h('div', { class: 'au-field' },
-    h('label', { class: 'au-lbl', for: target && target.id ? target.id : null }, label, opt ? h('span', { class: 'au-lbl-opt au-hint' }, opt) : null, k ? key(k) : null),
-    control, hintText ? h('div', { class: 'au-hint' }, hintText) : null);
+    h('label', { class: 'au-lbl', for: target && target.id ? target.id : null }, label, opt ? h('span', { class: 'au-lbl-opt au-hint' }, opt) : null),
+    control, detBlock(k, hintText));
 }
 
 // Rows of name → value (env, headers, query, match). Values may hold templates.
@@ -1006,7 +1053,7 @@ function peerName(id) {
   return p ? (p.name || p.id) : id;
 }
 function newStepId() {
-  var used = {}; EDIT.rec.steps.forEach(function(s) { used[s.id] = true; });
+  var used = {}; (EDIT ? EDIT.rec.steps : []).forEach(function(s) { used[s.id] = true; });
   for (var i = 1; ; i++) if (!used['s' + i]) return 's' + i;
 }
 var STEP_NAMES = { command: 'Run a command', script: 'Run a script', http: 'Call a URL', mcp: 'Use a tool', condition: 'Only if' };
@@ -1029,6 +1076,7 @@ function stepsBlock() {
     add(wrap, stepCard(s, i));
   });
   if (steps.length) add(wrap, h('div', { class: 'au-join' }));
+  if (recipeState()) return wrap;
   var addWrap = h('div', { class: 'au-addwrap' });
   var addBtn = h('button', { type: 'button', class: 'au-addstep', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     on: { click: function(e) { e.stopPropagation(); openAddMenu(addWrap, addBtn, steps.length); } } }, ic('add'), 'Add step');
@@ -1072,36 +1120,19 @@ function kindAvailable(kind) {
   return null;
 }
 function openAddMenu(anchorWrap, button, index) {
-  var menu = h('div', { class: 'au-pop au-addmenu', role: 'menu', 'aria-label': 'Add step' });
-  ['command', 'script', 'http', 'mcp', 'condition'].forEach(function(kind) {
-    var why = kindAvailable(kind);
-    var k = KIND[kind];
-    var d;
-    if (why === 'mcp-none') d = h('span', { class: 'au-kd' }, 'No MCP servers yet. Add one in ', h('a', { href: '#connections', on: { click: function(e) { e.stopPropagation(); closePop(); } } }, 'Connections'), '.');
-    else if (why) d = h('span', { class: 'au-kd' }, why);
-    else d = h('span', { class: 'au-kd au-hint' }, k.desc);
-    add(menu, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow', 'aria-disabled': why ? 'true' : null,
-      on: { click: function(e) {
-        if (why) { e.preventDefault(); return; }
-        closePop();
-        var s = newStep(kind);
-        EDIT.rec.steps.splice(index, 0, s);
-        EDIT.open[s.id] = true;
-        changed(); renderEditor();
-        var card = ROOT.querySelector('[data-step="' + s.id + '"] .au-sname'); if (card) { card.focus(); card.select(); }
-      } } }, ic(k.icon), h('span', null, h('span', { class: 'au-kt' }, k.label, key(kind)), d)));
-  });
-  menu.addEventListener('keydown', function(e) {
-    var items = [].slice.call(menu.querySelectorAll('.au-kindrow:not([aria-disabled])'));
-    var i = items.indexOf(document.activeElement);
-    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-  });
+  var menu = h('div', { class: 'au-pop au-addmenu au-goalmenu', role: 'menu', 'aria-label': 'Add step' }, goalMenuBody(function(st) {
+    closePop();
+    st.id = newStepId();
+    EDIT.rec.steps.splice(index, 0, st);
+    EDIT.open[st.id] = true;
+    changed(); renderEditor();
+    var card = ROOT.querySelector('[data-step="' + st.id + '"] .au-sname'); if (card) { card.focus(); card.select(); }
+  }));
   menu.style.top = (button.offsetTop + button.offsetHeight + 6) + 'px';
   if (button.classList.contains('au-join-add')) { menu.style.left = '0'; }
   else { menu.style.left = '50%'; menu.style.transform = 'translateX(-50%)'; }
   anchorWrap.classList.add('au-popanchor');
-  openPop(anchorWrap, button, menu, menu.querySelector('.au-kindrow:not([aria-disabled])'));
+  openPop(anchorWrap, button, menu, menu.querySelector('[role="menuitem"]:not([aria-disabled])'));
 }
 
 function stepSummary(s) {
@@ -1127,7 +1158,8 @@ function stepCard(s, i) {
     on: { input: function() { s.name = this.value; changed(); } } });
   var chips = h('span', { class: 'au-schips' });
   if (s.kind !== 'condition' && s.peer) add(chips, h('span', { class: 'au-pchip', title: 'Runs on ' + peerName(s.peer) }, ic('peer'), peerName(s.peer)));
-  if (s.kind !== 'condition' && s.when) add(chips, h('span', { class: 'au-pchip au-cchip', title: 'Only if ' + s.when }, ic('branch'), 'only if ' + s.when));
+  var whenText = EDIT.mode === 'simple' && wholeTemplate(s.when) ? plainPath(wholeTemplate(s.when)) : s.when;
+  if (s.kind !== 'condition' && s.when) add(chips, h('span', { class: 'au-pchip au-cchip', title: 'Only if ' + s.when }, ic('branch'), 'only if ' + whenText));
   var more = iconBtn('more', 'Step ' + (i + 1) + ' menu', function(e) {
     e.stopPropagation();
     var steps = EDIT.rec.steps;
@@ -1150,12 +1182,18 @@ function stepCard(s, i) {
     h('div', { class: 'au-step-head' },
       h('span', { class: 'au-num', 'aria-hidden': 'true' }, String(i + 1)),
       ic(KIND[s.kind].icon, 'au-kind'), name, key(s.id), chips,
-      h('span', { class: 'au-step-tools' }, caret, more)));
-  if (!open) add(card, h('div', { class: 'au-step-sum', title: stepSummary(s) }, stepSummary(s)));
+      h('span', { class: 'au-step-tools' }, recipeState() ? null : [tryButton(s), caret, more])));
+  var sum = EDIT.mode === 'simple' ? plainSummary(s) : stepSummary(s);
+  if (!open) add(card, h('div', { class: 'au-step-sum' + (EDIT.mode === 'simple' ? ' au-step-sum-plain' : ''), title: sum }, sum));
   probs.forEach(function(p) { add(card, h('div', { class: 'au-step-err', role: 'alert' }, p)); });
+  if (!recipeState()) add(card, tryResult(s));
   if (open) {
-    add(card, h('div', { class: 'au-step-body au-stack' }, stepForm(s, i)));
-    if (s.kind !== 'condition') add(card, stepOptions(s, i));
+    add(card, stepDetails(s));
+    FIELD_CTX = { step: s };
+    try {
+      add(card, h('div', { class: 'au-step-body au-stack' }, stepForm(s, i)));
+      if (s.kind !== 'condition') add(card, stepOptions(s, i));
+    } finally { FIELD_CTX = null; }
   }
   return card;
 }
@@ -1251,6 +1289,7 @@ function tplWrap(input, sources) {
     // Ctrl/Cmd + Space opens the picker from the keyboard too.
     if ((e.ctrlKey || e.metaKey) && e.key === ' ') { e.preventDefault(); b.click(); }
   });
+  if (input.tagName === 'INPUT') chipFor(wrap, input, b);
   return wrap;
 }
 function short(v) {
@@ -1263,10 +1302,14 @@ function flatten(obj, prefix, out, depth) {
   Object.keys(obj).forEach(function(k) {
     if (!/^[A-Za-z0-9_-]+$/.test(k)) return;
     var v = obj[k], p = prefix + '.' + k;
-    out.push({ path: p, hint: Array.isArray(v) ? 'list of ' + v.length : (v && typeof v === 'object') ? 'object' : short(v) });
+    out.push({ path: p, hint: Array.isArray(v) ? (v.length ? 'list of ' + v.length : 'empty list') : (v && typeof v === 'object') ? 'object' : v === null ? 'nothing' : short(v) });
     if (depth > 1 && v && typeof v === 'object' && !Array.isArray(v)) flatten(v, p, out, depth - 1);
   });
 }
+var ACTION_OUTPUT = {
+  zip: ['ok', 'path', 'bytes', 'files'], browse: ['path', 'folders', 'files', 'more'], disks: ['any_over', 'none_over', 'over', 'disks'],
+  check_site: ['up', 'down', 'http_status', 'ms', 'error'], peer_online: ['online', 'offline', 'name']
+};
 var KNOWN_OUTPUT = {
   script: ['stdout', 'stderr', 'exit_code', 'timed_out'],
   http: ['http_status', 'json', 'body_text', 'headers'],
@@ -1277,14 +1320,18 @@ var KNOWN_OUTPUT = {
 function stepFields(s) {
   var base = 'steps.' + s.id;
   var lr = EDIT.lastRun && (EDIT.lastRun.steps || []).filter(function(x) { return x.id === s.id; })[0];
+  if (lr && lr.status === 'skipped' && !lr.output) lr = null;
   var out = [
-    { path: base + '.ok', hint: lr ? short(lr.status === 'ok') : 'true or false' },
-    { path: base + '.ms', hint: lr ? short(lr.ms) : 'milliseconds' },
-    { path: base + '.error', hint: lr ? short(lr.error) : 'text or null' }
+    { path: base + '.ok', hint: lr ? (lr.status === 'ok' ? 'yes' : 'no') : 'not tried yet', dim: !lr },
+    { path: base + '.ms', hint: lr ? duration(lr.ms) : 'not tried yet', dim: !lr },
+    { path: base + '.error', hint: lr ? (lr.error ? short(lr.error) : 'none') : 'not tried yet', dim: !lr }
   ];
+  var p = s.params || {};
+  var known = s.kind === 'command' && p.lib === 'automations' && p.ctl === 'actions' ? ACTION_OUTPUT[p.cmd] : null;
   if (lr && lr.output && typeof lr.output === 'object') flatten(lr.output, base + '.output', out, 2);
-  else if (s.kind === 'command') out.push({ path: base + '.output', hint: 'the command’s reply' });
-  else KNOWN_OUTPUT[s.kind].forEach(function(k) { out.push({ path: base + '.output.' + k, hint: '' }); });
+  else if (known) known.forEach(function(k) { out.push({ path: base + '.output.' + k, hint: 'not tried yet', dim: true }); });
+  else if (s.kind === 'command') out.push({ path: base + '.output', hint: 'the command’s reply', dim: true });
+  else KNOWN_OUTPUT[s.kind].forEach(function(k) { out.push({ path: base + '.output.' + k, hint: 'not tried yet', dim: true }); });
   return out;
 }
 function sourcesFor(i) {
@@ -1302,8 +1349,10 @@ function sourcesFor(i) {
       if (lt && lt.data && typeof lt.data === 'object') flatten(lt.data, 'trigger.data', trig, 1);
     } else trig = [{ path: 'trigger.data', hint: 'what Run now was given' }];
     groups.push({ title: 'Trigger', items: dedupe(trig) });
+    var lr = EDIT.lastRun;
+    var fresh = lr ? ((lr.trigger && lr.trigger.test ? 'tried ' : 'last run ') + relTime(lr.started)) : 'not tried yet';
     EDIT.rec.steps.slice(0, i).forEach(function(s, k) {
-      groups.push({ title: 'Step ' + (k + 1) + ' · ' + (s.name || KIND[s.kind].label), items: stepFields(s) });
+      groups.push({ title: (k + 1) + ' · ' + (s.name || KIND[s.kind].label) + ' — ' + fresh, items: stepFields(s) });
     });
     groups.push({ title: 'Run', items: [{ path: 'run.id', hint: '' }, { path: 'automation.name', hint: short(EDIT.rec.name) }] });
     var creds = ((STATE.vault && STATE.vault.entries) || []).map(function(e) { return { path: 'secret:' + e.name, hint: e.kind }; });
@@ -1321,7 +1370,7 @@ function openPicker(wrap, input, b, sources, sel) {
   var list = h('div', { class: 'au-tpllist', role: 'listbox', id: lid, 'aria-label': 'Fields' });
   var pop = h('div', { class: 'au-pop au-tplpick', role: 'dialog', 'aria-label': 'Insert a field' },
     h('div', { class: 'au-tplsearch' }, ic('search'), search), list,
-    h('div', { class: 'au-tplfoot au-hint' }, '↑ ↓ move · Enter inserts at the caret · Esc closes'));
+    h('div', { class: 'au-tplfoot au-hint' }, '↑ ↓ move · Enter inserts · Esc closes. Values are from the last try or run.'));
   var rows = [], cur = 0;
   function hl(i) {
     if (!rows.length) return;
@@ -1334,12 +1383,13 @@ function openPicker(wrap, input, b, sources, sel) {
     var q = search.value.trim().toLowerCase();
     clear(list); rows = [];
     groups.forEach(function(g) {
-      var m = g.items.filter(function(it) { return !q || it.path.toLowerCase().indexOf(q) !== -1; });
+      var m = g.items.filter(function(it) { return !q || it.path.toLowerCase().indexOf(q) !== -1 || fieldLabel(it.path).toLowerCase().indexOf(q) !== -1; });
       if (!m.length) return;
       add(list, h('div', { class: 'au-tplgrp', role: 'presentation' }, g.title));
       m.forEach(function(it) {
-        var row = h('div', { class: 'au-tplrow', role: 'option', id: lid + '-' + rows.length, on: { mousedown: function(e) { e.preventDefault(); pick(it.path); } } },
-          h('code', null, it.path), h('span', null, it.hint || ''));
+        var row = h('div', { class: 'au-tplrow', role: 'option', id: lid + '-' + rows.length, dataset: { path: it.path }, on: { mousedown: function(e) { e.preventDefault(); pick(it.path); } } },
+          h('span', { class: 'au-tplname' }, h('span', { class: 'au-tplname-t' }, fieldLabel(it.path)), key(it.path)),
+          h('span', { class: 'au-tplval' + (it.dim ? ' au-tplval-dim' : ''), title: it.hint || '' }, it.hint || ''));
         rows.push(row); add(list, row);
       });
     });
@@ -1355,12 +1405,13 @@ function openPicker(wrap, input, b, sources, sel) {
     input.setSelectionRange(s + text.length, s + text.length);
     sel.s = sel.e = null;
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (wrap.syncChip) wrap.syncChip(true);
   }
   search.addEventListener('input', draw);
   search.addEventListener('keydown', function(e) {
     if (e.key === 'ArrowDown') { e.preventDefault(); hl(cur + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); hl(cur - 1); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (rows[cur]) pick(rows[cur].querySelector('code').textContent); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[cur]) pick(rows[cur].dataset.path); }
     else if (e.key === 'Tab') { closePop(); }
   });
   pop.style.top = (input.offsetTop + input.offsetHeight + 6) + 'px';
@@ -1425,6 +1476,7 @@ function findCommand(p) {
   return ((STATE.catalog && STATE.catalog.commands) || []).filter(function(c) { return c.lib === p.lib && c.ctl === p.ctl && c.cmd === p.cmd; })[0];
 }
 function commandForm(s, i) {
+  if (EDIT.mode === 'simple' && isAction(s)) return actionForm(s, i);
   var p = s.params; if (!p.params) p.params = {};
   var cur = findCommand(p);
   var id = 'au-cmd-' + s.id;
@@ -1494,8 +1546,8 @@ function commandForm(s, i) {
         });
       }
       grid.appendChild(h('div', { class: 'au-field' },
-        h('label', { class: 'au-lbl au-lbl-param', for: fid }, x.name, h('span', { class: 'au-lbl-opt' }, x.type), key('params.' + x.name)),
-        ctl));
+        h('label', { class: 'au-lbl au-lbl-param', for: fid }, x.name, h('span', { class: 'au-lbl-opt' }, x.type)),
+        ctl, detBlock('params.' + x.name, null)));
     });
     out.push(grid);
   }
@@ -2518,6 +2570,894 @@ function serverDialog(sv) {
           reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
         });
       } }] });
+}
+
+// ---------------------------------------------------------------- the beginner flow (7-BEGINNER)
+// New automations start from a sentence ("When ___, then ___") or a recipe
+// with blanks; each step can be tried on its own; values read as plain words.
+// Everything here works with no AI: the Agent app adds nothing to it.
+
+// Plain names for output fields (automations.describe uses the same words).
+var FIELD_LABELS = {
+  ok: 'Worked', ms: 'Took', error: 'Error', stdout: 'Output text', stderr: 'Errors text', exit_code: 'Exit code',
+  timed_out: 'Ran out of time', http_status: 'Answer', json: 'Answer data', body_text: 'Answer text', headers: 'Answer headers',
+  up: 'Is up', down: 'Is down', online: 'Is online', offline: 'Is offline', any_over: 'A disk is over the limit',
+  none_over: 'No disk is over the limit', over: 'Disks over the limit', disks: 'Disks', warn_percent: 'Warning level',
+  value: 'Value', path: 'Path', bytes: 'Size in bytes', files: 'Files', folders: 'Folders', skipped: 'Skipped',
+  name: 'Name', parent: 'Folder above', more: 'More than shown', structured: 'Tool answer', text: 'Text', content: 'Content',
+  at: 'When it started', data: 'Data', body: 'Body', query: 'Address parameters', method: 'Method'
+};
+function fieldLabel(path) {
+  path = String(path);
+  if (/^secret:/.test(path)) return 'Credential ' + path.slice(7);
+  if (path === 'run.id') return 'This run’s id';
+  if (path === 'automation.name') return 'This automation’s name';
+  if (/^steps\.[^.]+\.error$/.test(path)) return 'Step error';
+  if (/\.output\.error$/.test(path)) return 'Problem';
+  if (/\.output\.ms$/.test(path)) return 'Answer time';
+  var parts = path.split('.'), last = parts[parts.length - 1];
+  return FIELD_LABELS[last] || last.replace(/_/g, ' ');
+}
+// "Open my website › Answer" for steps.s1.output.http_status
+function plainPath(path) {
+  var m = /^steps\.([^.]+)\./.exec(path);
+  if (m && EDIT) {
+    var s = EDIT.rec.steps.filter(function(x) { return x.id === m[1]; })[0];
+    return (s ? (s.name || KIND[s.kind].label) : 'Step ' + m[1]) + ' › ' + fieldLabel(path);
+  }
+  if (/^trigger\./.test(path)) return 'Trigger › ' + fieldLabel(path);
+  return fieldLabel(path);
+}
+// The path when a value is exactly one template, else null.
+function wholeTemplate(v) {
+  var m = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/.exec(typeof v === 'string' ? v : '');
+  return m ? m[1] : null;
+}
+function showValue(v) {
+  if (v === undefined) return '';
+  if (v === null) return 'nothing';
+  if (typeof v === 'string') return v;
+  return JSON.stringify(v);
+}
+
+// ---- moments (triggers) and goals (steps), in plain words
+
+var MOMENTS = [
+  { kind: 'schedule', icon: 'clock', label: 'At a time I choose', desc: 'Every night at 2:00, every Monday, every 15 minutes…',
+    make: function() { return { kind: 'schedule', every: { n: 1, unit: 'days' }, at: '09:00' }; } },
+  { kind: 'manual', icon: 'hand', label: 'When I press a button', desc: 'It waits until you run it yourself.',
+    make: function() { return { kind: 'manual' }; } },
+  { kind: 'event', icon: 'bolt', label: 'When something happens in Newbound', desc: 'Another app says so, for example a camera saw motion.',
+    make: function() { return { kind: 'event', app: '', event: '', match: {} }; } },
+  { kind: 'webhook', icon: 'link', label: 'When another program calls a web address', desc: 'For services that can “ping” a link, like a form or a shop.',
+    make: function() { return { kind: 'webhook' }; } }
+];
+
+function hasCommand(lib, ctl, cmd) {
+  return ((STATE.catalog && STATE.catalog.commands) || []).some(function(c) { return c.lib === lib && c.ctl === ctl && c.cmd === cmd; });
+}
+function connectorLibs() {
+  var seen = {};
+  ((STATE.catalog && STATE.catalog.commands) || []).forEach(function(c) { if (/^conn_/.test(c.lib)) seen[c.lib] = 1; });
+  return Object.keys(seen).sort();
+}
+function actionStep(cmd, params, name) {
+  var s = newStep('command');
+  s.name = name;
+  s.params = { lib: 'automations', ctl: 'actions', cmd: cmd, params: params };
+  return s;
+}
+// A chat message: Slack and Teams read "text", Discord reads "content".
+function chatStep(text, url, name) {
+  var s = newStep('http');
+  s.name = name || 'Post to a chat';
+  s.params = { method: 'POST', url: url || '', headers: {}, query: {}, json: { text: text || '', content: text || '' } };
+  return s;
+}
+function needsAction(cmd) { return hasCommand('automations', 'actions', cmd) ? null : 'This instance’s Automations is too old for this. Update it.'; }
+var GOALS = [
+  { group: 'Tell someone', id: 'chat', icon: 'chat', label: 'Post to a chat', desc: 'Slack, Discord, Teams or any chat with a webhook address.',
+    make: function() { return chatStep(''); } },
+  { group: 'Files', id: 'zip', icon: 'zip', label: 'Zip a folder', desc: 'On this machine or another one.',
+    avail: function() { return needsAction('zip'); }, make: function() { return actionStep('zip', { srcdir: '', destfile: '' }, 'Zip a folder'); } },
+  { group: 'Files', id: 'browse', icon: 'folder', label: 'List a folder', desc: 'Use the names of its files in the next steps.',
+    avail: function() { return needsAction('browse'); }, make: function() { return actionStep('browse', { path: '' }, 'List a folder'); } },
+  { group: 'My machines', id: 'disks', icon: 'disk', label: 'Check disk space', desc: 'How full each disk is, in percent.',
+    avail: function() { return needsAction('disks'); }, make: function() { return actionStep('disks', { warn_percent: 90 }, 'Check disk space'); } },
+  { group: 'My machines', id: 'online', icon: 'peer', label: 'Is a machine online?', desc: 'Yes or no, right now.',
+    avail: function() { return needsAction('peer_online'); }, make: function() { return actionStep('peer_online', { peer: '' }, 'Is a machine online?'); } },
+  { group: 'My machines', id: 'script', icon: 'term', label: 'Run a script', desc: 'A shell or Python script, here or on another machine.',
+    make: function() { var s = newStep('script'); s.name = 'Run a script'; return s; } },
+  { group: 'The web', id: 'site', icon: 'globe', label: 'Check a website', desc: 'Did it answer, how fast, with which code.',
+    avail: function() { return needsAction('check_site'); }, make: function() { return actionStep('check_site', { url: '', timeout_secs: 10 }, 'Check a website'); } },
+  { group: 'The web', id: 'http', icon: 'link', label: 'Call a web address', desc: 'GET or POST, with JSON or a form.',
+    make: function() { var s = newStep('http'); s.name = 'Call a web address'; return s; } },
+  { group: 'The web', id: 'app', icon: 'plug', label: 'Use a connected app', desc: 'An app you added on the Connections tab.',
+    avail: function() { return connectorLibs().length || (STATE.servers || []).length ? null : 'connections-none'; },
+    make: function() {
+      if (!connectorLibs().length) { var m = newStep('mcp'); m.name = 'Use a connected app'; return m; }
+      var c = newStep('command'); c.name = 'Use a connected app'; c.params.lib = connectorLibs()[0]; return c;
+    } },
+  { group: 'Decide', id: 'cond', icon: 'branch', label: 'Only continue if…', desc: 'Stop here unless something is true, like “the site is down”.',
+    make: function() { var s = newStep('condition'); s.name = 'Only continue if…'; return s; } }
+];
+var OWN_KINDS = ['command', 'script', 'http', 'mcp'];
+
+// The goal menu (Add step everywhere, and "what to do" on the start screen).
+// onPick(step) gets a new step; the raw kinds sit in "Build your own".
+function goalMenuBody(onPick) {
+  var body = h('div', { class: 'au-goals' });
+  var grid = h('div', { class: 'au-goalgrid' });
+  var groups = [];
+  GOALS.forEach(function(g) { if (groups.indexOf(g.group) === -1) groups.push(g.group); });
+  groups.forEach(function(name) {
+    var sec = h('div', { class: 'au-goalsec' + (name === 'Decide' ? ' au-goalsec-wide' : '') }, h('div', { class: 'au-goallbl' }, name));
+    GOALS.filter(function(g) { return g.group === name; }).forEach(function(g) {
+      var why = g.avail ? g.avail() : null;
+      var d;
+      if (why === 'connections-none') d = h('span', { class: 'au-kd' }, 'No connected apps yet. Add one on the ', h('a', { href: '#connections', on: { click: function(e) { e.stopPropagation(); closePop(); } } }, 'Connections'), ' tab.');
+      else if (why) d = h('span', { class: 'au-kd' }, why);
+      else d = h('span', { class: 'au-kd' }, g.desc);
+      add(sec, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow au-goal', 'aria-disabled': why ? 'true' : null, dataset: { goal: g.id },
+        on: { click: function(e) { if (why) { e.preventDefault(); return; } onPick(g.make(), g); } } },
+        ic(g.icon), h('span', null, h('span', { class: 'au-kt' }, g.label), d)));
+    });
+    add(grid, sec);
+  });
+  add(body, grid);
+  var own = h('div', { class: 'au-own' }, h('span', { class: 'au-own-lbl' }, 'Build your own:'));
+  OWN_KINDS.forEach(function(kind) {
+    var why = kindAvailable(kind);
+    add(own, h('button', { type: 'button', role: 'menuitem', class: 'au-btn au-btn-sm au-outline au-ownbtn', 'aria-disabled': why ? 'true' : null,
+      title: why === 'mcp-none' ? 'No MCP servers yet. Add one in Connections.' : why || KIND[kind].desc,
+      on: { click: function(e) { if (why) { e.preventDefault(); return; } onPick(newStep(kind), null); } } }, ic(KIND[kind].icon), KIND[kind].label, key(kind)));
+  });
+  add(body, own);
+  body.addEventListener('keydown', function(e) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    var items = [].slice.call(body.querySelectorAll('[role="menuitem"]:not([aria-disabled])'));
+    var i = items.indexOf(document.activeElement);
+    if (i === -1) return;
+    e.preventDefault();
+    var fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+    items[(i + (fwd ? 1 : -1) + items.length) % items.length].focus();
+  });
+  return body;
+}
+
+// ---- the start screen (#new, and the empty state)
+
+var START = { moment: null, goal: null, open: null };
+function renderStart(view, empty) {
+  clear(view);
+  var page = h('div', { class: 'au-start' });
+  add(page, h('div', { class: 'au-start-top' },
+    empty ? null : iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back'),
+    h('div', { class: 'au-start-hl' },
+      h('h2', { class: 'au-h1' }, 'What should happen?'),
+      h('p', { class: 'au-desc' }, (empty ? 'No automations yet. ' : '') + 'Pick a moment and something to do. You can add more steps after.'))));
+  var mom = START.moment ? MOMENTS.filter(function(m) { return m.kind === START.moment; })[0] : null;
+  var goal = START.goal ? GOALS.filter(function(g) { return g.id === START.goal; })[0] : null;
+  function blank(which, filled, icon, empty, label) {
+    var open = START.open === which;
+    return h('button', { type: 'button', class: 'au-bl' + (filled ? '' : ' au-bl-empty') + (open ? ' au-bl-open' : ''), 'aria-expanded': open ? 'true' : 'false',
+      'aria-label': label + ': ' + (filled || empty), on: { click: function() { START.open = open ? null : which; renderStart(view, empty_); } } },
+      ic(icon), filled || empty, ic('chev', 'au-bl-chev'));
+  }
+  var empty_ = empty;
+  var sentence = h('div', { class: 'au-sentence' },
+    h('span', { class: 'au-word' }, 'When'), ' ',
+    blank('moment', mom && mom.label.replace(/^When /, '').replace(/^At /, 'at '), mom ? mom.icon : 'clock', 'choose a moment', 'When'),
+    h('span', { class: 'au-word' }, ', then'), ' ',
+    blank('goal', goal && goal.label.charAt(0).toLowerCase() + goal.label.slice(1), goal ? goal.icon : 'hand', 'choose what to do', 'Then'));
+  var card = h('div', { class: 'au-card au-start-card' }, sentence);
+  if (START.open === 'moment') {
+    var list = h('div', { class: 'au-optlist', role: 'menu', 'aria-label': 'Moments' }, h('div', { class: 'au-goallbl' }, 'A moment'));
+    MOMENTS.forEach(function(m) {
+      add(list, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow' + (START.moment === m.kind ? ' au-hl' : ''),
+        on: { click: function() { START.moment = m.kind; START.open = START.goal ? null : 'goal'; afterPick(); } } },
+        ic(m.icon), h('span', null, h('span', { class: 'au-kt' }, m.label, key(m.kind)), h('span', { class: 'au-kd' }, m.desc))));
+    });
+    add(card, list);
+  } else if (START.open === 'goal') {
+    add(card, h('div', { class: 'au-optlist' }, goalMenuBody(function(step, g) {
+      START.goal = g ? g.id : null;
+      START.pending = step;
+      START.open = START.moment ? null : 'moment';
+      afterPick();
+    })));
+  }
+  add(page, card);
+  function afterPick() {
+    if (START.moment && (START.goal || START.pending)) {
+      var m = MOMENTS.filter(function(x) { return x.kind === START.moment; })[0];
+      var step = START.pending || GOALS.filter(function(g) { return g.id === START.goal; })[0].make();
+      step.id = 's1';
+      var rec = blankAutomation();
+      rec.name = step.name || 'New automation';
+      rec.trigger = m.make();
+      rec.steps = [step];
+      START = { moment: null, goal: null, open: null };
+      STATE.draft = { rec: rec, mode: 'simple' };
+      go('#new/draft');
+      return;
+    }
+    renderStart(view, empty_);
+    var first = view.querySelector('.au-optlist [role="menuitem"]:not([aria-disabled])');
+    if (first) first.focus();
+  }
+  add(page, h('div', { class: 'au-recipes-head' }, h('div', { class: 'au-sec-lbl' }, 'Or start from a recipe')));
+  add(page, h('div', { class: 'au-starters au-recipes' }, RECIPES.map(function(r) {
+    var why = r.avail ? r.avail() : null;
+    return h('button', { type: 'button', class: 'au-starter au-recipe', 'aria-disabled': why ? 'true' : null, title: why || null,
+      on: { click: function() { if (!why) go('#new/r-' + r.id); } } },
+      h('span', { class: 'au-starter-ic' }, ic(r.icon)), h('span', { class: 'au-starter-t' }, r.title),
+      h('span', { class: 'au-recipe-d' }, why || r.desc), h('span', { class: 'au-starter-m au-hint' }, r.uses));
+  })));
+  add(page, h('div', { class: 'au-scratch' }, h('span', null, 'Done this before?'),
+    btn('Open the full editor', 'au-outline', function() { go('#new/full'); })));
+  add(view, page);
+}
+
+// ---- recipes: a sentence with blanks; each blank is one field of a normal step
+
+function machineList() { return starterMachines(); }   // [{id|null, name}]
+function machineNames(ids) {
+  return (ids || []).map(function(id) { return id ? peerName(id) : 'this machine'; }).join(', ');
+}
+function chatTarget(v) { return v && v.secret ? '{{secret:' + v.secret + '}}' : (v && v.url) || ''; }
+function chatName(v) { return v && v.secret ? v.secret : v && v.url ? hostOf(v.url) : ''; }
+function hostOf(u) { var m = /^[a-z]+:\/\/([^/?#]+)/i.exec(u || ''); return m ? m[1] : u; }
+function everyText(v) {
+  if (!v) return '';
+  var one = v.unit.replace(/s$/, '');
+  return v.n === 1 ? one : v.n + ' ' + v.unit;
+}
+function timeText(t) { var m = /^0?(\d+):(\d\d)$/.exec(t || ''); return m ? m[1] + ':' + m[2] : t; }
+function joinPath(dir, file) { var sep = dir.indexOf('\\') !== -1 && dir.indexOf('/') === -1 ? '\\' : '/'; return dir.replace(/[\\/]+$/, '') + sep + file; }
+function lastSeg(p) { var s = String(p || '').replace(/[\\/]+$/, ''); return s.split(/[\\/]/).pop() || s; }
+function schedTrigger(every, at) {
+  var t = { kind: 'schedule', every: { n: every.n, unit: every.unit } };
+  if ((every.unit === 'days' || every.unit === 'weeks') && at) t.at = at;
+  return t;
+}
+
+var RECIPES = [
+  { id: 'backup', icon: 'zip', title: 'Back up a folder every night', desc: 'Zip a folder and keep the copy somewhere safe.', uses: 'Schedule · actions.zip',
+    avail: function() { return needsAction('zip'); },
+    values: function() { return { every: { n: 1, unit: 'days' }, at: '02:00', folder: null, where: null, fail: null, chat: null }; },
+    blanks: function(v) {
+      var b = [{ id: 'every', kind: 'every', empty: 'how often' }, { id: 'folder', kind: 'folder', empty: 'choose a folder' },
+        { id: 'where', kind: 'folder', empty: 'choose where' }, { id: 'fail', kind: 'choice', empty: 'what if it fails',
+          options: [['chat', 'post to a chat if it fails'], ['runs', 'just mark it failed']] }];
+      if (v.every && (v.every.unit === 'days' || v.every.unit === 'weeks')) b.splice(1, 0, { id: 'at', kind: 'time', empty: 'what time' });
+      if (v.fail === 'chat') b.push({ id: 'chat', kind: 'chat', empty: 'which chat' });
+      return b;
+    },
+    say: function(v) {
+      var out = ['Every', ' ', 'every'];
+      if (v.every && (v.every.unit === 'days' || v.every.unit === 'weeks')) out.push(' at ', 'at');
+      out.push(', zip ', 'folder', ' into ', 'where', ', and ', 'fail');
+      if (v.fail === 'chat') out.push(' in ', 'chat');
+      out.push('.');
+      return out;
+    },
+    build: function(v) {
+      var rec = blankAutomation();
+      rec.name = v.folder ? 'Back up ' + lastSeg(v.folder) : 'Back up a folder';
+      rec.trigger = schedTrigger(v.every, v.at);
+      var s = actionStep('zip', { srcdir: v.folder || '', destfile: v.where ? joinPath(v.where, 'backup-{{run.id}}.zip') : '' }, v.folder ? 'Zip ' + lastSeg(v.folder) : 'Zip the folder');
+      s.id = 's1'; s.timeout_secs = 3600;
+      rec.steps = [s];
+      rec.timeout_secs = 7200;
+      var companion = v.fail === 'chat' ? { name: rec.name + ': tell me it failed', trigger: { kind: 'manual' },
+        steps: [Object.assign(chatStep(rec.name + ' failed: {{trigger.data.error}}', chatTarget(v.chat), 'Post to ' + (chatName(v.chat) || 'the chat')), { id: 's1' })] } : null;
+      return { rec: rec, companion: companion };
+    } },
+  { id: 'disks', icon: 'disk', title: 'Warn me when a disk is almost full', desc: 'Checks every machine you pick, once an hour.', uses: 'Schedule · actions.disks · HTTP',
+    avail: function() { return needsAction('disks'); },
+    values: function() { return { every: { n: 1, unit: 'hours' }, machines: [null], percent: 90, chat: null }; },
+    blanks: function() { return [{ id: 'every', kind: 'every', empty: 'how often' }, { id: 'machines', kind: 'machines', empty: 'which machines' },
+      { id: 'percent', kind: 'number', empty: 'how full', min: 1, max: 100 }, { id: 'chat', kind: 'chat', empty: 'which chat' }]; },
+    say: function() { return ['Every', ' ', 'every', ', check the disks on ', 'machines', '; if one is over ', 'percent', ' %, post to ', 'chat', '.']; },
+    build: function(v) {
+      var rec = blankAutomation();
+      rec.name = 'Disk space warning';
+      rec.trigger = schedTrigger(v.every);
+      var steps = [];
+      (v.machines || []).forEach(function(m) {
+        var check = actionStep('disks', { warn_percent: v.percent || 90 }, 'Check the disks on ' + (m ? peerName(m) : 'this machine'));
+        check.id = 's' + (steps.length + 1); check.peer = m; check.continue_on_error = true;
+        steps.push(check);
+        var tell = chatStep((m ? peerName(m) : 'This machine') + ': {{steps.' + check.id + '.output.over}} over ' + (v.percent || 90) + ' %.', chatTarget(v.chat),
+          'Tell me about ' + (m ? peerName(m) : 'this machine'));
+        tell.id = 's' + (steps.length + 1); tell.when = '{{steps.' + check.id + '.output.any_over}}'; tell.continue_on_error = true;
+        steps.push(tell);
+      });
+      rec.steps = steps;
+      return { rec: rec };
+    } },
+  { id: 'site', icon: 'globe', title: 'Tell me if my website goes down', desc: 'Opens your site every few minutes and posts to a chat if it fails.', uses: 'Schedule · actions.check_site · Condition · HTTP',
+    avail: function() { return needsAction('check_site'); },
+    values: function() { return { every: { n: 5, unit: 'minutes' }, url: '', chat: null }; },
+    blanks: function() { return [{ id: 'every', kind: 'every', empty: 'how often' }, { id: 'url', kind: 'url', empty: 'which address' }, { id: 'chat', kind: 'chat', empty: 'which chat' }]; },
+    say: function() { return ['Every', ' ', 'every', ', open ', 'url', '; if it’s down, post to ', 'chat', '.']; },
+    build: function(v) {
+      var rec = blankAutomation();
+      rec.name = v.url ? 'Watch ' + hostOf(v.url) : 'Website watch';
+      rec.trigger = schedTrigger(v.every);
+      var a = actionStep('check_site', { url: v.url || '', timeout_secs: 10 }, v.url ? 'Open ' + hostOf(v.url) : 'Open my website'); a.id = 's1';
+      var c = newStep('condition'); c.id = 's2'; c.name = 'Only if it’s down'; c.when = '{{steps.s1.output.down}}';
+      var t = chatStep((v.url || 'The website') + ' is down.', chatTarget(v.chat), 'Post to ' + (chatName(v.chat) || 'the chat')); t.id = 's3';
+      rec.steps = [a, c, t];
+      return { rec: rec };
+    } },
+  { id: 'form', icon: 'chat', title: 'Post to a chat when a form is sent', desc: 'Your form calls a link; the message lands in your chat.', uses: 'Webhook · HTTP',
+    values: function() { return { message: 'New form: {{trigger.body}}', chat: null }; },
+    blanks: function() { return [{ id: 'message', kind: 'text', empty: 'the message' }, { id: 'chat', kind: 'chat', empty: 'which chat' }]; },
+    say: function() { return ['When a form calls this automation’s web address, post ', 'message', ' to ', 'chat', '.']; },
+    build: function(v) {
+      var rec = blankAutomation();
+      rec.name = 'Form to chat';
+      rec.trigger = { kind: 'webhook' };
+      var t = chatStep(v.message || '', chatTarget(v.chat), 'Post to ' + (chatName(v.chat) || 'the chat')); t.id = 's1';
+      rec.steps = [t];
+      return { rec: rec };
+    } },
+  { id: 'offline', icon: 'peer', title: 'Tell me when a machine goes offline', desc: 'Checks one of your machines every few minutes.', uses: 'Schedule · actions.peer_online · Condition · HTTP',
+    avail: function() { return needsAction('peer_online'); },
+    values: function() { return { every: { n: 5, unit: 'minutes' }, machine: undefined, chat: null }; },
+    blanks: function() { return [{ id: 'every', kind: 'every', empty: 'how often' }, { id: 'machine', kind: 'machine', empty: 'which machine', peersOnly: true }, { id: 'chat', kind: 'chat', empty: 'which chat' }]; },
+    say: function() { return ['Every', ' ', 'every', ', check ', 'machine', '; if it’s offline, post to ', 'chat', '.']; },
+    build: function(v) {
+      var rec = blankAutomation();
+      var nm = v.machine ? peerName(v.machine) : 'a machine';
+      rec.name = 'Is ' + nm + ' online?';
+      rec.trigger = schedTrigger(v.every);
+      var a = actionStep('peer_online', { peer: v.machine || '' }, 'Check ' + nm); a.id = 's1';
+      var c = newStep('condition'); c.id = 's2'; c.name = 'Only if it’s offline'; c.when = '{{steps.s1.output.offline}}';
+      var t = chatStep(nm + ' is offline.', chatTarget(v.chat), 'Post to ' + (chatName(v.chat) || 'the chat')); t.id = 's3';
+      rec.steps = [a, c, t];
+      return { rec: rec };
+    } },
+  { id: 'all', icon: 'term', title: 'Do the same thing on all my machines', desc: 'Run one script on each machine and see who succeeded.', uses: 'Manual · Script on each machine',
+    values: function() { return { script: '', machines: [null] }; },
+    blanks: function() { return [{ id: 'script', kind: 'script', empty: 'a script' }, { id: 'machines', kind: 'machines', empty: 'which machines' }]; },
+    say: function() { return ['When I press Run, run ', 'script', ' on ', 'machines', '.']; },
+    build: function(v) {
+      var rec = blankAutomation();
+      rec.name = 'On all my machines';
+      rec.trigger = { kind: 'manual' };
+      rec.steps = (v.machines || []).map(function(m, i) {
+        var s = newStep('script'); s.id = 's' + (i + 1); s.peer = m; s.continue_on_error = true; s.timeout_secs = 600;
+        s.name = 'Run it on ' + (m ? peerName(m) : 'this machine');
+        s.params = { shell: '', script: v.script || '', cwd: '', env: {} };
+        return s;
+      });
+      return { rec: rec };
+    } }
+];
+function recipeById(id) { return RECIPES.filter(function(r) { return r.id === id; })[0]; }
+function blankFilled(b, v) {
+  var x = v[b.id];
+  if (b.kind === 'machines') return Array.isArray(x) && x.length > 0;
+  if (b.kind === 'machine') return x !== undefined;
+  if (b.kind === 'chat') return !!(x && (x.url || x.secret));
+  return x !== null && x !== undefined && x !== '';
+}
+function blankText(b, v) {
+  var x = v[b.id];
+  switch (b.kind) {
+    case 'every': return everyText(x);
+    case 'time': return timeText(x);
+    case 'folder': return lastSeg(x) || x;
+    case 'machines': return machineNames(x);
+    case 'machine': return x ? peerName(x) : 'this machine';
+    case 'number': return String(x);
+    case 'chat': return chatName(x);
+    case 'choice': return ((b.options || []).filter(function(o) { return o[0] === x; })[0] || [x, x])[1];
+    case 'script': { var l = String(x || '').split('\n').filter(function(t) { return t.trim(); })[0] || ''; return l.length > 28 ? l.slice(0, 27) + '…' : l; }
+    case 'url': return hostOf(x) || x;
+    default: { var s = String(x); return s.length > 34 ? s.slice(0, 33) + '…' : s; }
+  }
+}
+function recipeState() { return EDIT && EDIT.recipe; }
+function blanksLeft() {
+  var R = recipeState(); if (!R) return 0;
+  return R.def.blanks(R.values).filter(function(b) { return !blankFilled(b, R.values); }).length;
+}
+// Rebuild the record from the blanks (the name stays if the person changed it).
+function rebuildRecipe() {
+  var R = recipeState(); if (!R) return;
+  var out = R.def.build(R.values);
+  var keepName = R.autoName !== undefined && EDIT.rec.name !== R.autoName ? EDIT.rec.name : null;
+  R.autoName = out.rec.name;
+  out.rec.name = keepName || out.rec.name;
+  EDIT.rec = Object.assign(blankAutomation(), out.rec);
+  R.companion = out.companion || null;
+  changed();
+}
+
+function recipeCard() {
+  var R = recipeState();
+  var blanks = R.def.blanks(R.values);
+  var byId = {}; blanks.forEach(function(b) { byId[b.id] = b; });
+  var sentence = h('div', { class: 'au-sentence' });
+  R.def.say(R.values).forEach(function(part) {
+    var b = byId[part];
+    if (!b) { add(sentence, h('span', { class: 'au-word' }, part)); return; }
+    var filled = blankFilled(b, R.values), open = R.open === b.id;
+    add(sentence, h('button', { type: 'button', class: 'au-bl' + (filled ? '' : ' au-bl-empty') + (open ? ' au-bl-open' : ''), dataset: { blank: b.id },
+      'aria-expanded': open ? 'true' : 'false', on: { click: function() { R.open = open ? null : b.id; R.browse = null; renderEditor(); } } },
+      BLANK_ICONS[b.kind] ? ic(BLANK_ICONS[b.kind]) : null, filled ? blankText(b, R.values) : b.empty, ic('chev', 'au-bl-chev')));
+  });
+  var left = blanksLeft();
+  var foot = h('div', { class: 'au-sentence-foot' },
+    h('span', { class: 'au-left' }, h('span', { class: 'au-ldot' + (left ? '' : ' au-ldot-ok') }), left ? (left === 1 ? '1 blank left' : left + ' blanks left') : 'Ready to save'),
+    EDIT.rec.trigger.kind === 'schedule' ? h('span', { class: 'au-next au-next-inline', 'aria-live': 'polite' }) : null);
+  var card = h('div', { class: 'au-card au-recipe-card' }, sentence, foot);
+  if (R.open && byId[R.open]) add(card, blankPanel(byId[R.open]));
+  return card;
+}
+var BLANK_ICONS = { every: 'clock', time: 'clock', folder: 'folder', machines: 'peer', machine: 'peer', chat: 'chat', url: 'globe', script: 'term', choice: 'branch' };
+
+// The picker under the sentence for one blank.
+function blankPanel(b) {
+  var R = recipeState(), v = R.values;
+  var panel = h('div', { class: 'au-blankpanel' });
+  function set(val, close) {
+    v[b.id] = val;
+    if (close) R.open = nextOpen(b.id);
+    rebuildRecipe(); renderEditor(); previewSchedule();
+    var nb = R.open && ROOT.querySelector('[data-blank="' + R.open + '"]');
+    var first = ROOT.querySelector('.au-blankpanel input, .au-blankpanel select, .au-blankpanel textarea, .au-blankpanel button');
+    if (R.open && first) first.focus(); else if (nb) nb.focus();
+  }
+  function done(label, get) { return btn(label || 'Done', 'au-primary', function() { var x = get(); if (x === undefined) return; set(x, true); }); }
+  switch (b.kind) {
+    case 'every': {
+      var cur = v.every || { n: 1, unit: 'days' };
+      var n = h('input', { class: 'au-in au-n', type: 'number', min: '1', value: String(cur.n), 'aria-label': 'Every how many' });
+      var u = h('select', { class: 'au-in au-u', 'aria-label': 'Unit' }, ['minutes', 'hours', 'days', 'weeks'].map(function(x) { return h('option', { value: x, selected: cur.unit === x }, x); }));
+      add(panel, h('div', { class: 'au-sched' }, h('span', null, 'Every'), n, u, done('Done', function() { var k = parseInt(n.value, 10); if (!(k >= 1)) { n.focus(); return undefined; } return { n: k, unit: u.value }; })));
+      break;
+    }
+    case 'time': {
+      var t = h('input', { class: 'au-in au-t', value: v.at || '', placeholder: 'HH:MM', 'aria-label': 'At (local time, HH:MM)' });
+      add(panel, h('div', { class: 'au-sched' }, h('span', null, 'At'), t, done('Done', function() { return /^([01]?\d|2[0-3]):[0-5]\d$/.test(t.value.trim()) ? t.value.trim().replace(/^(\d):/, '0$1:') : (t.focus(), undefined); }),
+        h('span', { class: 'au-dim au-small' }, 'Local time on the machine that runs it.')));
+      break;
+    }
+    case 'number': {
+      var num = h('input', { class: 'au-in au-n', type: 'number', min: String(b.min || 0), max: String(b.max || 100), value: v[b.id] == null ? '' : String(v[b.id]), 'aria-label': b.empty });
+      add(panel, h('div', { class: 'au-sched' }, num, h('span', null, '%'), done('Done', function() { var k = Number(num.value); return k >= (b.min || 0) && k <= (b.max || 100) ? k : (num.focus(), undefined); })));
+      break;
+    }
+    case 'text': case 'url': {
+      var tx = h('input', { class: 'au-in' + (b.kind === 'url' ? ' au-mono' : ''), value: v[b.id] || '', placeholder: b.kind === 'url' ? 'https://example.com' : '', 'aria-label': b.empty });
+      add(panel, h('div', { class: 'au-blankrow' }, tx, done('Done', function() {
+        var s = tx.value.trim();
+        if (!s) { tx.focus(); return undefined; }
+        if (b.kind === 'url' && !/^https?:\/\//i.test(s)) s = 'https://' + s;
+        return s;
+      })));
+      if (b.id === 'message') add(panel, h('div', { class: 'au-blankhint' }, 'Use {{trigger.body}} for what the form sent, or {{trigger.body.email}} for one field of it.'));
+      break;
+    }
+    case 'script': {
+      var ta = codeArea(v.script || '', 'au-bl-script', function() {}, { rows: 4, placeholder: 'echo "hello from $(hostname)"' });
+      add(panel, ta, h('div', { class: 'au-blankrow au-blankrow-end' }, h('span', { class: 'au-dim au-small' }, 'Each machine runs it with its own default shell: sh on Linux, macOS and the Pi, PowerShell on Windows.'),
+        done('Done', function() { return ta.value.trim() ? ta.value : (ta.focus(), undefined); })));
+      break;
+    }
+    case 'choice': {
+      var list = h('div', { class: 'au-optlist au-optlist-inline', role: 'menu' });
+      b.options.forEach(function(o) {
+        add(list, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow' + (v[b.id] === o[0] ? ' au-hl' : ''), on: { click: function() { set(o[0], true); } } },
+          ic(o[0] === 'chat' ? 'chat' : 'check'), h('span', null, h('span', { class: 'au-kt' }, o[1].charAt(0).toUpperCase() + o[1].slice(1)))));
+      });
+      add(panel, list);
+      break;
+    }
+    case 'machine': case 'machines': {
+      var multi = b.kind === 'machines';
+      var picked = multi ? (v[b.id] || []).slice() : null;
+      var ms = machineList().filter(function(m) { return !(b.peersOnly && !m.id); });
+      var ml = h('div', { class: 'au-optlist au-optlist-inline', role: multi ? 'group' : 'menu', 'aria-label': b.empty });
+      if (!ms.length) add(ml, h('p', { class: 'au-dim au-small au-pad' }, b.peersOnly ? 'No other machines yet. Connect one in the Peers app first.' : 'No machines.'));
+      ms.forEach(function(m) {
+        if (multi) {
+          var cb = h('input', { type: 'checkbox', checked: picked.indexOf(m.id) !== -1, on: { change: function() {
+            var i = picked.indexOf(m.id); if (this.checked && i === -1) picked.push(m.id); if (!this.checked && i !== -1) picked.splice(i, 1);
+          } } });
+          add(ml, h('label', { class: 'au-kindrow au-checkrow' }, cb, h('span', { class: 'au-kt' }, m.id ? m.name : 'This machine')));
+        } else {
+          add(ml, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow' + (v[b.id] === m.id ? ' au-hl' : ''), on: { click: function() { set(m.id, true); } } },
+            ic('peer'), h('span', null, h('span', { class: 'au-kt' }, m.id ? m.name : 'This machine'))));
+        }
+      });
+      add(panel, ml);
+      if (multi) add(panel, h('div', { class: 'au-blankrow au-blankrow-end' }, done('Done', function() { return picked.length ? picked : undefined; })));
+      break;
+    }
+    case 'chat': {
+      var cv = v.chat || {};
+      var creds = ((STATE.vault && STATE.vault.entries) || []);
+      var url = h('input', { class: 'au-in au-mono', value: cv.url || '', placeholder: 'https://hooks.slack.com/services/…', 'aria-label': 'The chat’s webhook address' });
+      add(panel, h('div', { class: 'au-lbl' }, 'The chat’s webhook address'), h('div', { class: 'au-blankrow' }, url, done('Use it', function() {
+        var s = url.value.trim(); if (!/^https?:\/\//i.test(s)) { url.focus(); toast('Paste the address your chat gave you. It starts with https://'); return undefined; }
+        return { url: s };
+      })));
+      add(panel, h('div', { class: 'au-blankhint' }, 'In Slack, Discord or Teams, add an “incoming webhook” to a channel and paste its address here.'));
+      if (creds.length) {
+        var sel = h('select', { class: 'au-in', 'aria-label': 'Or a saved credential' }, h('option', { value: '' }, 'Choose a credential'),
+          creds.map(function(c) { return h('option', { value: c.name, selected: cv.secret === c.name }, c.name); }));
+        add(panel, h('div', { class: 'au-lbl au-lbl-gap' }, 'Or a saved credential that holds it'), h('div', { class: 'au-blankrow' }, sel, done('Use it', function() { return sel.value ? { secret: sel.value } : (sel.focus(), undefined); })));
+      }
+      break;
+    }
+    case 'folder': folderPanel(panel, b, set); break;
+  }
+  return panel;
+}
+function nextOpen(id) {
+  var R = recipeState();
+  var bl = R.def.blanks(R.values);
+  var i = bl.map(function(b) { return b.id; }).indexOf(id);
+  for (var k = 1; k <= bl.length; k++) { var b = bl[(i + k) % bl.length]; if (!blankFilled(b, R.values)) return b.id; }
+  return null;
+}
+// Folder picker: automations.actions.browse on this machine (recipes).
+function folderPanel(panel, b, set) {
+  var R = recipeState();
+  if (!R.browse || R.browse.blank !== b.id) R.browse = { blank: b.id, path: R.values[b.id] || '', data: null, err: null, q: '', peer: null };
+  browseInto(panel, R.browse, function(path) { set(path, true); }, 'Use this folder', function() { return recipeState() === R && R.browse; });
+}
+// A folder browser in `panel`: B = {path, data, err, q, peer}; onUse(path); alive() says whether B is still shown.
+function browseInto(panel, B, onUse, useLabel, alive) {
+  var crumbs = h('div', { class: 'au-crumbs' });
+  var search = h('input', { class: 'au-in', placeholder: 'Search this folder', 'aria-label': 'Search this folder', value: B.q,
+    on: { input: function() { B.q = this.value; draw(); } } });
+  var list = h('div', { class: 'au-optlist au-optlist-inline au-folders', role: 'listbox', 'aria-label': 'Folders' });
+  var note = h('span', { class: 'au-dim au-small au-browse-note' });
+  var use = btn(useLabel, 'au-primary', function() { if (B.data && !B.data.places) onUse(B.data.path); });
+  add(panel, h('div', { class: 'au-tplsearch au-blanksearch' }, ic('search'), search), crumbs, list,
+    h('div', { class: 'au-blankrow au-blankrow-end' }, note, use));
+  function load(path) {
+    B.path = path; B.data = null; B.err = null; B.q = ''; search.value = '';
+    draw();
+    call('actions', 'browse', { path: path || null }, function(r) {
+      if (!alive() || alive() !== B) return;
+      if (r && r.status === 'ok') B.data = r; else B.err = fail(r);
+      draw();
+    }, B.peer || null);
+  }
+  function draw() {
+    clear(crumbs); clear(list);
+    if (B.err) { add(list, h('p', { class: 'au-err au-pad', role: 'alert' }, B.err)); use.disabled = true; note.textContent = ''; }
+    if (!B.data) { if (!B.err) add(list, h('p', { class: 'au-dim au-small au-pad' }, 'Loading…')); use.disabled = true; if (!B.err) return; }
+    var d = B.data || { places: true, folders: [] };
+    add(crumbs, h('button', { type: 'button', class: 'au-crumb', on: { click: function() { load(''); } } }, B.peer ? 'Places on ' + peerName(B.peer) : 'Places'));
+    if (!d.places) {
+      add(crumbs, h('span', { class: 'au-crumbsep', 'aria-hidden': 'true' }, '›'));
+      add(crumbs, h('span', { class: 'au-crumb au-crumb-cur au-mono', title: d.path }, d.path));
+      if (d.parent) add(crumbs, h('button', { type: 'button', class: 'au-btn au-btn-sm au-outline au-up', on: { click: function() { load(d.parent); } } }, ic('up'), 'Up'));
+    }
+    if (!B.data) return;
+    var q = B.q.trim().toLowerCase();
+    var fs = (d.folders || []).filter(function(f) { return !q || f.name.toLowerCase().indexOf(q) !== -1; });
+    fs.forEach(function(f) {
+      add(list, h('button', { type: 'button', role: 'option', class: 'au-kindrow au-folder', on: { click: function() { load(f.path); } } },
+        ic('folder'), h('span', null, h('span', { class: 'au-kt' }, f.name))));
+    });
+    if (!fs.length) add(list, h('p', { class: 'au-dim au-small au-pad' }, d.places ? 'No places found.' : q ? 'No folder matches.' : 'No folders in here.'));
+    var files = (d.files || []).length;
+    note.textContent = d.places ? 'Pick a place to start.' : files + (files === 1 ? ' file' : ' files') + ' here' + (d.more ? ', and more' : '') + '.';
+    use.disabled = !!d.places;
+  }
+  if (B.data || B.err) draw(); else load(B.path || '');
+}
+
+// ---- the sentence (automations.describe), for every automation
+
+function refreshSentence() {
+  if (!EDIT || recipeState()) return;
+  debounce('sentence', function() {
+    if (!EDIT) return;
+    var mine = EDIT;
+    call('automations', 'describe', { automation: deep(EDIT.rec) }, function(r) {
+      if (EDIT !== mine) return;
+      EDIT.sentence = fail(r) ? null : r.data;
+      ROOT.querySelectorAll('.au-plain').forEach(fillSentence);
+    });
+  }, 300);
+}
+function fillSentence(el) {
+  clear(el);
+  var s = EDIT && EDIT.sentence;
+  if (!s) { add(el, h('span', { class: 'au-dim' }, '…')); return; }
+  (s.parts || []).forEach(function(p) {
+    if (p.kind === 'text') add(el, p.text);
+    else add(el, h('b', { class: p.kind === 'trigger' ? 'au-plain-t' : 'au-plain-s' }, p.text));
+  });
+}
+function sentenceCard() { var el = h('div', { class: 'au-plain', 'aria-live': 'polite' }); fillSentence(el); return el; }
+
+// ---- simple or full view, remembered per automation
+
+var VIEW_KEY = 'automations-view-';
+function readView(id) { try { return id ? window.localStorage.getItem(VIEW_KEY + id) : null; } catch (e) { return null; } }
+function writeView(id, mode) { try { if (id) window.localStorage.setItem(VIEW_KEY + id, mode); } catch (e) {} }
+function setMode(mode) { EDIT.mode = mode; writeView(EDIT.routeId, mode); renderEditor(); }
+
+// The simple view: the sentence, the steps with Try this step, Add step.
+function renderSimple(ed) {
+  if (recipeState()) add(ed, recipeCard());
+  else add(ed, sentenceCard());
+  add(ed, h('div', { class: 'au-sec-lbl au-then' }, recipeState() ? 'What this makes' : 'Steps', key('steps')), stepsBlock());
+  add(ed, h('div', { class: 'au-viewlink' }, h('button', { type: 'button', class: 'au-link', on: { click: function() { setMode('full'); } } }, 'Open the full editor')));
+}
+
+// ---- Try this step: a test run up to the step, its result in the card
+
+function tryStep(s) {
+  if (!EDIT) return;
+  if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; }
+  if (EDIT.dirty() || !EDIT.routeId) {
+    saveAutomation(false, function(ok) { if (ok) tryStep(EDIT.rec.steps.filter(function(x) { return x.id === s.id; })[0] || s); else toast('Fix the problems, then try again.'); });
+    return;
+  }
+  var id = EDIT.routeId, kind = (EDIT.rec.trigger || {}).kind;
+  EDIT.tries[s.id] = { running: true };
+  renderEditor();
+  var go_ = function(sample) {
+    call('automations', 'test_run', { id: id, sample: sample, until: s.id }, function(r) {
+      var e = fail(r);
+      if (e) { EDIT.tries[s.id] = { err: e }; renderEditor(); return; }
+      pollTry(id, s.id, r.data.id, Date.now() + 300000);
+    });
+  };
+  if (kind === 'event' || kind === 'webhook') lastTrigger(id, kind, go_); else go_(null);
+}
+function pollTry(aid, sid, rid, until) {
+  call('runs', 'get', { run: rid }, function(g) {
+    if (!EDIT || EDIT.routeId !== aid) return;
+    var e = fail(g);
+    if (e) { EDIT.tries[sid] = { err: e }; renderEditor(); return; }
+    var run = g.data;
+    if ((run.status === 'running' || run.status === 'queued') && Date.now() < until) { setTimeout(function() { pollTry(aid, sid, rid, until); }, 400); return; }
+    EDIT.tries[sid] = { run: run, at: Date.now() };
+    EDIT.lastRun = run;
+    renderEditor();
+    var card = ROOT.querySelector('[data-step="' + sid + '"] .au-try');
+    if (card) card.focus();
+  });
+}
+function tryButton(s) {
+  var t = EDIT.tries[s.id];
+  var label = t && t.running ? 'Trying…' : 'Try this step';
+  return h('button', { type: 'button', class: 'au-btn au-btn-sm au-outline au-trybtn', disabled: t && t.running ? true : null,
+    'aria-label': label + ': ' + (s.name || KIND[s.kind].label), title: label,
+    on: { click: function(e) { e.stopPropagation(); tryStep(s); } } },
+    t && t.running ? h('span', { class: 'au-spin', 'aria-hidden': 'true' }) : ic('play'), h('span', { class: 'au-trylbl' }, label));
+}
+function tryResult(s) {
+  var t = EDIT.tries[s.id];
+  if (!t || t.running) return null;
+  if (t.err) return h('div', { class: 'au-try au-try-bad', role: 'alert', tabindex: '-1' }, h('div', { class: 'au-try-head' }, h('span', { class: 'au-try-st au-try-st-bad' }, ic('close'), 'Couldn’t try it'), h('span', { class: 'au-meta' }, t.err)));
+  var st = (t.run.steps || []).filter(function(x) { return x.id === s.id; })[0] || {};
+  var ok = st.status === 'ok';
+  var raw = !!EDIT.rawView[s.id];
+  var head = h('div', { class: 'au-try-head' },
+    ok ? h('span', { class: 'au-try-st au-try-st-ok' }, ic('check'), 'It worked')
+      : st.status === 'skipped' ? h('span', { class: 'au-try-st' }, ic('chevr'), 'It didn’t run')
+      : h('span', { class: 'au-try-st au-try-st-bad' }, ic('close'), 'It failed'),
+    h('span', { class: 'au-meta', title: absTime(t.run.started) }, relTime(t.at) + ' · ' + duration(st.ms)),
+    seg([['simple', 'Simple'], ['raw', 'Raw']], raw ? 'raw' : 'simple', 'Result view ' + s.id, function(v) { EDIT.rawView[s.id] = v === 'raw'; renderEditor(); }, 'au-seg-sm'),
+    h('button', { type: 'button', class: 'au-link au-openrun', on: { click: function() { openRun(t.run.id); } } }, 'Open the run'));
+  var box = h('div', { class: 'au-try' + (ok ? '' : ' au-try-bad'), tabindex: '-1' }, head);
+  if (st.error) add(box, h('div', { class: 'au-try-err' }, st.error));
+  var out = st.output;
+  if (raw) { add(box, h('pre', { class: 'au-try-raw' }, JSON.stringify(out == null ? null : out, null, 2))); return box; }
+  if (out && typeof out === 'object' && !Array.isArray(out)) {
+    var tbl = h('div', { class: 'au-try-kv', role: 'table', 'aria-label': 'What came back' });
+    var keys = Object.keys(out).filter(function(k) { return /^[A-Za-z0-9_-]+$/.test(k); });
+    if (s.kind !== 'condition') keys = ['ms'].concat(keys.filter(function(k) { return k !== 'ms'; }));
+    keys.forEach(function(k) {
+      var v = k === 'ms' && !out.hasOwnProperty('ms') ? st.ms : out[k];
+      var path = 'steps.' + s.id + (k === 'ms' && !out.hasOwnProperty('ms') ? '.ms' : '.output.' + k);
+      var shown = k === 'ms' ? duration(v) : Array.isArray(v) ? (v.length ? v.map(showValue).join(', ') : 'none') : showValue(v);
+      add(tbl, h('div', { class: 'au-try-row', role: 'row' },
+        h('span', { class: 'au-try-k', role: 'cell' }, fieldLabel(path), key(path)),
+        h('span', { class: 'au-try-v au-mono', role: 'cell', title: shown }, shown),
+        h('span', { role: 'cell' }, h('button', { type: 'button', class: 'au-use', title: 'Copy {{' + path + '}} to paste into a later step', on: { click: function() {
+          copyText('{{' + path + '}}');
+          toast('Copied. Paste it into a later step, or pick “' + plainPath(path) + '” with the { } button.');
+        } } }, ic('add'), 'Use'))));
+    });
+    add(box, tbl);
+  } else if (out != null) add(box, h('pre', { class: 'au-try-raw' }, JSON.stringify(out, null, 2)));
+  else if (ok) add(box, h('p', { class: 'au-dim au-small au-pad' }, 'It gave nothing back.'));
+  if (ok || st.status === 'failed') add(box, h('div', { class: 'au-hint au-try-foot' }, 'Trying runs this step and the ones before it, and keeps the result as a sample for the picker.'));
+  return box;
+}
+
+// ---- Show details: Why / Last run / Saved as
+
+// Field context while a step or the trigger renders its form.
+var FIELD_CTX = null;
+var WHY = {
+  peer: 'Where the step runs. Pick another machine to run it there instead, for example a Pi in the garage.',
+  shell: 'The program that runs the script: sh or bash on Linux and macOS, PowerShell on Windows, or Python.',
+  script: 'What to run, one command per line. Example: df -h /',
+  cwd: 'The folder the script starts in. Empty means the automation’s own work folder on that machine.',
+  timeout_secs: 'How long it may take before it’s stopped. Example: 600 is ten minutes.',
+  retries: 'Tries again after a failure, waiting 2, 4, 8… seconds. Good for a flaky network.',
+  when: 'Skipped unless this is true. Example: {{steps.s1.output.down}}. False is false, 0, null, empty or "false".',
+  continue_on_error: 'Lets the run go on when this step fails. The run still shows as failed.',
+  url: 'The web address to call. Example: https://hooks.slack.com/services/…',
+  method: 'GET reads, POST sends. Chat webhooks use POST.',
+  env: 'Names and values the script can read, such as API_KEY. A value can be a credential.',
+  concurrency: 'What happens if it starts while the last run is still going.',
+  on_failure: 'Another automation to start when this one fails, for example one that posts to a chat.',
+  app: 'The app that sends the event. Example: camera.',
+  event: 'The event to wait for. Example: motion_begin.',
+  'params.srcdir': 'The folder to zip, with everything in it. Example: /home/me/Documents',
+  'params.destfile': 'The zip file to write. It must not exist yet; {{run.id}} makes every run’s name new.',
+  'params.url': 'The address to open. Example: https://example.com',
+  'params.timeout_secs': 'How long to wait for an answer before it counts as down. Example: 10.',
+  'params.warn_percent': 'How full a disk may get before it counts as over. Example: 90.',
+  'params.peer': 'The machine to check.',
+  'params.path': 'The folder to list.'
+};
+function ctxValue(ctx, k) {
+  if (!ctx) return undefined;
+  var s = ctx.step;
+  if (s) {
+    if (/^params\./.test(k)) return ((s.params || {}).params || {})[k.slice(7)];
+    if (s.hasOwnProperty(k) && k !== 'params') return s[k];
+    return (s.params || {})[k];
+  }
+  if (ctx.obj) return ctx.obj[k];
+  return undefined;
+}
+function lastRunValue(ctx, k) {
+  var lr = EDIT && EDIT.lastRun;
+  if (!lr || !ctx || !ctx.step) return null;
+  var st = (lr.steps || []).filter(function(x) { return x.id === ctx.step.id; })[0];
+  if (!st || st.status === 'pending' || (st.status === 'skipped' && !st.input)) return null;
+  var v;
+  if (k === 'peer') v = st.peer ? peerName(st.peer) : 'this machine';
+  else if (st.input && typeof st.input === 'object') v = /^params\./.test(k) ? (st.input.params || {})[k.slice(7)] : st.input[k];
+  if (v === undefined) return null;
+  return showValue(v) + ' · ' + (st.status === 'ok' ? 'worked' : st.status) + ' in ' + duration(st.ms) + ' · ' + relTime(lr.started);
+}
+function detRow(tag, content, extra) {
+  return h('div', { class: 'au-det-row' }, h('span', { class: 'au-det-tag' }, tag), h('span', { class: 'au-det-v' }, content), extra || null);
+}
+function detBlock(k, hintText) {
+  var rows = [];
+  var why = (k && WHY[k]) || hintText;
+  if (why) rows.push(detRow('Why', why));
+  var last = k ? lastRunValue(FIELD_CTX, k) : null;
+  if (last) rows.push(detRow('Last run', last));
+  if (k) {
+    var v = ctxValue(FIELD_CTX, k);
+    var saved = k + (v !== undefined && v !== null && v !== '' && typeof v !== 'object' ? ': ' + JSON.stringify(v) : '');
+    rows.push(detRow('Saved as', h('code', null, saved), h('button', { type: 'button', class: 'au-link au-det-copy', on: { click: function() { copyText(k); toast('Copied ' + k + '.'); } } }, 'Copy')));
+  }
+  return rows.length ? h('div', { class: 'au-det au-hint' }, rows) : null;
+}
+// The goal a step came from (by what it is, not its name).
+var GOAL_BY_CMD = { check_site: 'site', zip: 'zip', browse: 'browse', disks: 'disks', peer_online: 'online' };
+function goalOf(s) {
+  var p = s.params || {}, id = null;
+  if (isAction(s)) id = GOAL_BY_CMD[p.cmd];
+  else if (s.kind === 'http' && p.json && p.json.hasOwnProperty('content') && p.json.hasOwnProperty('text')) id = 'chat';
+  else if (s.kind === 'http') id = 'http';
+  else if (s.kind === 'script') id = 'script';
+  else if (s.kind === 'condition') id = 'cond';
+  return GOALS.filter(function(g) { return g.id === id; })[0] || null;
+}
+// The whole step: Does / Last run / Gives / Saved as.
+function stepDetails(s) {
+  var goal = goalOf(s);
+  var rows = [detRow('Does', goal ? goal.desc : KIND[s.kind].desc)];
+  var lr = EDIT.lastRun;
+  var st = lr && (lr.steps || []).filter(function(x) { return x.id === s.id; })[0];
+  if (st && st.status !== 'pending') rows.push(detRow('Last run', (STATUS[st.status] || [st.status])[0] + ' · ' + duration(st.ms) + ' · ' + relTime(lr.started)));
+  var gives = st && st.output && typeof st.output === 'object' ? Object.keys(st.output) : (KNOWN_OUTPUT[s.kind] || []);
+  if (gives.length) rows.push(detRow('Gives', gives.map(fieldLabel).join(', ')));
+  rows.push(detRow('Saved as', h('code', null, s.id + ' · ' + s.kind)));
+  return h('div', { class: 'au-det au-det-step au-hint' }, rows);
+}
+
+// ---- plain forms and summaries for the built-in actions (simple view)
+
+var ACTION_FORMS = {
+  check_site: [{ k: 'url', label: 'Web address', ph: 'https://example.com' }, { k: 'timeout_secs', label: 'Wait at most, seconds', num: true }],
+  zip: [{ k: 'srcdir', label: 'Folder to zip', folder: true }, { k: 'destfile', label: 'Zip file to write', ph: '/home/me/Backups/docs-{{run.id}}.zip', folder: 'file' }],
+  browse: [{ k: 'path', label: 'Folder', folder: true }],
+  disks: [{ k: 'warn_percent', label: 'Warn when a disk is fuller than, %', num: true }],
+  peer_online: [{ k: 'peer', label: 'Machine', peer: true }]
+};
+function isAction(s) { var p = s.params || {}; return s.kind === 'command' && p.lib === 'automations' && p.ctl === 'actions' && ACTION_FORMS[p.cmd]; }
+function actionForm(s, i) {
+  var p = s.params; if (!p.params) p.params = {};
+  var out = [];
+  ACTION_FORMS[p.cmd].forEach(function(f) {
+    var fid = 'au-ap-' + s.id + '-' + f.k;
+    var ctl;
+    if (f.peer) {
+      var peers = (STATE.catalog && STATE.catalog.peers) || [];
+      ctl = h('select', { class: 'au-in', id: fid, dataset: { f: fid }, on: { change: function() { p.params[f.k] = this.value; changed(); } } },
+        h('option', { value: '', selected: !p.params[f.k] }, peers.length ? 'Choose a machine' : 'No other machines yet'),
+        peers.map(function(x) { return h('option', { value: x.id, selected: x.id === p.params[f.k] }, x.name || x.id); }));
+    } else if (f.num) {
+      ctl = h('input', { class: 'au-in au-mono au-numin', id: fid, type: 'number', value: p.params[f.k] == null ? '' : String(p.params[f.k]), dataset: { f: fid },
+        on: { input: function() { var v = Number(this.value); p.params[f.k] = this.value === '' ? null : isNaN(v) ? this.value : v; changed(); } } });
+    } else {
+      ctl = textField(p.params, f.k, fid, { sources: sourcesFor(i), placeholder: f.ph || '' });
+      if (f.folder) {
+        var key_ = s.id + ':' + f.k;
+        var open = EDIT.browseOpen === key_;
+        ctl = [h('div', { class: 'au-blankrow' }, ctl, btn(open ? 'Close' : 'Browse…', 'au-outline', function() {
+          EDIT.browseOpen = open ? null : key_; EDIT.browse = null; renderEditor();
+        }, open ? null : 'folder'))];
+        if (open) {
+          var panel = h('div', { class: 'au-card au-browsecard' });
+          if (!EDIT.browse) EDIT.browse = { path: f.folder === 'file' ? '' : (hasTpl(p.params[f.k]) ? '' : p.params[f.k] || ''), data: null, err: null, q: '', peer: s.peer || null };
+          browseInto(panel, EDIT.browse, function(path) {
+            p.params[f.k] = f.folder === 'file' ? joinPath(path, 'backup-{{run.id}}.zip') : path;
+            EDIT.browseOpen = null; EDIT.browse = null; changed(); renderEditor();
+          }, f.folder === 'file' ? 'Save the zip here' : 'Use this folder', function() { return EDIT && EDIT.browse; });
+          ctl.push(panel);
+        }
+      }
+    }
+    out.push(field(f.label, 'params.' + f.k, ctl, fid));
+  });
+  if (s.peer) out.push(peerNote(s.peer));
+  return out;
+}
+function plainSummary(s) {
+  var p = s.params || {}, a = p.params || {};
+  if (isAction(s)) {
+    switch (p.cmd) {
+      case 'check_site': return a.url || 'No address yet';
+      case 'zip': return (a.srcdir || 'no folder yet') + '  →  ' + (a.destfile || 'nowhere yet');
+      case 'browse': return a.path || 'No folder yet';
+      case 'disks': return 'Warns above ' + (a.warn_percent == null ? 90 : a.warn_percent) + ' %' + (s.peer ? ' · on ' + peerName(s.peer) : '');
+      case 'peer_online': return a.peer ? peerName(a.peer) : 'No machine yet';
+    }
+  }
+  if (s.kind === 'http') return (p.url ? (p.method || 'GET') + ' ' + (wholeTemplate(p.url) ? plainPath(wholeTemplate(p.url)) : p.url) : 'No address yet') + (s.when ? ' · only if ' + (wholeTemplate(s.when) ? plainPath(wholeTemplate(s.when)) : s.when) : '');
+  if (s.kind === 'condition') return 'Continue only if ' + (wholeTemplate(s.when) ? plainPath(wholeTemplate(s.when)) : s.when || '…');
+  if (s.kind === 'script') return (s.peer ? 'On ' + peerName(s.peer) + ': ' : '') + (String(p.script || '').split('\n').filter(function(l) { return l.trim(); })[0] || 'No script yet');
+  return stepSummary(s);
+}
+
+// A field whose whole value is one template shows a chip ("Open my website ›
+// Answer") with ✕; clicking the chip goes back to the text and the picker.
+function chipFor(wrap, input, b) {
+  var chipBtn = h('button', { type: 'button', class: 'au-vchip', on: { click: function() { holder.hidden = true; input.classList.remove('au-chipped'); input.focus(); b.click(); } } });
+  var x = h('button', { type: 'button', class: 'au-vchip-x', 'aria-label': 'Clear this value', title: 'Clear', on: { click: function(e) {
+    e.stopPropagation(); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); sync(); input.focus();
+  } } }, ic('close'));
+  var holder = h('span', { class: 'au-vchipwrap', hidden: true }, chipBtn, x);
+  function sync(force) {
+    var p = wholeTemplate(input.value);
+    if (p && (force || document.activeElement !== input)) {
+      chipBtn.textContent = plainPath(p); chipBtn.title = '{{' + p + '}}';
+      chipBtn.setAttribute('aria-label', plainPath(p) + '. Change it');
+      holder.hidden = false; input.classList.add('au-chipped');
+      if (force) chipBtn.focus();
+    } else { holder.hidden = true; input.classList.remove('au-chipped'); }
+  }
+  input.addEventListener('blur', function() { setTimeout(function() { if (!POP || POP.button !== b) sync(); }, 0); });
+  wrap.syncChip = sync;
+  add(wrap, holder);
+  setTimeout(sync, 0);
 }
 
 // ---------------------------------------------------------------- page keys
