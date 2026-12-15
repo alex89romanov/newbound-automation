@@ -680,3 +680,164 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 /* the raw text behind an MCP error: only with the details switch on, one line, whole on hover */
 .au-errdetail { margin-top: 2px; min-width: 0; font: 11px/16px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-page:not(.au-details) .au-errdetail:not(.au-dlg *), .au-dlg:not(.au-details) .au-errdetail { display: none; }
+
+/* ── the beginner flow (7-BEGINNER) ───────────────────────────────────
+   The start screen (a sentence with two blanks, the recipes), recipe
+   blanks and their pickers, the plain sentence, Try this step, picker
+   rows with real values, value chips, and Show details' three rows. */
+.au-start { max-width: 860px; margin: 0 auto; }
+.au-start-top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 22px; }
+.au-start-top .au-back { margin-left: calc(-9px - 16px * 4 / 24); }
+.au-h1 { font: 500 24px/34px var(--disp); color: var(--text); }
+.au-start-hl { min-width: 0; }
+.au-start-hl .au-desc { margin-top: 4px; }
+.au-start-card { margin-bottom: 34px; }
+.au-sentence { padding: 18px 22px; font-size: 18px; line-height: 46px; color: var(--text); overflow-wrap: anywhere; }
+.au-word { color: var(--text-dim); }
+.au-bl { display: inline-flex; align-items: center; gap: 8px; height: 36px; max-width: 100%; padding: 0 10px 0 12px; margin: 0 2px;
+  vertical-align: middle; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text);
+  font: 16px/1 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.au-bl:hover { border-color: var(--accent-dim); }
+.au-bl .au-i { flex: none; color: var(--text-dim); }
+.au-bl-empty { border-style: dashed; border-color: var(--accent-dim); background: transparent; color: var(--accent); }
+.au-bl-empty .au-i { color: var(--accent); }
+.au-bl-open { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(240,166,60,.25); }
+.au-bl .au-bl-chev { width: 14px; height: 14px; }
+.au-optlist { padding: 6px; border-top: 1px solid var(--line-soft); }
+.au-optlist .au-kindrow { min-height: 44px; }
+.au-kindrow.au-hl { background: var(--panel-3); }
+.au-optlist-inline { padding: 0; border-top: 0; max-height: 320px; overflow-y: auto; }
+.au-goallbl { padding: 8px 10px 4px; font: 10px/12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-faint); }
+.au-goalgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
+.au-goalsec-wide { grid-column: 1 / -1; }
+.au-goalmenu { width: 620px; max-width: calc(100% - 24px); max-height: 70vh; overflow-y: auto; }
+.au-own { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; margin-top: 4px; border-top: 1px solid var(--line); }
+.au-own-lbl { margin-right: 2px; font-size: 12.5px; line-height: 28px; color: var(--text-dim); }
+.au-ownbtn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.au-ownbtn .au-k { margin-left: 0; }
+.au-recipes { margin-top: 12px; }
+.au-recipe-d { font-size: 12.5px; line-height: 17px; color: var(--text-dim); }
+.au-recipe[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.au-scratch { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px 14px; margin-top: 26px; font-size: 13px; color: var(--text-dim); }
+
+/* a recipe: the sentence with blanks, then the open blank's picker */
+.au-recipe-card { margin-bottom: 26px; }
+.au-sentence-foot { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
+  padding: 12px 22px; border-top: 1px solid var(--line-soft); }
+.au-left { display: inline-flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 18px; color: var(--text-dim); }
+.au-ldot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); align-self: center; }
+.au-ldot-ok { background: var(--good); }
+.au-recipe-card .au-next { margin-top: 0; padding-top: 0; border-top: 0; }
+.au-blankpanel { padding: 14px 22px 18px; border-top: 1px solid var(--line-soft); }
+.au-blankpanel .au-sched { margin-top: 0; }
+.au-blankrow { display: flex; align-items: center; gap: 8px; }
+.au-blankrow > .au-in { flex: 1; }
+.au-blankrow-end { justify-content: space-between; margin-top: 10px; }
+.au-blankrow-end > .au-small { flex: 1; min-width: 0; }
+.au-blankhint { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--text-dim); }
+.au-lbl-gap { margin-top: 16px; }
+.au-checkrow { align-items: center; cursor: pointer; }
+.au-checkrow input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent); }
+.au-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 10px 0 8px; font-size: 12.5px; line-height: 28px; }
+.au-crumb { flex: none; color: var(--accent); }
+.au-crumb-cur { flex: 1; min-width: 0; color: var(--text); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-crumbsep { color: var(--text-faint); }
+.au-crumbs .au-up { flex: none; }
+.au-blanksearch { padding: 0; border-bottom: 0; }
+.au-blanksearch .au-i { left: 11px; top: 9px; }
+.au-folders { border: 1px solid var(--line-soft); border-radius: 6px; max-height: 260px; padding: 4px; }
+.au-pad { padding: 10px 12px; }
+
+/* the plain sentence on top of every automation */
+.au-plain { margin-bottom: 26px; padding: 14px 16px; background: var(--panel-2); border-radius: 8px; font-size: 14px; line-height: 21px; color: var(--text); overflow-wrap: anywhere; }
+.au-plain b { font-weight: 500; color: var(--accent); }
+.au-viewlink { margin-top: 22px; text-align: center; }
+.au-link { color: var(--accent); font-size: 13px; line-height: 18px; }
+.au-link:hover { text-decoration: underline; }
+
+/* Try this step */
+.au-trybtn { margin-right: 6px; }
+.au-trybtn .au-spin { align-self: center; }
+.au-try { margin: 0 16px 14px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--ground); overflow: hidden; }
+.au-try:focus { outline: none; }
+.au-try:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.au-try-bad { border-color: rgba(193,90,90,.45); }
+.au-try-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); }
+.au-try-st { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 28px; font-weight: 500; color: var(--text-dim); }
+.au-try-st .au-i { width: 14px; height: 14px; align-self: center; }
+.au-try-st-ok { color: var(--good); }
+.au-try-st-bad { color: #e08585; }
+.au-meta { font-size: 12px; line-height: 28px; color: var(--text-dim); }
+.au-seg.au-seg-sm { height: 28px; margin-left: auto; align-self: center; }
+.au-seg.au-seg-sm > button { padding: 0 10px; font-size: 12px; }
+.au-openrun { font-size: 12px; line-height: 28px; }
+.au-try-err { padding: 9px 12px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; line-height: 17px; color: #e08585; }
+.au-try-kv { display: grid; grid-template-columns: minmax(110px, 200px) minmax(0, 1fr) auto; }
+.au-try-row { display: contents; }
+.au-try-row > span { min-width: 0; padding: 7px 12px; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 18px; }
+.au-try-row:first-child > span { border-top: 0; }
+.au-try-k { color: var(--text-dim); }
+.au-try-k .au-k { display: none; }
+.au-page.au-details .au-try-k .au-k { display: block; margin-left: 0; }
+.au-try-row > .au-try-v { font: 12.5px/18px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-use { display: inline-flex; align-items: baseline; gap: 3px; color: var(--accent); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.au-use .au-i { width: 12px; height: 12px; align-self: center; }
+.au-try-raw { margin: 0; padding: 10px 12px; max-height: 320px; overflow: auto; font: 12px/1.55 var(--mono); color: var(--text-dim); white-space: pre-wrap; overflow-wrap: anywhere; }
+.au-try > div.au-try-foot { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line-soft); }
+
+/* the value picker: plain name (path below it with details on) and the last value */
+.au-tplrow { align-items: center; }
+/* (.au-tplrow span, older, caps every span at 45%: these override it) */
+.au-tplrow > span.au-tplname { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; max-width: none; font: 13px/18px var(--sans); color: var(--text); }
+.au-tplrow span.au-tplname-t { display: block; flex: none; max-width: 100%; font: 13px/18px var(--sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-tplrow.au-hl span.au-tplname-t { color: var(--accent); }
+.au-tplrow span.au-tplname > .au-k { display: none; max-width: 100%; }
+.au-page.au-details .au-tplrow span.au-tplname > .au-k { display: block; margin-left: 0; font: 11px/15px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; }
+.au-tplrow > .au-tplval { flex: none; max-width: 45%; padding: 0 6px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--ground);
+  font: 11.5px/18px var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.au-tplrow > .au-tplval:empty { display: none; }
+.au-tplrow > .au-tplval-dim { border-color: transparent; background: none; color: var(--text-faint); }
+
+/* a field holding exactly one template shows a chip */
+.au-vchipwrap { position: absolute; left: 1px; top: 1px; bottom: 1px; right: 36px; display: flex; align-items: center; gap: 4px;
+  padding-left: 5px; border-radius: 5px 0 0 5px; background: var(--ground); }
+.au-vchipwrap[hidden] { display: none; }
+.au-vchip { display: block; height: 24px; max-width: calc(100% - 30px); padding: 0 8px; border-radius: 5px; background: rgba(240,166,60,.12);
+  color: var(--accent); font-size: 12.5px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.au-vchip:hover { background: rgba(240,166,60,.2); }
+.au-vchip-x { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: 4px; color: var(--text-dim); }
+.au-vchip-x .au-i { width: 12px; height: 12px; }
+.au-vchip-x:hover { color: var(--text); background: var(--panel-2); }
+.au-in.au-chipped { color: transparent; caret-color: transparent; }
+
+/* Show details: Why / Last run / Saved as (fields), Does / Last run / Gives / Saved as (steps) */
+.au-field > div.au-det, .au-det { display: grid; gap: 4px; margin-top: 8px; }
+.au-det-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--text-dim); }
+.au-det-tag { flex: none; width: 64px; font: 10px/16px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-faint); }
+.au-det-v { min-width: 0; overflow-wrap: anywhere; }
+.au-det-row code { padding: 0 5px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--ground); font: 11.5px/16px var(--mono); color: var(--text); }
+.au-det-copy { flex: none; font-size: 11.5px; line-height: 16px; }
+.au-step > div.au-det-step { margin: 0; padding: 12px 16px; border-top: 1px solid var(--line-soft); }
+
+@media (max-width: 640px) {
+  .au-sentence { padding: 14px 16px; font-size: 16px; line-height: 44px; }
+  .au-bl { font-size: 15px; }
+  .au-sentence-foot, .au-blankpanel { padding-left: 16px; padding-right: 16px; }
+  .au-goalgrid { grid-template-columns: minmax(0, 1fr); }
+  .au-try { margin: 0 12px 12px; }
+  .au-try-kv { grid-template-columns: minmax(0, 1fr) auto; }
+  .au-try-row > .au-try-k { grid-column: 1 / -1; padding-bottom: 0; }
+  .au-try-row > .au-try-v, .au-try-row > span:last-child { padding-top: 2px; border-top: 0; }
+  .au-det-tag { width: 56px; }
+  .au-start-top .au-back { margin-left: -9px; }
+  .au-trybtn { width: 28px; padding: 0; margin-right: 2px; gap: 0; justify-content: center; }
+  .au-trybtn .au-trylbl { display: none; }
+  .au-trybtn > .au-i { align-self: center; }
+}
+.au-step-sum.au-step-sum-plain { font: 12.5px/18px var(--sans); }
+.au-browsecard { margin-top: 8px; padding: 12px; background: var(--panel-2); }
+.au-in.au-numin { width: 120px; }
+.au-page.au-details .au-try-k .au-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Newbound Mono sits 1px higher than the sans labels at these sizes: the value cell moves down 1px, same height. */
+.au-try-row > span.au-try-v { padding-top: 8px; padding-bottom: 6px; }
+@media (max-width: 640px) { .au-try-row > span.au-try-v { padding-top: 3px; padding-bottom: 6px; } }

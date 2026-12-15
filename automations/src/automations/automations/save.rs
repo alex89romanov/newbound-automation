@@ -304,6 +304,7 @@ pub fn summary(rec: &DataObject) -> DataObject {
     let t = rec.try_get_object("trigger").unwrap_or_else(|_| DataObject::new());
     o.put_string("trigger_kind", &t.try_get_string("kind").unwrap_or_default());
     o.put_string("trigger", &trigger_summary(&t));
+    o.put_string("sentence", &crate::automations::automations::describe::describe_record(rec).0);
     o.put_int("steps", rec.try_get_array("steps").map(|a| a.len() as i64).unwrap_or(0));
     o.put_int("updated", rec.try_get_int("updated").unwrap_or(0));
     let id = rec.try_get_string("id").unwrap_or_default();

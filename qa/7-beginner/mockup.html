@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automations: beginner flow</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ground: #171a1e; --panel: #1f242a; --panel-2: #262c33; --panel-3: #2d343c;
+  --line: #333b44; --line-soft: #2a313a;
+  --text: #d8dee6; --text-dim: #8a94a0; --text-faint: #5c6672;
+  --accent: #f0a63c; --accent-dim: #a9762e; --accent-wash: rgba(240,166,60,.12);
+  --good: #4fae6e; --danger: #c15a5a; --note: #6fb0e8;
+  --sans: "Newbound Mono Symbols", system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: "Newbound Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { min-height: 100%; }
+body { background: #0e1013; color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── mockup chrome (not part of the design) ───────────────────────── */
+.mk-bar { position: sticky; top: 0; z-index: 100; background: #0e1013; border-bottom: 1px solid #2a2f36;
+  padding: 10px 16px; display: flex; flex-direction: column; gap: 8px; font: 12px/1.4 var(--mono); }
+.mk-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mk-row b { color: var(--text-dim); font-weight: 400; margin-right: 6px; letter-spacing: .1em; text-transform: uppercase; font-size: 10px; }
+.mk-bar button { padding: 4px 9px; border: 1px solid #2a2f36; border-radius: 4px; color: var(--text-dim); font: 12px/1.4 var(--mono); }
+.mk-bar button[aria-pressed="true"] { color: var(--ground); background: var(--accent); border-color: var(--accent); }
+.mk-cap { color: var(--text-dim); font: 12.5px/1.5 var(--sans); max-width: 1100px; }
+.mk-cap strong { color: var(--text); font-weight: 500; }
+.mk-wrap { padding: 20px 16px 60px; }
+.mk-stage { margin: 0 auto; max-width: 1440px; border: 1px solid #2a2f36; position: relative; overflow: hidden; }
+.mk-stage.phone { max-width: 375px; }
+.mk-note { display: block; margin: 14px 0 0; font: 11.5px/1.45 var(--mono); color: var(--note); border: 1px dashed var(--note);
+  border-radius: 4px; padding: 7px 9px; }
+
+/* ── kit pieces (app:ui) ──────────────────────────────────────────── */
+.titlebar { background: var(--panel); border-bottom: 1px solid var(--line); padding: 16px 20px; font-size: 1.25rem; font-weight: 500;
+  display: flex; align-items: center; gap: 12px; }
+.nb-home { opacity: .75; }
+.nb-title { letter-spacing: .06em; flex: 1; min-width: 0; }
+.navbar { display: flex; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.navbar-tab { flex: 1; padding: 14px 20px; text-align: center; color: var(--text-dim); font-weight: 500; font-size: 14px;
+  text-transform: uppercase; border-bottom: 3px solid transparent; white-space: nowrap; }
+.navbar-tab.selected { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ── the page ─────────────────────────────────────────────────────── */
+.au-page { background: var(--ground); min-height: 760px; }
+.au-main { max-width: 892px; margin: 0 auto; padding: 34px 16px 72px; }
+.au-i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.au-mono { font-family: var(--mono); }
+.au-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 12px;
+  border: 1px solid transparent; border-radius: 6px; font: 13px/1 var(--sans); white-space: nowrap; }
+.au-btn:hover { background: var(--panel-2); }
+.au-outline { border-color: var(--line); }
+.au-primary { background: var(--accent); color: var(--ground); font-weight: 500; }
+.au-primary:hover { background: #ffc46d; }
+.au-btn-sm { height: 28px; padding: 0 10px; font-size: 12px; gap: 6px; }
+.au-btn-sm .au-i { width: 14px; height: 14px; }
+.au-link { color: var(--accent); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.au-link:hover { text-decoration: underline; }
+.au-lbl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-bottom: 8px; font: 10px/12px var(--mono);
+  letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
+.au-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.au-hint { font-size: 12px; line-height: 16px; color: var(--text-dim); }
+.au-tglabel { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); white-space: nowrap; font-weight: 400; letter-spacing: 0; }
+.au-tg { position: relative; width: 36px; height: 22px; display: inline-block; }
+.au-tg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.au-tg span { display: block; width: 36px; height: 22px; border-radius: 20px; background: var(--line); transition: background .15s; }
+.au-tg span::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; left: 3px; top: 3px; background: var(--text-dim); transition: left .15s; }
+.au-tg input:checked + span { background: var(--accent-dim); }
+.au-tg input:checked + span::after { left: 17px; background: var(--text); }
+.au-in { width: 100%; height: 34px; padding: 0 10px; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+
+/* page head */
+.au-head { margin-bottom: 24px; }
+.au-h1 { font-size: 22px; font-weight: 500; line-height: 1.3; }
+.au-sub { color: var(--text-dim); margin-top: 6px; }
+.au-back { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; margin-bottom: 22px; }
+.au-back .au-h1 { flex: 1 1 220px; min-width: 0; font-size: 20px; }
+.au-back > .au-iconbtn { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-dim); border-radius: 6px; }
+.au-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── the sentence ─────────────────────────────────────────────────── */
+.au-sentence { padding: 22px 24px; font-size: 19px; line-height: 44px; }
+.au-sentence .au-word { color: var(--text-dim); }
+.bl { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; margin: 0 2px; vertical-align: middle;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 17px; line-height: 1; }
+.bl:hover { border-color: var(--accent-dim); }
+.bl .au-i { color: var(--text-dim); }
+.bl.empty { border: 1px dashed var(--accent-dim); background: transparent; color: var(--accent); }
+.bl.empty .au-i { color: var(--accent); }
+.bl.open { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(240,166,60,.25); }
+.au-sentence-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px;
+  border-top: 1px solid var(--line-soft); padding: 14px 24px; }
+.au-left { color: var(--text-dim); font-size: 13px; display: inline-flex; align-items: center; gap: 8px; }
+.au-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.au-dot.ok { background: var(--good); }
+
+/* choice popover (opens under the sentence) */
+.au-pop { margin-top: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.au-pop-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
+.au-pop-head .au-in { background: var(--panel); }
+.au-pop-sec { padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.au-pop-sec:first-of-type { border-top: 0; }
+.au-pop-lbl { padding: 8px 16px 4px; font: 10px/12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-faint); }
+.au-opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 16px; text-align: left; min-height: 44px; }
+.au-opt:hover, .au-opt.hl { background: var(--panel-3); }
+.au-opt .au-i { color: var(--text-dim); }
+.au-opt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.au-opt-name { font-size: 14px; }
+.au-opt-desc { font-size: 12px; color: var(--text-dim); line-height: 16px; }
+.au-opt-val { font: 12px/16px var(--mono); color: var(--text); background: var(--ground); border: 1px solid var(--line-soft);
+  border-radius: 4px; padding: 3px 8px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.au-opt-val.dim { color: var(--text-dim); }
+.au-path { font: 11px/1.4 var(--mono); color: var(--text-faint); }
+
+/* ── start screen ─────────────────────────────────────────────────── */
+.au-start-card { margin-bottom: 34px; }
+.au-recipes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.au-recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.au-recipe { display: flex; flex-direction: column; gap: 10px; padding: 16px; text-align: left; min-height: 118px; }
+.au-recipe:hover { border-color: var(--accent-dim); }
+.au-recipe-top { display: flex; align-items: center; gap: 10px; color: var(--text-dim); }
+.au-recipe-name { font-size: 14.5px; line-height: 1.35; color: var(--text); }
+.au-recipe-desc { font-size: 12.5px; color: var(--text-dim); line-height: 1.4; }
+.au-recipe-uses { margin-top: auto; font: 11px/1.4 var(--mono); color: var(--text-faint); }
+.au-recipe.agent { border-style: dashed; }
+.au-badge { font: 10px/16px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim);
+  border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-left: auto; }
+.au-scratch { margin-top: 26px; display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; color: var(--text-dim); font-size: 13px; }
+
+/* ── steps (the current editor, slimmed) ──────────────────────────── */
+.au-sec-lbl { margin: 28px 0 10px; }
+.au-steps { display: flex; flex-direction: column; gap: 12px; }
+.au-step-head { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px 8px 14px; }
+.au-num { flex: none; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; text-align: center;
+  font: 11px/20px var(--mono); color: var(--text-dim); }
+.au-step-name { flex: 1; min-width: 0; font-size: 15px; }
+.au-step-sum { display: block; font-size: 12.5px; color: var(--text-dim); margin-top: 1px; }
+.au-step-body { border-top: 1px solid var(--line-soft); padding: 16px; display: grid; gap: 16px; }
+.au-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.au-cond { grid-template-columns: 1.4fr .8fr .8fr; gap: 10px; }
+.au-val { min-height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--ground);
+  border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+.au-val .au-i { color: var(--text-dim); }
+.au-val .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-val.focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(240,166,60,.25); }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 5px;
+  background: var(--accent-wash); color: var(--accent); font-size: 12.5px; white-space: nowrap; }
+.chip .src { color: var(--text-dim); }
+
+/* try result */
+.au-result { border: 1px solid var(--line-soft); border-radius: 8px; background: var(--ground); overflow: hidden; }
+.au-result-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+.au-ok { color: var(--good); display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; }
+.au-meta { color: var(--text-dim); font-size: 12.5px; }
+.au-seg { display: inline-flex; height: 28px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-left: auto; }
+.au-seg > button { padding: 0 11px; font-size: 12px; color: var(--text-dim); border-left: 1px solid var(--line); }
+.au-seg > button:first-child { border-left: 0; }
+.au-seg > button[aria-checked="true"] { color: var(--accent); background: var(--accent-wash); }
+.au-kv { display: grid; grid-template-columns: minmax(120px, 190px) 1fr auto; }
+.au-kv > div { padding: 9px 14px; border-top: 1px solid var(--line-soft); font-size: 13px; min-width: 0; }
+.au-kv > div:nth-child(-n+3) { border-top: 0; }
+.au-kv .k { color: var(--text-dim); }
+.au-kv .v { font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-kv .u { text-align: right; }
+.au-use { color: var(--accent); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.au-raw { padding: 12px 14px; font: 12px/1.6 var(--mono); color: var(--text-dim); white-space: pre; overflow-x: auto; }
+
+/* ── add a step ───────────────────────────────────────────────────── */
+.au-addbtn { width: 100%; height: 44px; border: 1px dashed var(--accent-dim); border-radius: 8px; color: var(--accent);
+  display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13.5px; }
+.au-menu { margin-top: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.au-menu-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.au-menu-grid .au-pop-sec { border-top: 1px solid var(--line-soft); }
+.au-menu-grid .au-pop-sec:nth-child(-n+2) { border-top: 0; }
+.au-menu-grid .au-pop-sec:nth-child(2n) { border-left: 1px solid var(--line-soft); }
+.au-own { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+.au-own-lbl { font-size: 12.5px; color: var(--text-dim); margin-right: 4px; }
+.au-own .au-btn { font-size: 12.5px; }
+
+/* ── details: today vs proposed ───────────────────────────────────── */
+.au-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.au-col-lbl { font: 10px/12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 10px; }
+.au-k { font: 400 11px/12px var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-faint); }
+.au-det { margin-top: 8px; display: grid; gap: 6px; }
+.au-det-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 16px; color: var(--text-dim); }
+.au-det-row .tag { flex: none; width: 64px; font: 10px/16px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-faint); }
+.au-det-row code { font: 11.5px/16px var(--mono); color: var(--text); background: var(--ground); border: 1px solid var(--line-soft); border-radius: 4px; padding: 0 5px; }
+.au-det-row .au-copy { color: var(--accent); font-size: 11.5px; margin-left: 2px; }
+.det-only { display: none; }
+body.det .det-only { display: revert; }
+body.det .det-only.au-det { display: grid; }
+body.det .det-only.au-det-row { display: flex; }
+.au-plain { padding: 14px 16px; font-size: 14px; line-height: 1.6; color: var(--text); background: var(--panel-2); border-radius: 8px; }
+.au-plain b { font-weight: 500; color: var(--accent); }
+
+/* list rows read as sentences */
+.au-list { display: flex; flex-direction: column; }
+.au-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-top: 1px solid var(--line-soft); }
+.au-row:first-child { border-top: 0; }
+.au-row-main { flex: 1; min-width: 0; }
+.au-row-name { font-size: 14.5px; }
+.au-row-say { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.au-row-last { font-size: 12px; color: var(--text-dim); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+
+@media (max-width: 720px) {
+  .au-two, .au-compare, .au-menu-grid, .au-cond { grid-template-columns: 1fr; }
+  .au-back .au-actions { margin-left: 48px; }
+  .au-menu-grid .au-pop-sec:nth-child(2n) { border-left: 0; }
+  .au-menu-grid .au-pop-sec:nth-child(2) { border-top: 1px solid var(--line-soft); }
+  .au-sentence { padding: 18px 16px; font-size: 17px; line-height: 42px; }
+  .bl { font-size: 15px; }
+  .au-sentence-foot { padding: 12px 16px; }
+  .au-kv { grid-template-columns: 1fr auto; }
+  .au-kv .k { grid-column: 1 / -1; padding-bottom: 0; }
+  .au-kv .v { border-top: 0 !important; padding-top: 2px; }
+  .au-kv .u { border-top: 0 !important; padding-top: 2px; }
+  .au-row-last { display: none; }
+  .navbar-tab { padding: 14px 10px; font-size: 12px; }
+  .au-opt-val { max-width: 40%; }
+}
+/* the phone frame: same rules, applied by class so the desktop window can preview it */
+.mk-stage.phone .au-two, .mk-stage.phone .au-compare, .mk-stage.phone .au-menu-grid, .mk-stage.phone .au-cond { grid-template-columns: 1fr; }
+.mk-stage.phone .au-back .au-actions { margin-left: 48px; }
+.mk-stage.phone .au-menu-grid .au-pop-sec:nth-child(2n) { border-left: 0; }
+.mk-stage.phone .au-menu-grid .au-pop-sec:nth-child(2) { border-top: 1px solid var(--line-soft); }
+.mk-stage.phone .au-sentence { padding: 18px 16px; font-size: 17px; line-height: 42px; }
+.mk-stage.phone .bl { font-size: 15px; }
+.mk-stage.phone .au-sentence-foot { padding: 12px 16px; }
+.mk-stage.phone .au-kv { grid-template-columns: 1fr auto; }
+.mk-stage.phone .au-kv .k { grid-column: 1 / -1; padding-bottom: 0; }
+.mk-stage.phone .au-kv .v, .mk-stage.phone .au-kv .u { border-top: 0; padding-top: 2px; }
+.mk-stage.phone .au-row-last { display: none; }
+.mk-stage.phone .navbar-tab { padding: 14px 12px; font-size: 12px; }
+.mk-stage.phone .au-opt-val { max-width: 40%; }
+.mk-stage.phone .au-tglabel .lbl-text { display: none; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2-7h10l2 7M17 16.5h.01"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></symbol>
+  <symbol id="i-machines" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="6" rx="1"/><rect x="13" y="4" width="8" height="6" rx="1"/><rect x="8" y="14" width="8" height="6" rx="1"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12V3a9 9 0 0 1 9 9z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M11 3v2m0 2v2m0 2v2"/><rect x="9.5" y="13" width="3" height="4" rx="1"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v6M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4a1.5 1.5 0 0 1 2.2-2L8 14"/></symbol>
+  <symbol id="i-event" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></symbol>
+  <symbol id="i-cmd" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 18h7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></symbol>
+</svg>
+
+<div class="mk-bar">
+  <div class="mk-row" id="mk-frames"><b>Screen</b>
+    <button data-f="1" aria-pressed="true">1 Start</button>
+    <button data-f="2">2 Fill the blanks</button>
+    <button data-f="3">3 Try a step</button>
+    <button data-f="4">4 Use a value</button>
+    <button data-f="5">5 Add a step</button>
+    <button data-f="6">6 Show details</button>
+    <button data-f="7">7 The list</button>
+  </div>
+  <div class="mk-row"><b>Agent app</b>
+    <button data-agent="off" aria-pressed="true">Off (default)</button>
+    <button data-agent="on">On, chosen by the user</button>
+    <b style="margin-left:14px">Width</b>
+    <button data-w="wide" aria-pressed="true">Wide</button>
+    <button data-w="phone">Phone 375</button>
+  </div>
+  <div class="mk-cap" id="mk-cap"></div>
+</div>
+
+<div class="mk-wrap">
+<div class="mk-stage" id="stage">
+<div class="au-page">
+  <div class="titlebar">
+    <svg class="au-i nb-home"><use href="#i-home"/></svg>
+    <span class="nb-title">Automations</span>
+    <label class="au-tglabel"><span class="lbl-text">Show details</span><span class="au-tg"><input type="checkbox" id="det"><span></span></span></label>
+  </div>
+  <nav class="navbar">
+    <span class="navbar-tab selected">Automations</span>
+    <span class="navbar-tab">Runs</span>
+    <span class="navbar-tab">Credentials</span>
+    <span class="navbar-tab">Connections</span>
+  </nav>
+
+  <!-- ═══ 1  START ═══════════════════════════════════════════════════ -->
+  <section class="au-main" data-frame="1">
+    <div class="au-head">
+      <h1 class="au-h1">What should happen?</h1>
+      <p class="au-sub">Pick a moment and something to do. You can add more steps after.</p>
+    </div>
+
+    <div class="au-card au-start-card">
+      <div class="au-sentence">
+        <span class="au-word">When</span>
+        <button class="bl empty open"><svg class="au-i"><use href="#i-clock"/></svg>choose a moment<svg class="au-i"><use href="#i-down"/></svg></button><span class="au-word">, then</span>
+        <button class="bl empty"><svg class="au-i"><use href="#i-hand"/></svg>choose what to do<svg class="au-i"><use href="#i-down"/></svg></button>
+      </div>
+      <div class="au-pop" style="margin:0;border-radius:0 0 8px 8px;border-width:1px 0 0">
+        <div class="au-pop-sec">
+          <div class="au-pop-lbl">A moment</div>
+          <button class="au-opt"><svg class="au-i"><use href="#i-clock"/></svg><span class="au-opt-main"><span class="au-opt-name">At a time I choose</span><span class="au-opt-desc">Every night at 2:00, every Monday, every 15 minutes…</span></span><span class="au-k det-only">schedule</span></button>
+          <button class="au-opt"><svg class="au-i"><use href="#i-hand"/></svg><span class="au-opt-main"><span class="au-opt-name">When I press a button</span><span class="au-opt-desc">It waits until you run it yourself.</span></span><span class="au-k det-only">manual</span></button>
+          <button class="au-opt"><svg class="au-i"><use href="#i-event"/></svg><span class="au-opt-main"><span class="au-opt-name">When something happens in Newbound</span><span class="au-opt-desc">A machine comes online, a file finishes uploading, another app says so.</span></span><span class="au-k det-only">event</span></button>
+          <button class="au-opt"><svg class="au-i"><use href="#i-link"/></svg><span class="au-opt-main"><span class="au-opt-name">When another program calls a web address</span><span class="au-opt-desc">For services that can “ping” a link, like a form or a shop.</span></span><span class="au-k det-only">webhook</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="au-recipes-head">
+      <div class="au-lbl" style="margin:0">Or start from a recipe</div>
+      <button class="au-link">See all 14 recipes</button>
+    </div>
+    <div class="au-recipes">
+      <button class="au-card au-recipe agent" data-agent-only>
+        <span class="au-recipe-top"><svg class="au-i"><use href="#i-spark"/></svg><span class="au-badge">Agent app</span></span>
+        <span class="au-recipe-name">Describe it in your own words</span>
+        <span class="au-recipe-desc">The agent fills in a recipe for you to check. Nothing runs until you save it.</span>
+      </button>
+      <button class="au-card au-recipe">
+        <span class="au-recipe-top"><svg class="au-i"><use href="#i-zip"/></svg></span>
+        <span class="au-recipe-name">Back up a folder every night</span>
+        <span class="au-recipe-desc">Zip a folder and keep the copy somewhere safe.</span>
+        <span class="au-recipe-uses det-only">Schedule · files.zip_dir</span>
+      </button>
+      <button class="au-card au-recipe">
+        <span class="au-recipe-top"><svg class="au-i"><use href="#i-disk"/></svg></span>
+        <span class="au-recipe-name">Warn me when a disk is almost full</span>
+        <span class="au-recipe-desc">Checks every machine you own, once an hour.</span>
+        <span class="au-recipe-uses det-only">Schedule · Script on each machine · Condition</span>
+      </button>
+      <button class="au-card au-recipe">
+        <span class="au-recipe-top"><svg class="au-i"><use href="#i-globe"/></svg></span>
+        <span class="au-recipe-name">Tell me if my website goes down</span>
+        <span class="au-recipe-desc">Opens your site every 5 minutes and posts to a chat if it fails.</span>
+        <span class="au-recipe-uses det-only">Schedule · HTTP request · Condition · HTTP request</span>
+      </button>
+      <button class="au-card au-recipe">
+        <span class="au-recipe-top"><svg class="au-i"><use href="#i-chat"/></svg></span>
+        <span class="au-recipe-name">Post to a chat when a form is sent</span>
+        <span class="au-recipe-desc">Your form calls a link; the message lands in your team chat.</span>
+        <span class="au-recipe-uses det-only">Webhook · HTTP request</span>
+      </button>
+      <button class="au-card au-recipe">
+        <span class="au-recipe-top"><svg class="au-i"><use href="#i-machines"/></svg></span>
+        <span class="au-recipe-name">Do the same thing on all my machines</span>
+        <span class="au-recipe-desc">Run one task on each machine and see who succeeded.</span>
+        <span class="au-recipe-uses det-only">Manual · Script on each machine</span>
+      </button>
+    </div>
+
+    <div class="au-scratch">
+      <span>Done this before?</span>
+      <button class="au-btn au-outline">Open the full editor</button>
+    </div>
+    <span class="mk-note">The three templates the app has today become a recipe gallery written as outcomes. “Open the full editor” keeps today’s editor exactly as it is for people who know automation tools.</span>
+  </section>
+
+  <!-- ═══ 2  FILL THE BLANKS ══════════════════════════════════════════ -->
+  <section class="au-main" data-frame="2" hidden>
+    <div class="au-back">
+      <button class="au-iconbtn" aria-label="Back"><svg class="au-i"><use href="#i-back"/></svg></button>
+      <h1 class="au-h1">Back up a folder every night</h1>
+      <div class="au-actions"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-play"/></svg>Try it now</button><button class="au-btn au-primary">Save</button></div>
+    </div>
+
+    <div class="au-card">
+      <div class="au-sentence">
+        <span class="au-word">Every</span>
+        <button class="bl">day<svg class="au-i"><use href="#i-down"/></svg></button>
+        <span class="au-word">at</span>
+        <button class="bl">2:00 at night<svg class="au-i"><use href="#i-down"/></svg></button><span class="au-word">, zip</span>
+        <button class="bl empty open"><svg class="au-i"><use href="#i-folder"/></svg>choose a folder<svg class="au-i"><use href="#i-down"/></svg></button>
+        <span class="au-word">into</span>
+        <button class="bl empty"><svg class="au-i"><use href="#i-drive"/></svg>choose where<svg class="au-i"><use href="#i-down"/></svg></button><span class="au-word">, and</span>
+        <button class="bl">tell me only if it fails<svg class="au-i"><use href="#i-down"/></svg></button><span class="au-word">.</span>
+      </div>
+      <div class="au-sentence-foot">
+        <span class="au-left"><span class="au-dot"></span>2 blanks left</span>
+        <span class="au-hint">Next runs: Fri 20 Nov 2:00 · Sat 21 Nov 2:00 · Sun 22 Nov 2:00</span>
+      </div>
+    </div>
+
+    <div class="au-pop">
+      <div class="au-pop-head">
+        <svg class="au-i" style="color:var(--text-dim)"><use href="#i-search"/></svg>
+        <input class="au-in" placeholder="Search folders on This machine" aria-label="Search folders">
+      </div>
+      <div class="au-pop-sec">
+        <div class="au-pop-lbl">On this machine</div>
+        <button class="au-opt hl"><svg class="au-i"><use href="#i-folder"/></svg><span class="au-opt-main"><span class="au-opt-name">Documents</span><span class="au-opt-desc">1,204 files · 2.3 GB</span></span></button>
+        <button class="au-opt"><svg class="au-i"><use href="#i-folder"/></svg><span class="au-opt-main"><span class="au-opt-name">Pictures</span><span class="au-opt-desc">8,410 files · 41 GB</span></span></button>
+        <button class="au-opt"><svg class="au-i"><use href="#i-folder"/></svg><span class="au-opt-main"><span class="au-opt-name">Desktop</span><span class="au-opt-desc">96 files · 310 MB</span></span></button>
+      </div>
+      <div class="au-pop-sec">
+        <div class="au-pop-lbl">On another machine</div>
+        <button class="au-opt"><svg class="au-i"><use href="#i-machines"/></svg><span class="au-opt-main"><span class="au-opt-name">Choose a machine first…</span><span class="au-opt-desc">mac-studio, pi-garage</span></span></button>
+      </div>
+    </div>
+
+    <div class="au-sec-lbl au-lbl">What this makes</div>
+    <div class="au-card">
+      <div class="au-step-head">
+        <span class="au-num">1</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-zip"/></svg>
+        <span class="au-step-name">Zip the folder<span class="au-step-sum">Waiting for a folder</span></span>
+      </div>
+    </div>
+    <div class="au-card" style="margin-top:12px">
+      <div class="au-step-head">
+        <span class="au-num">2</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-bell"/></svg>
+        <span class="au-step-name">Tell me if it failed<span class="au-step-sum">Shows on the Runs tab and as a Newbound notice</span></span>
+      </div>
+    </div>
+    <span class="mk-note">The sentence is the editor. Each blank is one field of a normal step underneath, so “Open the full editor” shows the same automation in today’s form. Zip uses a Newbound command, not a shell script, so the recipe works the same on Linux, macOS, Windows and the Pi.</span>
+  </section>
+
+  <!-- ═══ 3  TRY A STEP ═══════════════════════════════════════════════ -->
+  <section class="au-main" data-frame="3" hidden>
+    <div class="au-back">
+      <button class="au-iconbtn" aria-label="Back"><svg class="au-i"><use href="#i-back"/></svg></button>
+      <h1 class="au-h1">Tell me if my website goes down</h1>
+      <div class="au-actions"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-play"/></svg>Try it now</button><button class="au-btn au-primary">Save</button></div>
+    </div>
+    <div class="au-plain">Every <b>5 minutes</b>, open <b>https://example.com</b>. If it doesn’t answer with OK, post <b>“example.com is down”</b> to <b>Team chat</b>.</div>
+
+    <div class="au-sec-lbl au-lbl">Steps</div>
+    <div class="au-steps">
+      <div class="au-card">
+        <div class="au-step-head">
+          <span class="au-num">1</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-globe"/></svg>
+          <span class="au-step-name">Open my website<span class="au-step-sum">https://example.com</span></span>
+          <button class="au-btn au-outline au-btn-sm"><svg class="au-i"><use href="#i-play"/></svg>Try this step</button>
+        </div>
+        <div class="au-step-body">
+          <div class="au-result">
+            <div class="au-result-head">
+              <span class="au-ok"><svg class="au-i"><use href="#i-check"/></svg>It answered</span>
+              <span class="au-meta">just now · 0.31 s</span>
+              <span class="au-seg" role="radiogroup"><button role="radio" aria-checked="true">Simple</button><button role="radio" aria-checked="false">Raw</button></span>
+            </div>
+            <div class="au-kv">
+              <div class="k">Answer</div><div class="v">200 OK</div><div class="u"><button class="au-use"><svg class="au-i" style="width:13px;height:13px"><use href="#i-plus"/></svg>Use</button></div>
+              <div class="k">Took</div><div class="v">0.31 seconds</div><div class="u"><button class="au-use"><svg class="au-i" style="width:13px;height:13px"><use href="#i-plus"/></svg>Use</button></div>
+              <div class="k">Page title</div><div class="v">Example Domain</div><div class="u"><button class="au-use"><svg class="au-i" style="width:13px;height:13px"><use href="#i-plus"/></svg>Use</button></div>
+              <div class="k">Page text</div><div class="v">This domain is for use in illustrative examples in documents…</div><div class="u"><button class="au-use"><svg class="au-i" style="width:13px;height:13px"><use href="#i-plus"/></svg>Use</button></div>
+            </div>
+          </div>
+          <div class="au-hint">The next steps can use anything shown here. Trying a step runs only this step, and the try is kept as a sample until the next one.</div>
+        </div>
+      </div>
+      <div class="au-card">
+        <div class="au-step-head">
+          <span class="au-num">2</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-branch"/></svg>
+          <span class="au-step-name">Only if it’s down<span class="au-step-sum">Continue when the answer isn’t 200 OK</span></span>
+        </div>
+      </div>
+      <div class="au-card">
+        <div class="au-step-head">
+          <span class="au-num">3</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-chat"/></svg>
+          <span class="au-step-name">Post to Team chat<span class="au-step-sum">“example.com is down”</span></span>
+        </div>
+      </div>
+    </div>
+    <span class="mk-note">The plain sentence sits on top of every automation, generated from the steps. “Try this step” runs one step and shows what came back as a simple table first; Raw is one click away for people who want the JSON.</span>
+  </section>
+
+  <!-- ═══ 4  USE A VALUE ══════════════════════════════════════════════ -->
+  <section class="au-main" data-frame="4" hidden>
+    <div class="au-back">
+      <button class="au-iconbtn" aria-label="Back"><svg class="au-i"><use href="#i-back"/></svg></button>
+      <h1 class="au-h1">Tell me if my website goes down</h1>
+      <div class="au-actions"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-play"/></svg>Try it now</button><button class="au-btn au-primary">Save</button></div>
+    </div>
+    <div class="au-steps">
+      <div class="au-card">
+        <div class="au-step-head">
+          <span class="au-num">1</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-globe"/></svg>
+          <span class="au-step-name">Open my website<span class="au-step-sum">Tried just now · 200 OK</span></span>
+        </div>
+      </div>
+      <div class="au-card">
+        <div class="au-step-head">
+          <span class="au-num">2</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-branch"/></svg>
+          <span class="au-step-name">Only if it’s down</span>
+        </div>
+        <div class="au-step-body">
+          <div>
+            <div class="au-lbl">Continue only if</div>
+            <div class="au-two au-cond">
+              <div class="au-val focus"><span class="grow"><span class="chip"><span class="src">Open my website ›</span>Answer</span></span><svg class="au-i"><use href="#i-down"/></svg></div>
+              <div class="au-val"><span class="grow">is not</span><svg class="au-i"><use href="#i-down"/></svg></div>
+              <div class="au-val"><span class="grow">200 OK</span></div>
+            </div>
+            <div class="au-det det-only"><div class="au-det-row"><span class="tag">Saved as</span><code>{{steps.s1.output.status}} != 200</code><button class="au-copy">Copy</button></div></div>
+          </div>
+          <div class="au-pop" style="margin-top:-4px">
+            <div class="au-pop-head">
+              <svg class="au-i" style="color:var(--text-dim)"><use href="#i-search"/></svg>
+              <input class="au-in" placeholder="Search what earlier steps gave back" aria-label="Search values">
+            </div>
+            <div class="au-pop-sec">
+              <div class="au-pop-lbl">1 · Open my website — tried just now</div>
+              <button class="au-opt hl"><span class="au-opt-main"><span class="au-opt-name">Answer</span><span class="au-path det-only">steps.s1.output.status</span></span><span class="au-opt-val">200 OK</span></button>
+              <button class="au-opt"><span class="au-opt-main"><span class="au-opt-name">Took</span><span class="au-path det-only">steps.s1.output.elapsed_ms</span></span><span class="au-opt-val">0.31 s</span></button>
+              <button class="au-opt"><span class="au-opt-main"><span class="au-opt-name">Page title</span><span class="au-path det-only">steps.s1.output.title</span></span><span class="au-opt-val">Example Domain</span></button>
+            </div>
+            <div class="au-pop-sec">
+              <div class="au-pop-lbl">When it started</div>
+              <button class="au-opt"><span class="au-opt-main"><span class="au-opt-name">Date and time</span><span class="au-path det-only">trigger.at</span></span><span class="au-opt-val">Fri 20 Nov 14:05</span></button>
+              <button class="au-opt"><span class="au-opt-main"><span class="au-opt-name">Which machine ran it</span><span class="au-path det-only">run.peer</span></span><span class="au-opt-val">eyevea</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <span class="mk-note">Today’s { } picker lists field names (trigger.at — “when it fired (ms)”). Here it lists the same fields by their plain name and shows the value from the last try, and the field holds a chip, not a template. The template still exists underneath; Show details reveals it. This is the picker that would have caught my own {{steps.s2.item.id}} slip.</span>
+  </section>
+
+  <!-- ═══ 5  ADD A STEP ═══════════════════════════════════════════════ -->
+  <section class="au-main" data-frame="5" hidden>
+    <div class="au-back">
+      <button class="au-iconbtn" aria-label="Back"><svg class="au-i"><use href="#i-back"/></svg></button>
+      <h1 class="au-h1">Back up a folder every night</h1>
+      <div class="au-actions"><button class="au-btn au-outline"><svg class="au-i"><use href="#i-play"/></svg>Try it now</button><button class="au-btn au-primary">Save</button></div>
+    </div>
+    <div class="au-steps">
+      <div class="au-card"><div class="au-step-head"><span class="au-num">1</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-zip"/></svg><span class="au-step-name">Zip Documents<span class="au-step-sum">into Backups drive</span></span></div></div>
+      <div class="au-card"><div class="au-step-head"><span class="au-num">2</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-bell"/></svg><span class="au-step-name">Tell me if it failed</span></div></div>
+    </div>
+    <div style="margin-top:12px">
+      <button class="au-addbtn"><svg class="au-i"><use href="#i-plus"/></svg>Add a step</button>
+      <div class="au-menu">
+        <div class="au-pop-head">
+          <svg class="au-i" style="color:var(--text-dim)"><use href="#i-search"/></svg>
+          <input class="au-in" placeholder="What should happen next?" aria-label="Search steps">
+        </div>
+        <div class="au-menu-grid">
+          <div class="au-pop-sec">
+            <div class="au-pop-lbl">Tell someone</div>
+            <button class="au-opt"><svg class="au-i"><use href="#i-bell"/></svg><span class="au-opt-main"><span class="au-opt-name">Show me a notice</span><span class="au-opt-desc">In Newbound, on every machine you’re signed in to.</span></span></button>
+            <button class="au-opt"><svg class="au-i"><use href="#i-chat"/></svg><span class="au-opt-main"><span class="au-opt-name">Post to a chat</span><span class="au-opt-desc">Slack, Discord, Teams or any chat with a webhook.</span></span></button>
+          </div>
+          <div class="au-pop-sec">
+            <div class="au-pop-lbl">Files</div>
+            <button class="au-opt"><svg class="au-i"><use href="#i-zip"/></svg><span class="au-opt-main"><span class="au-opt-name">Zip a folder</span><span class="au-opt-desc">On this machine or another one.</span></span></button>
+            <button class="au-opt"><svg class="au-i"><use href="#i-folder"/></svg><span class="au-opt-main"><span class="au-opt-name">List a folder</span><span class="au-opt-desc">Use the file names in the next steps.</span></span></button>
+          </div>
+          <div class="au-pop-sec">
+            <div class="au-pop-lbl">My machines</div>
+            <button class="au-opt"><svg class="au-i"><use href="#i-disk"/></svg><span class="au-opt-main"><span class="au-opt-name">Check disk space</span><span class="au-opt-desc">How full each disk is, in percent.</span></span></button>
+            <button class="au-opt"><svg class="au-i"><use href="#i-machines"/></svg><span class="au-opt-main"><span class="au-opt-name">Is a machine online?</span><span class="au-opt-desc">Yes or no, and since when.</span></span></button>
+          </div>
+          <div class="au-pop-sec">
+            <div class="au-pop-lbl">The web</div>
+            <button class="au-opt"><svg class="au-i"><use href="#i-globe"/></svg><span class="au-opt-main"><span class="au-opt-name">Open a website</span><span class="au-opt-desc">Did it answer, how fast, what it said.</span></span></button>
+            <button class="au-opt"><svg class="au-i"><use href="#i-plug"/></svg><span class="au-opt-main"><span class="au-opt-name">Use a connected app</span><span class="au-opt-desc">The apps you added on the Connections tab.</span></span></button>
+          </div>
+          <div class="au-pop-sec" style="grid-column:1/-1">
+            <div class="au-pop-lbl">Decide</div>
+            <button class="au-opt"><svg class="au-i"><use href="#i-branch"/></svg><span class="au-opt-main"><span class="au-opt-name">Only continue if…</span><span class="au-opt-desc">Stop here unless something is true, like “the disk is over 90 %”.</span></span></button>
+          </div>
+        </div>
+        <div class="au-own">
+          <span class="au-own-lbl">Build your own:</span>
+          <button class="au-btn au-outline au-btn-sm"><svg class="au-i"><use href="#i-cmd"/></svg>Command</button>
+          <button class="au-btn au-outline au-btn-sm"><svg class="au-i"><use href="#i-term"/></svg>Script</button>
+          <button class="au-btn au-outline au-btn-sm"><svg class="au-i"><use href="#i-link"/></svg>HTTP request</button>
+          <button class="au-btn au-outline au-btn-sm"><svg class="au-i"><use href="#i-plug"/></svg>MCP tool</button>
+        </div>
+      </div>
+    </div>
+    <span class="mk-note">Today’s menu asks “which kind of step?” (Command, Script, HTTP, MCP, Condition). Beginners think in goals, so goals come first. Each goal is a pre-filled Command, HTTP or Condition step, so the engine doesn’t change. The five raw kinds stay one click away at the bottom. Some goals (notice, disk space) need a small cross-platform core command each; none may lean on the Agent app.</span>
+  </section>
+
+  <!-- ═══ 6  SHOW DETAILS ═════════════════════════════════════════════ -->
+  <section class="au-main" data-frame="6" hidden>
+    <div class="au-head">
+      <h1 class="au-h1">What “Show details” reveals</h1>
+      <p class="au-sub">The same field, Script → Machine, with details on.</p>
+    </div>
+    <div class="au-compare">
+      <div>
+        <div class="au-col-lbl">Today</div>
+        <div class="au-card" style="padding:16px">
+          <div class="au-lbl">Machine <span class="au-k">peer</span></div>
+          <div class="au-val"><span class="grow">This machine</span><svg class="au-i"><use href="#i-down"/></svg></div>
+          <div class="au-hint" style="margin-top:6px">Linux · Eyevea</div>
+        </div>
+        <p class="au-hint" style="margin-top:10px">Adds the internal key name. It helps someone writing JSON by hand, and nobody else.</p>
+      </div>
+      <div>
+        <div class="au-col-lbl">Proposed</div>
+        <div class="au-card" style="padding:16px">
+          <div class="au-lbl">Machine</div>
+          <div class="au-val"><span class="grow">This machine</span><svg class="au-i"><use href="#i-down"/></svg></div>
+          <div class="au-det">
+            <div class="au-det-row"><span class="tag">Why</span><span>The script runs on this machine. Pick another to run it there instead, for example a Pi in the garage.</span></div>
+            <div class="au-det-row"><span class="tag">Last run</span><span>eyevea · Linux · finished in 1.2 s · Fri 20 Nov 02:00</span></div>
+            <div class="au-det-row"><span class="tag">Saved as</span><code>peer: "eyevea"</code><button class="au-copy">Copy</button></div>
+          </div>
+        </div>
+        <p class="au-hint" style="margin-top:10px">Three lines, always in this order: why the field matters (with an example), what it did last time, and how it’s stored.</p>
+      </div>
+    </div>
+
+    <div class="au-sec-lbl au-lbl">And on a whole step</div>
+    <div class="au-card">
+      <div class="au-step-head">
+        <span class="au-num">1</span><svg class="au-i" style="color:var(--text-dim)"><use href="#i-term"/></svg>
+        <span class="au-step-name">Dump the database<span class="au-step-sum">Script on eyevea</span></span>
+      </div>
+      <div class="au-step-body">
+        <div class="au-det" style="margin:0">
+          <div class="au-det-row"><span class="tag">Does</span><span>Runs a shell script and hands its output to the next steps.</span></div>
+          <div class="au-det-row"><span class="tag">Last run</span><span>OK · 4.8 s · wrote 3 lines · Fri 20 Nov 02:00 — <button class="au-copy" style="margin:0">open the run</button></span></div>
+          <div class="au-det-row"><span class="tag">Gives</span><span>Output text, Errors text, Exit code</span></div>
+          <div class="au-det-row"><span class="tag">Saved as</span><code>s1 · script</code></div>
+        </div>
+      </div>
+    </div>
+    <span class="mk-note">One switch, as agreed: it still reveals help and technical names. The change is what “help” means — a reason with an example and the last real value, so it helps a beginner and saves an expert a trip to the Runs tab. Key names stay, last, and can be copied.</span>
+  </section>
+
+  <!-- ═══ 7  THE LIST ═════════════════════════════════════════════════ -->
+  <section class="au-main" data-frame="7" hidden>
+    <div class="au-back" style="margin-bottom:18px">
+      <h1 class="au-h1">Your automations</h1>
+      <div class="au-actions"><button class="au-btn au-primary"><svg class="au-i"><use href="#i-plus"/></svg>New automation</button></div>
+    </div>
+    <div class="au-card au-list">
+      <div class="au-row">
+        <span class="au-dot ok"></span>
+        <div class="au-row-main"><div class="au-row-name">Back up Documents</div><div class="au-row-say">Every day at 2:00, zip Documents into Backups drive.</div></div>
+        <span class="au-row-last">OK · 6 h ago</span>
+      </div>
+      <div class="au-row">
+        <span class="au-dot ok"></span>
+        <div class="au-row-main"><div class="au-row-name">Website watch</div><div class="au-row-say">Every 5 minutes, open example.com; if it’s down, post to Team chat.</div></div>
+        <span class="au-row-last">OK · 2 min ago</span>
+      </div>
+      <div class="au-row">
+        <span class="au-dot" style="background:var(--danger)"></span>
+        <div class="au-row-main"><div class="au-row-name">Disk space</div><div class="au-row-say">Every hour, check disk space on all 3 machines; warn me over 90 %.</div></div>
+        <span class="au-row-last" style="color:#e08585">Failed · pi-garage offline</span>
+      </div>
+    </div>
+    <span class="mk-note">Each row says what the automation does, in the same sentence as its editor, so nobody has to open it to remember.</span>
+  </section>
+</div>
+</div>
+</div>
+
+<script>
+const caps = {
+  1: "<strong>Start.</strong> A sentence with two blanks replaces the blank form. Recipes are written as outcomes. Turn the Agent app on to see the only thing it adds: one card. With it off, nothing is missing.",
+  2: "<strong>Fill the blanks.</strong> A recipe opens as a sentence; each blank opens a picker that shows real choices (folders, machines). The steps it makes are listed below.",
+  3: "<strong>Try a step.</strong> Run one step and see what came back in plain words. Everything shown can be used in the next steps.",
+  4: "<strong>Use a value.</strong> The picker shows values from the last try, by plain name. Turn on Show details to see the template under the chip.",
+  5: "<strong>Add a step.</strong> Steps grouped by goal. The raw kinds stay at the bottom for people who know them.",
+  6: "<strong>Show details.</strong> Same single switch; it shows why, the last real value, and the stored name — instead of only the stored name.",
+  7: "<strong>The list.</strong> Every automation reads as a sentence."
+};
+const $ = (s, r = document) => r.querySelectorAll(s);
+function show(f) {
+  $("[data-frame]").forEach(el => el.hidden = el.dataset.frame !== String(f));
+  $("#mk-frames button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === String(f)));
+  document.getElementById("mk-cap").innerHTML = caps[f];
+  if (String(f) === "6") { document.getElementById("det").checked = true; document.body.classList.add("det"); }
+}
+$("#mk-frames button").forEach(b => b.onclick = () => show(b.dataset.f));
+function agent(on) {
+  $("[data-agent-only]").forEach(el => el.hidden = !on);
+  $("[data-agent]").forEach(b => b.setAttribute("aria-pressed", (b.dataset.agent === "on") === on));
+}
+$("[data-agent]").forEach(b => b.onclick = () => agent(b.dataset.agent === "on"));
+$("[data-w]").forEach(b => b.onclick = () => {
+  document.getElementById("stage").classList.toggle("phone", b.dataset.w === "phone");
+  $("[data-w]").forEach(x => x.setAttribute("aria-pressed", x === b));
+});
+document.getElementById("det").onchange = e => document.body.classList.toggle("det", e.target.checked);
+agent(false); show(1);
+</script>
+</body>
+</html>
