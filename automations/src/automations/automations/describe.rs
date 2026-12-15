@@ -133,11 +133,20 @@ pub fn step_label(s: &DataObject) -> String {
     if !n.trim().is_empty() { n.trim().to_string() } else { format!("step {}", s.try_get_string("id").unwrap_or_default()) }
 }
 
-/// What a step does, in words, when it has no name. `peer_name` turns a
-/// peer id into a name.
+/// The names the editor gives new steps ("Check a website", "Only if"):
+/// they say nothing about this step, so the sentence uses what it does.
+pub fn generic_name(n: &str) -> bool {
+    const GENERIC: [&str; 15] = ["Post to a chat", "Zip a folder", "List a folder", "Check disk space", "Is a machine online?",
+        "Run a script", "Check a website", "Call a web address", "Use a connected app", "Only continue if…",
+        "Run a command", "Call a URL", "Use a tool", "Only if", "Condition"];
+    GENERIC.contains(&n.trim())
+}
+
+/// What a step does, in words: its own name, or (no name, or a generic one)
+/// a phrase from its kind. `peer_name` turns a peer id into a name.
 pub fn step_phrase(s: &DataObject, steps: &DataArray, peer_name: &dyn Fn(&str) -> String) -> String {
     let n = s.try_get_string("name").unwrap_or_default();
-    if !n.trim().is_empty() {
+    if !n.trim().is_empty() && !generic_name(&n) {
         return n.trim().to_string();
     }
     let p = s.try_get_object("params").unwrap_or_else(|_| DataObject::new());
@@ -305,6 +314,13 @@ mod tests {
             {"id":"s1","name":"Alpha","kind":"script"},{"id":"s2","name":"Beta","kind":"script"},
             {"id":"s3","name":"Gamma","kind":"script"},{"id":"s4","name":"D","kind":"script"},{"id":"s5","name":"E","kind":"script"}]}"#);
         assert_eq!(s, "When you press Run, alpha, then beta, then gamma, … and 2 more steps, and if it fails, post to Team chat.");
+    }
+    #[test]
+    fn generic_names_read_as_what_the_step_does() {
+        let s = say(r#"{"trigger":{"kind":"manual"},"steps":[
+            {"id":"s1","name":"Check a website","kind":"command","params":{"lib":"automations","ctl":"actions","cmd":"check_site","params":{"url":"https://example.com"}}},
+            {"id":"s2","name":"Only continue if…","kind":"condition","when":"{{steps.s1.output.down}}"}]}"#);
+        assert_eq!(s, "When you press Run, open example.com, then stop unless Check a website › Is down.");
     }
     #[test]
     fn names_stay_text_and_capitals_stay() {
