@@ -497,6 +497,8 @@ fn run_steps(automation_id: &str, rid: &str) {
 
     let steps = automation.get_array("steps");
     let records = run.get_array("steps");
+    // A try ("Try this step") runs the steps up to and including `until`.
+    let until = run.get_object("trigger").try_get_string("until").unwrap_or_default();
     let mut run_failed = false;
     let mut stopped = false;
     for i in 0..steps.len() {
@@ -658,6 +660,14 @@ fn run_steps(automation_id: &str, rid: &str) {
         }
         ctx.get_object("steps").put_object(&sid, cstep);
         engine_state("current").remove_property(rid);
+        if !stopped && !until.is_empty() && sid == until {
+            let name = step.try_get_string("name").ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| sid.clone());
+            skip_rest(&run, i + 1, &format!("Not run: this try stopped after step {}.", name));
+            run.put_string("note", &format!("Stopped after step {} (try).", name));
+            finish(&mut run, if run_failed { "failed" } else { "ok" }, None);
+            save_and_fire(&run, Some(&sid));
+            return;
+        }
         if stopped {
             skip_rest(&run, i + 1, &format!("Not run: stopped by condition (step {}).", sid));
             run.put_string("note", "Stopped by condition.");
@@ -707,7 +717,8 @@ fn after_run(automation_id: &str, rid: &str) {
     }
     let _ = prune_runs(automation_id);
     if let Ok((_, mut run)) = find_run(rid) {
-        if run.try_get_string("status").unwrap_or_default() == "failed" {
+        let is_try = run.try_get_object("trigger").ok().and_then(|t| t.try_get_string("until").ok()).map(|u| !u.is_empty()).unwrap_or(false);
+        if run.try_get_string("status").unwrap_or_default() == "failed" && !is_try {
             start_on_failure(&mut run);
         }
     }
@@ -912,7 +923,9 @@ pub fn run_summary(r: &DataObject) -> DataObject {
     for k in ["started", "finished"] {
         match r.try_get_int(k) { Ok(v) => o.put_int(k, v), Err(_) => o.put_null(k) }
     }
-    o.put_string("trigger_kind", &r.try_get_object("trigger").ok().and_then(|t| t.try_get_string("kind").ok()).unwrap_or_default());
+    let trig = r.try_get_object("trigger").ok();
+    o.put_string("trigger_kind", &trig.as_ref().and_then(|t| t.try_get_string("kind").ok()).unwrap_or_default());
+    o.put_boolean("test", trig.as_ref().and_then(|t| t.try_get_boolean("test").ok()).unwrap_or(false));
     for k in ["error", "retry_of", "note"] {
         match r.try_get_string(k) { Ok(v) => o.put_string(k, &v), Err(_) => o.put_null(k) }
     }

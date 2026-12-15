@@ -65,15 +65,16 @@ mod tests {
 }
 
 pub fn execute(o: DataObject) -> DataObject {
-    ::flowlang::rustcmd::guard(&o, &["id", "sample", "nn_sessionid"], || {
+    ::flowlang::rustcmd::guard(&o, &["id", "sample", "until", "nn_sessionid"], || {
         let arg_0: String = o.get_string("id");
         let arg_1: Data = o.get_property("sample");
-        let arg_2: String = o.get_string("nn_sessionid");
-        test_run(arg_0, arg_1, arg_2)
+        let arg_2: Data = o.get_property("until");
+        let arg_3: String = o.get_string("nn_sessionid");
+        test_run(arg_0, arg_1, arg_2, arg_3)
     })
 }
 
-pub fn test_run(id: String, sample: Data, nn_sessionid: String) -> DataObject {
+pub fn test_run(id: String, sample: Data, until: Data, nn_sessionid: String) -> DataObject {
 let rec = match load_automation(&id) {
     Ok(r) => r,
     Err(e) => return reply_err(&e),
@@ -88,7 +89,17 @@ let s = match &sample {
     _ => return reply_err("The sample trigger data must be a JSON object."),
 };
 let rt = rec.try_get_object("trigger").unwrap_or_else(|_| DataObject::new());
-let t = test_trigger(&rt, &s);
+let mut t = test_trigger(&rt, &s);
+if let Data::DString(u) = &until {
+    let u = u.trim();
+    if !u.is_empty() {
+        let known = rec.try_get_array("steps").map(|a| a.objects().iter().any(|x| x.object().try_get_string("id").unwrap_or_default() == u)).unwrap_or(false);
+        if !known {
+            return reply_err(&format!("This automation has no step {}. Save it first, then try again.", u));
+        }
+        t.put_string("until", u);
+    }
+}
 let mut by = session_user(&nn_sessionid);
 if by.is_empty() {
     by = "admin".to_string();
