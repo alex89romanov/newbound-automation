@@ -2725,6 +2725,20 @@ function goalMenuBody(onPick) {
   return body;
 }
 
+// ↑ ↓ (and ← →) move between the menu items of a list.
+function arrowNav(el) {
+  el.addEventListener('keydown', function(e) {
+    if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].indexOf(e.key) === -1) return;
+    var items = [].slice.call(el.querySelectorAll('[role="menuitem"]:not([aria-disabled]), [role="option"]'));
+    var i = items.indexOf(document.activeElement);
+    if (i === -1 || !items.length) return;
+    e.preventDefault();
+    var fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+    items[(i + (fwd ? 1 : -1) + items.length) % items.length].focus();
+  });
+  return el;
+}
+
 // ---- the start screen (#new, and the empty state)
 
 var START = { moment: null, goal: null, open: null };
@@ -2758,7 +2772,7 @@ function renderStart(view, empty) {
         on: { click: function() { START.moment = m.kind; START.open = START.goal ? null : 'goal'; afterPick(); } } },
         ic(m.icon), h('span', null, h('span', { class: 'au-kt' }, m.label, key(m.kind)), h('span', { class: 'au-kd' }, m.desc))));
     });
-    add(card, list);
+    add(card, arrowNav(list));
   } else if (START.open === 'goal') {
     add(card, h('div', { class: 'au-optlist' }, goalMenuBody(function(step, g) {
       START.goal = g ? g.id : null;
@@ -3056,7 +3070,7 @@ function blankPanel(b) {
         add(list, h('button', { type: 'button', role: 'menuitem', class: 'au-kindrow' + (v[b.id] === o[0] ? ' au-hl' : ''), on: { click: function() { set(o[0], true); } } },
           ic(o[0] === 'chat' ? 'chat' : 'check'), h('span', null, h('span', { class: 'au-kt' }, o[1].charAt(0).toUpperCase() + o[1].slice(1)))));
       });
-      add(panel, list);
+      add(panel, arrowNav(list));
       break;
     }
     case 'machine': case 'machines': {
@@ -3076,7 +3090,7 @@ function blankPanel(b) {
             ic('peer'), h('span', null, h('span', { class: 'au-kt' }, m.id ? m.name : 'This machine'))));
         }
       });
-      add(panel, ml);
+      add(panel, arrowNav(ml));
       if (multi) add(panel, h('div', { class: 'au-blankrow au-blankrow-end' }, done('Done', function() { return picked.length ? picked : undefined; })));
       break;
     }
@@ -3121,6 +3135,7 @@ function browseInto(panel, B, onUse, useLabel, alive) {
   var list = h('div', { class: 'au-optlist au-optlist-inline au-folders', role: 'listbox', 'aria-label': 'Folders' });
   var note = h('span', { class: 'au-dim au-small au-browse-note' });
   var use = btn(useLabel, 'au-primary', function() { if (B.data && !B.data.places) onUse(B.data.path); });
+  arrowNav(list);
   add(panel, h('div', { class: 'au-tplsearch au-blanksearch' }, ic('search'), search), crumbs, list,
     h('div', { class: 'au-blankrow au-blankrow-end' }, note, use));
   function load(path) {
@@ -3326,24 +3341,29 @@ function lastRunValue(ctx, k) {
   if (!lr || !ctx || !ctx.step) return null;
   var st = (lr.steps || []).filter(function(x) { return x.id === ctx.step.id; })[0];
   if (!st || st.status === 'pending' || (st.status === 'skipped' && !st.input)) return null;
-  var v;
-  if (k === 'peer') v = st.peer ? peerName(st.peer) : 'this machine';
-  else if (st.input && typeof st.input === 'object') v = /^params\./.test(k) ? (st.input.params || {})[k.slice(7)] : st.input[k];
-  if (v === undefined) return null;
-  return showValue(v) + ' · ' + (st.status === 'ok' ? 'worked' : st.status) + ' in ' + duration(st.ms) + ' · ' + relTime(lr.started);
+  var vals = k.split(' · ').map(function(one) {
+    if (one === 'peer') return st.peer ? peerName(st.peer) : 'this machine';
+    if (st.input && typeof st.input === 'object') return /^params\./.test(one) ? (st.input.params || {})[one.slice(7)] : st.input[one];
+    return undefined;
+  }).filter(function(v) { return v !== undefined; });
+  if (!vals.length) return null;
+  return vals.map(showValue).join(' ') + ' · ' + (st.status === 'ok' ? 'worked' : st.status) + ' in ' + duration(st.ms) + ' · ' + relTime(lr.started);
 }
 function detRow(tag, content, extra) {
   return h('div', { class: 'au-det-row' }, h('span', { class: 'au-det-tag' }, tag), h('span', { class: 'au-det-v' }, content), extra || null);
 }
 function detBlock(k, hintText) {
   var rows = [];
-  var why = (k && WHY[k]) || hintText;
+  var why = hintText;
+  if (k) k.split(' · ').slice().reverse().forEach(function(one) { if (WHY[one]) why = WHY[one]; });
   if (why) rows.push(detRow('Why', why));
   var last = k ? lastRunValue(FIELD_CTX, k) : null;
   if (last) rows.push(detRow('Last run', last));
   if (k) {
-    var v = ctxValue(FIELD_CTX, k);
-    var saved = k + (v !== undefined && v !== null && v !== '' && typeof v !== 'object' ? ': ' + JSON.stringify(v) : '');
+    var saved = k.split(' · ').map(function(one) {
+      var v = ctxValue(FIELD_CTX, one);
+      return one + (v !== undefined && v !== null && v !== '' && typeof v !== 'object' ? ': ' + JSON.stringify(v) : '');
+    }).join(', ');
     rows.push(detRow('Saved as', h('code', null, saved), h('button', { type: 'button', class: 'au-link au-det-copy', on: { click: function() { copyText(k); toast('Copied ' + k + '.'); } } }, 'Copy')));
   }
   return rows.length ? h('div', { class: 'au-det au-hint' }, rows) : null;
