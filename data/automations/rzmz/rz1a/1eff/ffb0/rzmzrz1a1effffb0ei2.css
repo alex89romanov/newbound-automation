@@ -837,3 +837,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-step-sum.au-step-sum-plain { font: 12.5px/18px var(--sans); }
 .au-browsecard { margin-top: 8px; padding: 12px; background: var(--panel-2); }
 .au-in.au-numin { width: 120px; }
+.au-page.au-details .au-try-k .au-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Newbound Mono sits 1px higher than the sans labels at these sizes: the value cell moves down 1px, same height. */
+.au-try-row > span.au-try-v { padding-top: 8px; padding-bottom: 6px; }
+@media (max-width: 640px) { .au-try-row > span.au-try-v { padding-top: 3px; padding-bottom: 6px; } }
