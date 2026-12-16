@@ -7,6 +7,12 @@ run is recorded step by step. A step can run on this machine or on another
 of your machines (a peer). Library id `automations`, page `/automations/`.
 Admins only.
 
+On a Newbound with **Alerts** (mraiser/newbound#76), a failed run pops up
+"<name> failed" on any open Newbound page (or as a system notification), with
+the error and a link to the run. Test runs don't alert. Settings → Alerts →
+**An automation failed** turns it off. The kind is declared in
+`data/automations/_ASSETS/alerts.json`.
+
 ## Not for release yet
 
 Automations runs programs and holds credentials. Until the Newbound core
