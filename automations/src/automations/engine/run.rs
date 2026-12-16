@@ -81,6 +81,32 @@ fn finish(run: &mut DataObject, status: &str, error: Option<&str>) {
             run.put_string("error", e);
         }
     }
+    if status == "failed" {
+        alert_failed(run);
+    }
+}
+
+/// A failed run goes to Newbound's Alerts ("automations.failed", declared in
+/// _ASSETS/alerts.json): a pop-up on any open page, or a system notification.
+/// Not for tests: whoever pressed Test is watching. An older Newbound has no
+/// NOTIFY handler, and the event goes nowhere.
+fn alert_failed(run: &DataObject) {
+    let test = run.try_get_object("trigger").ok().and_then(|t| t.try_get_boolean("test").ok()).unwrap_or(false);
+    if test {
+        return;
+    }
+    let name = run.try_get_string("name").ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "An automation".to_string());
+    let error = run.try_get_string("error").unwrap_or_default();
+    let mut a = DataObject::new();
+    a.put_string("kind", "automations.failed");
+    a.put_string("title", &format!("{} failed", name));
+    a.put_string("body", if error.is_empty() { "Open the run to see which step failed." } else { &error });
+    a.put_string("url", &format!("../automations/index.html#runs/{}", run.try_get_string("id").unwrap_or_default()));
+    a.put_string("tag", &format!("automations-failed-{}", run.try_get_string("automation").unwrap_or_default()));
+    a.put_string("level", "error");
+    let mut d = DataObject::new();
+    d.put_object("alert", a);
+    flowlang::appserver::fire_event("app", "NOTIFY", d);
 }
 
 /// Starts a run of an automation. `trigger` is {kind, at?, data?, body?,

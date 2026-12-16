@@ -308,3 +308,48 @@ fn bad_templates_and_missing_commands_are_refused_at_save() {
     let none = r#"{"automation":{"name":"x","steps":[{"id":"s1","kind":"script","params":{"shell":"none","argv":["ls","-l"]}}]}}"#;
     assert!(ok(&admin.exec_cmd("automations", "engine", "check", none)).get_object("data").get_boolean("valid"));
 }
+
+/// E11: a failed run raises a Newbound alert ("automations.failed", mraiser/newbound#76),
+/// pointing at the run; a test run raises none. An older Newbound has no app.alerts:
+/// nothing to check there.
+#[test]
+fn e11_a_failed_run_raises_an_alert_but_a_test_run_does_not() {
+    let inst = Instance::start();
+    if !inst.dir.join("data").join("app").join("_ASSETS").join("alerts-sw.js").is_file() {
+        eprintln!("e11: this Newbound has no Alerts; nothing to check");
+        return;
+    }
+    let mut admin = inst.login_admin();
+    let a = save(&mut admin, &automation("Nightly backup", &[
+        cmd_step("s1", "automations", "test", "fail", r#"{"msg":"The disk is full."}"#, ""),
+    ]));
+    // A test run first (the page's Test): no alert.
+    let args = format!(r#"{{"id":"{}","sample":null,"until":null}}"#, a);
+    let t = ok(&admin.exec_cmd("automations", "automations", "test_run", &args)).get_object("data").get_string("id");
+    assert_eq!(wait(&mut admin, &t).get_string("status"), "failed");
+    let run = run_it(&mut admin, &a, "{}");
+    assert_eq!(run.get_string("status"), "failed");
+    let file = inst.dir.join("runtime").join("app").join("alerts").join("recent.json");
+    let end = Instant::now() + Duration::from_secs(10);
+    let rows = loop {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let rows: Vec<DataObject> = if text.is_empty() { Vec::new() } else {
+            let a = DataObject::from_string(&text).get_array("rows");
+            (0..a.len()).map(|i| a.get_object(i)).filter(|r| r.get_string("kind") == "automations.failed").collect()
+        };
+        if !rows.is_empty() || Instant::now() > end { break rows; }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(rows.len(), 1, "one alert, for the real run only: {:?}", rows.iter().map(|r| r.to_string()).collect::<Vec<_>>());
+    let r = &rows[0];
+    assert_eq!(r.get_string("title"), "Nightly backup failed");
+    assert!(r.get_string("body").contains("The disk is full."), "{}", r.to_string());
+    assert_eq!(r.get_string("url"), format!("../automations/index.html#runs/{}", run.get_string("id")));
+    assert_eq!(r.get_string("level"), "error");
+    assert!(!r.get_boolean("record_only"));
+    // Settings → Alerts lists the kind, on by default.
+    let kinds = ok(&admin.exec_cmd("app", "alerts", "kinds", "{}")).get_array("data");
+    let k: Vec<DataObject> = (0..kinds.len()).map(|i| kinds.get_object(i)).filter(|k| k.get_string("kind") == "automations.failed").collect();
+    assert_eq!(k.len(), 1);
+    assert!(k[0].get_boolean("on"));
+}
