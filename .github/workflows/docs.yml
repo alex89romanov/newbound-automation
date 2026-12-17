@@ -1,0 +1,71 @@
+name: docs
+
+# Checks docs and design on every pull request, with no AI and no secrets:
+#   - feature IDs: unique, each with a row in the test table, never deleted,
+#     and every test the table names still exists;
+#   - each docs page the change touches: no em dashes, and at most 3 on the
+#     avoid-ai-writing detector;
+#   - code changed but the docs didn't: needs "Docs: not needed (reason)" in
+#     the pull request. Only a warning during the trial (DOCS_STRICT);
+#   - UI lines the change adds or edits under data/: colours, fonts, sizes,
+#     spacing, corners, shadows and icons follow docs/DESIGN.md. Older lines
+#     are counted, never failed.
+# The rules are in docs/VOICE.md and docs/DESIGN.md. tools/check.py runs
+# both checks; the pre-push hook (.githooks/pre-push) runs the same command.
+on:
+  pull_request:
+    # edited: adding "Docs: not needed" to the description runs the check again.
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+env:
+  # The avoid-ai-writing commit we reviewed. Read the diff before moving it,
+  # and change docs/VOICE.md and AAW_REF in tools/check.py to match.
+  AAW_REF: 2da78ab971c3e2bb0080d38d9245e9cd7460e9ab
+  # "1" makes a code change without a docs change fail instead of warn.
+  # The pre-push hook reads this line too.
+  DOCS_STRICT: "0"
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: conorbronsdon/avoid-ai-writing
+          ref: ${{ env.AAW_REF }}
+          path: aaw
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Docs and design checks
+        working-directory: repo
+        env:
+          # Passed through env, never pasted into the script: the description is
+          # text anyone with access can write.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          AAW_DETECT: ${{ github.workspace }}/aaw/skills/avoid-ai-writing/scripts/detect.js
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            python3 tools/check.py --base "origin/$BASE_REF"
+          else
+            python3 tools/check.py --all
+          fi

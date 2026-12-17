@@ -32,8 +32,13 @@ what it can do and what was tested.
   generated source together.
 - `automations/tests/` - integration tests (below).
 - `tools/nb.py` - makes, signs in to and drives a disposable instance.
-- `docs/` - `scripts.md` (script and HTTP steps, privileged commands),
-  `security.md` (who can do what, secrets, webhooks, what wasn't tested).
+- `docs/` - `guide.md` (for everyone; its `AUTO-NN` feature list is the
+  test list), `how-it-works.md` (for technical readers, with the test
+  table), `scripts.md` (script and HTTP steps, privileged commands),
+  `security.md` (who can do what, secrets, webhooks, what wasn't tested),
+  `VOICE.md` (how the docs are written) and pinned copies of the design
+  standard (`DESIGN.md`, `bench.md`, `icons.md`) with `design-audit.md`.
+- `tools/check.py` - the docs and design checks (below).
 - `qa/` - the build sessions' reports and screenshots.
 
 ## Try it on a test instance
@@ -108,3 +113,39 @@ The QA tests (`qa_scenarios.rs`, `qa_security.rs`, `qa_peers.rs`) are the
 end-to-end scenarios and the security sweep of `qa/6-qa/REPORT.md`.
 `qa/6-qa/s3_live_sweep.py <instance> <repo>...` repeats the secret sweep
 on a long-lived test instance and the repos' history.
+
+### Docs and design checks
+
+| Tool | Checks | Run |
+|---|---|---|
+| `tools/check.py` | runs both checks below; CI and the pre-push hook run it too | `python3 tools/check.py` |
+| `tools/docs_check.py` | the docs: every `AUTO-NN` has a row in the test table and the tests it names exist (in `automations/tests` or `qa/`), the anti-slop detector, code changed without a docs change ([docs/VOICE.md](docs/VOICE.md)) | through `tools/check.py` |
+| `tools/design_check.py` | the UI under `data/`: colours, fonts, sizes, spacing, corners, shadows and icons ([docs/DESIGN.md](docs/DESIGN.md)). Only lines a change adds or edits must pass; `--all` audits everything ([docs/design-audit.md](docs/design-audit.md)) | through `tools/check.py`, or `python3 tools/design_check.py --all` |
+
+The design standard lives in `docs/design/` of mraiser/newbound. The copies
+here are pinned to one commit, named at the top of each file. To move the
+pin, copy all three files again and change the commit in each.
+
+### Before you push
+
+Turn on the pre-push hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+From then on every `git push` runs `python3 tools/check.py` on the commits it
+sends, the same checks CI runs on a pull request, and stops the push if one
+fails. It works offline on Linux, macOS, Windows (Git Bash) and the Pi, with
+`python3`, `python` or `py`. It covers pushes straight to `main` too, which
+CI never sees.
+
+- The anti-slop score also needs node and the pinned detector. Fetch it once
+  with `python3 tools/check.py --install-detector`. Without it the hook skips
+  only that score and says so; CI still runs it.
+- A line `Docs: not needed (reason)` in a pushed commit message counts like
+  the same line in a pull request. `DOCS_STRICT` comes from
+  `.github/workflows/docs.yml` unless you set it yourself.
+- A UI line that breaks the design standard on purpose gets a comment
+  `design-ok: <reason>` on the same line.
+- `git push --no-verify` skips the hook. CI still checks the pull request.
