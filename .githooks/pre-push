@@ -1,0 +1,80 @@
+#!/bin/sh
+# Runs tools/check.py (docs and design checks, the same as CI) on every
+# commit you push, compared with what the remote already has. Needs no
+# network and no AI. If node or the pinned anti-slop detector is missing,
+# only that score is skipped, with a warning.
+#
+# Install once per clone:  git config core.hooksPath .githooks
+# Skip once:               git push --no-verify   (CI still checks pull requests)
+#
+# A "Docs: not needed (reason)" line in a pushed commit message counts like
+# the same line in a pull request. DOCS_STRICT works as in CI.
+
+remote="$1"
+
+find_python() {
+  for c in python3 python py; do
+    command -v "$c" >/dev/null 2>&1 || continue
+    if [ "$c" = py ]; then cmd="py -3"; else cmd="$c"; fi
+    # Windows ships a python3 that only opens the Store: run it to be sure.
+    if $cmd -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+      echo "$cmd"
+      return 0
+    fi
+  done
+  return 1
+}
+
+PY=$(find_python) || {
+  echo "pre-push: Python 3.8+ not found (tried python3, python, py -3)." >&2
+  echo "pre-push: install it, or push with --no-verify and let CI check the pull request." >&2
+  exit 1
+}
+
+tmp=$(mktemp -d 2>/dev/null || mktemp -d -t nbcheck) || exit 1
+cleanup() {
+  git worktree remove --force "$tmp/w" >/dev/null 2>&1
+  rm -rf "$tmp"
+  git worktree prune >/dev/null 2>&1
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac   # deleting a branch
+  case "$local_ref" in refs/tags/*) continue ;; esac
+
+  base=""
+  case "$remote_sha" in
+    *[!0]*) git cat-file -e "$remote_sha^{commit}" 2>/dev/null && base="$remote_sha" ;;
+  esac
+  if [ -z "$base" ]; then   # a new branch: compare with the remote's main line
+    for r in "refs/remotes/$remote/HEAD" "refs/remotes/$remote/main" \
+             "refs/remotes/$remote/master" refs/remotes/origin/main; do
+      base=$(git rev-parse -q --verify "$r^{commit}" 2>/dev/null) && break
+      base=""
+    done
+  fi
+  [ "$base" = "$local_sha" ] && continue
+
+  echo "pre-push: checking ${local_ref#refs/heads/} (${local_sha%"${local_sha#???????}"})"
+  # Check exactly what is pushed, in a throwaway checkout, not the working tree.
+  git worktree add --detach -q "$tmp/w" "$local_sha" </dev/null || { status=1; continue; }
+  if [ ! -f "$tmp/w/tools/check.py" ]; then
+    echo "pre-push: no tools/check.py in that commit, nothing to run"
+  elif [ -z "$base" ]; then
+    echo "pre-push: no base to compare with (fetch $remote first); running the full check"
+    (cd "$tmp/w" && $PY tools/check.py --all </dev/null) || status=1
+  else
+    body=${PR_BODY:-$(git log --format=%B "$base..$local_sha" 2>/dev/null)}
+    (cd "$tmp/w" && PR_BODY="$body" $PY tools/check.py --base "$base" </dev/null) || status=1
+  fi
+  git worktree remove --force "$tmp/w" >/dev/null 2>&1
+done
+
+if [ "$status" -ne 0 ]; then
+  echo "pre-push: push stopped. Fix the errors above (rules: docs/VOICE.md, docs/DESIGN.md)," >&2
+  echo "pre-push: or push with --no-verify if you must; CI will still check the pull request." >&2
+fi
+exit "$status"
