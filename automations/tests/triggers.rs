@@ -240,19 +240,30 @@ fn t07_restart_rearms_and_fails_interrupted_runs() {
 fn t08_concurrency_skip_and_queue() {
     let inst = Instance::start();
     let mut admin = inst.login_admin();
-    let sleepy = r#"{"id":"s1","kind":"command","params":{"lib":"automations","ctl":"test","cmd":"sleep","params":{"ms":1500}}}"#;
+    // Each run sleeps for the ms it is given. The first run of each pair holds
+    // for HOLD, far longer than two calls take even on a slow CI runner: with
+    // 1.5 s, Windows sometimes finished the first run before the second call
+    // arrived, so the second one ran instead of being skipped or queued. The
+    // two pairs overlap, so the test waits for HOLD about once.
+    const HOLD: &str = r#"{"ms":10000}"#;
+    const QUICK: &str = r#"{"ms":0}"#;
+    let sleepy = r#"{"id":"s1","kind":"command","params":{"lib":"automations","ctl":"test","cmd":"sleep","params":{"ms":"{{trigger.data.ms}}"}}}"#;
     let a = save(&mut admin, &format!(r#"{{"name":"Skip","concurrency":"skip","steps":[{}]}}"#, sleepy));
-    let first = ok(&admin.call("automations", "run_now", &[("id", &a), ("data", "")])).get_object("data").get_string("id");
-    let second = ok(&admin.call("automations", "run_now", &[("id", &a), ("data", "")])).get_object("data");
+    let q = save(&mut admin, &format!(r#"{{"name":"Queue","concurrency":"queue","steps":[{}]}}"#, sleepy));
+
+    let first = ok(&admin.call("automations", "run_now", &[("id", &a), ("data", HOLD)])).get_object("data").get_string("id");
+    let second = ok(&admin.call("automations", "run_now", &[("id", &a), ("data", QUICK)])).get_object("data");
     assert_eq!(second.get_string("status"), "skipped");
     assert!(second.get_string("error").contains(&first), "{}", second.to_string());
-    assert_eq!(wait(&mut admin, &first).get_string("status"), "ok");
 
-    let q = save(&mut admin, &format!(r#"{{"name":"Queue","concurrency":"queue","steps":[{}]}}"#, sleepy));
-    let r1 = ok(&admin.call("automations", "run_now", &[("id", &q), ("data", "")])).get_object("data").get_string("id");
-    let r2 = ok(&admin.call("automations", "run_now", &[("id", &q), ("data", "")])).get_object("data");
+    let r1 = ok(&admin.call("automations", "run_now", &[("id", &q), ("data", HOLD)])).get_object("data").get_string("id");
+    let r2 = ok(&admin.call("automations", "run_now", &[("id", &q), ("data", QUICK)])).get_object("data");
     assert_eq!(r2.get_string("status"), "queued");
+
+    assert_eq!(wait(&mut admin, &first).get_string("status"), "ok");
     let one = wait(&mut admin, &r1);
+    // The hold really happened (the template reached the step).
+    assert_eq!(one.get_array("steps").get_object(0).get_object("output").get_object("data").get_int("slept"), 10000, "{}", one.to_string());
     let two = wait(&mut admin, &r2.get_string("id"));
     assert_eq!(two.get_string("status"), "ok");
     assert!(two.get_int("started") >= one.get_int("finished"), "one after the other");
@@ -262,8 +273,10 @@ fn t08_concurrency_skip_and_queue() {
 fn t09_cancel_stops_after_the_current_step() {
     let inst = Instance::start();
     let mut admin = inst.login_admin();
+    // s1 must still be running when the cancel arrives: 10 s, not 1.5 s, so a
+    // slow CI runner can't finish it first (then s2 runs and the run is "ok").
     let a = save(&mut admin, r#"{"name":"Long","steps":[
-        {"id":"s1","kind":"command","params":{"lib":"automations","ctl":"test","cmd":"sleep","params":{"ms":1500}}},
+        {"id":"s1","kind":"command","params":{"lib":"automations","ctl":"test","cmd":"sleep","params":{"ms":10000}}},
         {"id":"s2","kind":"command","params":{"lib":"automations","ctl":"test","cmd":"echo","params":{"value":1}}}]}"#);
     let rid = ok(&admin.call("automations", "run_now", &[("id", &a), ("data", "")])).get_object("data").get_string("id");
     let end = Instant::now() + Duration::from_secs(30);
@@ -337,7 +350,8 @@ fn t11_disable_disarms_every_trigger() {
     }
     assert!(list_row(&mut admin, &s).get_property("next_run").is_null());
     // Let a run that had just started finish, then nothing more may come.
-    std::thread::sleep(Duration::from_millis(1500));
+    // 3 s, not 1.5 s: room for a slow CI runner to write that last run.
+    std::thread::sleep(Duration::from_millis(3000));
     let n = runs_of(&mut admin, &s).len();
     ok(&admin.exec_cmd("automations", "test", "ping", r#"{"data":{"n":1}}"#));
     let r = inst.client().request("POST", &format!("/automations/webhook?id={}", w), &[("X-Automations-Token", &token)], Some(b"{}"));
