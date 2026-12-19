@@ -130,6 +130,15 @@ impl Instance {
     pub fn restart(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        // Ask for any free port again. With http_port=0 the host writes the
+        // port it got into config.properties, so without this the restart
+        // asks for that exact port. Between the kill and the restart another
+        // test's server can take it (the host hands out the first free port
+        // from 5773 up, and this one was just freed), and the restart fails
+        // with "HTTP could not listen: port 57xx: address in use".
+        if let Err(e) = reset_http_port(&self.dir) {
+            panic!("could not reset http_port in {}: {}", self.dir.display(), e);
+        }
         self.child = spawn(&self.dir);
         self.port = self.wait_for_port();
         self.wait_for_http();
@@ -424,6 +433,20 @@ fn build_fixture(
         &["displayname=Test User".to_string(), format!("groups={}", USER_GROUP), format!("password={}", user_pw)],
     )?;
     Ok(())
+}
+
+/// Sets `http_port=0` again in an instance's config.properties, keeping
+/// every other line as the host left it.
+fn reset_http_port(dir: &Path) -> std::io::Result<()> {
+    let path = dir.join("config.properties");
+    let text = fs::read_to_string(&path)?;
+    let mut lines: Vec<String> = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("http_port="))
+        .map(|l| l.to_string())
+        .collect();
+    lines.push("http_port=0".to_string());
+    write_lines(&path, &lines)
 }
 
 fn write_lines(path: &Path, lines: &[String]) -> std::io::Result<()> {
