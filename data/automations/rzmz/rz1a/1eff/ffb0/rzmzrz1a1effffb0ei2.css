@@ -177,6 +177,9 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-mi:hover, .au-mi.au-hl { background: var(--panel-3); }
 .au-mi .au-i { color: var(--text-dim); }
 .au-mi-danger, .au-mi-danger .au-i { color: #e08585; }
+/* a delete confirm (the kit's ui.confirm, see confirmDanger): OK is the danger kind, not the amber main button (X.10) */
+.mydialog .continuebutton.au-danger-btn { background: transparent; border-color: var(--danger); color: var(--danger-text, #E08585); }
+.mydialog .continuebutton.au-danger-btn:hover { background: var(--danger-tint, rgba(193,90,90,.12)); }
 .au-msep { height: 1px; margin: 4px 0; background: var(--line-soft); }
 
 /* empty state */

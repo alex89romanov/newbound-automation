@@ -475,8 +475,24 @@ function duplicate(id) {
   });
 }
 
+// A confirm whose OK deletes something: the kit's confirm, with OK as the
+// danger kind (red outline and label, DESIGN.md X.10), never the amber main
+// button. Cancel stays the safe default: the kit focuses it, and Escape
+// means Cancel.
+function confirmDanger(d) {
+  UI.confirm(d);
+  var ok = d.selector && d.selector.querySelector('.continuebutton');
+  if (!ok) return;
+  // The kit animates its buttons; swap with that off, or OK flashes amber first.
+  ok.style.transition = 'none';
+  ok.classList.remove('coloredbutton');
+  ok.classList.add('regularbutton', 'au-danger-btn');
+  void ok.offsetWidth;
+  ok.style.transition = '';
+}
+
 function removeAutomation(a, after) {
-  UI.confirm({ title: 'Delete automation?',
+  confirmDanger({ title: 'Delete automation?',
     text: '<b>' + esc(a.name || 'Untitled automation') + '</b> and its run history are deleted. This can’t be undone.',
     ok: 'Delete', cancel: 'Cancel', cb: function(yes) {
       if (!yes) return;
@@ -2298,16 +2314,16 @@ function deleteCred(c) {
     });
   }
   if (!used.length) {
-    UI.confirm({ title: 'Delete credential?', text: '<b>' + esc(c.name) + '</b> is deleted from the vault. This can’t be undone.', ok: 'Delete', cancel: 'Cancel', cb: function(y) { if (y) doDelete(); } });
+    confirmDanger({ title: 'Delete credential?', text: '<b>' + esc(c.name) + '</b> is deleted from the vault. This can’t be undone.', ok: 'Delete', cancel: 'Cancel', cb: function(y) { if (y) doDelete(); } });
     return;
   }
   var list = used.map(function(u) { return '<li>' + esc(u.name || u.automation || u.server) + ' <span style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">' + esc(u.automation ? 'step ' + u.step : u.field) + '</span></li>'; }).join('');
-  UI.confirm({ title: 'This credential is in use', ok: 'Continue', cancel: 'Keep it',
+  confirmDanger({ title: 'This credential is in use', ok: 'Continue', cancel: 'Keep it',
     text: '<b>' + esc(c.name) + '</b> is used by:<ul style="margin:8px 0 0 18px">' + list + '</ul><div style="margin-top:8px">Those steps fail until they use another credential.</div>',
     cb: function(y) {
       if (!y) return;
       setTimeout(function() {
-        UI.confirm({ title: 'Delete ' + esc(c.name) + ' anyway?', text: 'It’s deleted from the vault and can’t be brought back.', ok: 'Delete', cancel: 'Cancel', cb: function(y2) { if (y2) doDelete(); } });
+        confirmDanger({ title: 'Delete ' + esc(c.name) + ' anyway?', text: 'It’s deleted from the vault and can’t be brought back.', ok: 'Delete', cancel: 'Cancel', cb: function(y2) { if (y2) doDelete(); } });
       }, 350);
     } });
 }
@@ -2437,7 +2453,7 @@ function signIn(sv) {
   });
 }
 function removeServer(sv) {
-  UI.confirm({ title: 'Remove server?', text: '<b>' + esc(sv.name) + '</b> is removed. Steps that use its tools fail until you pick another server.', ok: 'Remove', cancel: 'Cancel',
+  confirmDanger({ title: 'Remove server?', text: '<b>' + esc(sv.name) + '</b> is removed. Steps that use its tools fail until you pick another server.', ok: 'Remove', cancel: 'Cancel',
     cb: function(y) {
       if (!y) return;
       call('mcp', 'remove_server', { id: sv.id }, function(r) {

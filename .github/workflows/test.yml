@@ -22,7 +22,7 @@ on:
         default: ""
 
 env:
-  HOST_REF: 92eebfe70d5a759406548ddf6a6a9ad2ce9a31cc
+  HOST_REF: d01cae3b9d937e01684545357960ed2abd442d27
   CARGO_TERM_COLOR: always
 
 concurrency:
