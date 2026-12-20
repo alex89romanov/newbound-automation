@@ -7,10 +7,8 @@ name: docs
 #     avoid-ai-writing detector;
 #   - code changed but the docs didn't: needs "Docs: not needed (reason)" in
 #     the pull request. Only a warning during the trial (DOCS_STRICT);
-#   - UI lines the change adds or edits under data/: colours, fonts, sizes,
-#     spacing, corners, shadows and icons follow docs/DESIGN.md. Older lines
-#     are counted, never failed.
-# The rules are in docs/VOICE.md and docs/DESIGN.md. tools/check.py runs
+# The design check runs on its own, from mraiser/newbound (design.yml).
+# The rules are in docs/VOICE.md. tools/check.py runs
 # both checks; the pre-push hook (.githooks/pre-push) runs the same command.
 on:
   pull_request:

@@ -1,0 +1,21 @@
+name: design
+
+# Newbound's design check on every pull request, run from mraiser/newbound
+# against its guide (docs/design/DESIGN.md): UI lines the change adds or edits
+# under data/ must follow it. Older lines are counted, never failed. A line
+# that breaks a rule on purpose says why: `design-ok: <reason>`.
+#
+# Points at the branch of mraiser/newbound#115 until it merges; then both
+# refs below become master.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  design:
+    uses: mraiser/newbound/.github/workflows/design.yml@claude/design-check
+    with:
+      guide-ref: claude/design-check
