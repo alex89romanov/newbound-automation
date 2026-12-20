@@ -74,7 +74,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 
 if [ "$status" -ne 0 ]; then
-  echo "pre-push: push stopped. Fix the errors above (rules: docs/VOICE.md, docs/DESIGN.md)," >&2
+  echo "pre-push: push stopped. Fix the errors above (rules: docs/VOICE.md, and docs/design/DESIGN.md in mraiser/newbound)," >&2
   echo "pre-push: or push with --no-verify if you must; CI will still check the pull request." >&2
 fi
 exit "$status"

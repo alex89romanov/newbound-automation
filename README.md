@@ -41,8 +41,8 @@ what it can do and what was tested.
   test list), `how-it-works.md` (for technical readers, with the test
   table), `scripts.md` (script and HTTP steps, privileged commands),
   `security.md` (who can do what, secrets, webhooks, what wasn't tested),
-  `VOICE.md` (how the docs are written) and pinned copies of the design
-  standard (`DESIGN.md`, `bench.md`, `icons.md`) with `design-audit.md`.
+  `VOICE.md` (how the docs are written) and `design-audit.md` (what the
+  design check finds in the UI today).
 - `tools/check.py` - the docs and design checks (below).
 - `qa/` - the build sessions' reports and screenshots.
 
@@ -125,11 +125,10 @@ on a long-lived test instance and the repos' history.
 |---|---|---|
 | `tools/check.py` | runs both checks below; CI and the pre-push hook run it too | `python3 tools/check.py` |
 | `tools/docs_check.py` | the docs: every `AUTO-NN` has a row in the test table and the tests it names exist (in `automations/tests` or `qa/`), the anti-slop detector, code changed without a docs change ([docs/VOICE.md](docs/VOICE.md)) | through `tools/check.py` |
-| `tools/design_check.py` | the UI under `data/`: colours, fonts, sizes, spacing, corners, shadows and icons ([docs/DESIGN.md](docs/DESIGN.md)). Only lines a change adds or edits must pass; `--all` audits everything ([docs/design-audit.md](docs/design-audit.md)) | through `tools/check.py`, or `python3 tools/design_check.py --all` |
+| `.github/workflows/design.yml` | Newbound's design check, which lives in mraiser/newbound (`tools/design_check.py`) and reads its [design standard](https://github.com/mraiser/newbound/blob/master/docs/design/DESIGN.md): colours, fonts, sizes, spacing, corners, shadows, icons, focus ring, breakpoints. Only lines a change adds or edits must pass; [docs/design-audit.md](docs/design-audit.md) lists the rest | on every pull request; locally through `tools/check.py` when it finds a Newbound checkout (`NEWBOUND_CORE`) |
 
-The design standard lives in `docs/design/` of mraiser/newbound. The copies
-here are pinned to one commit, named at the top of each file. To move the
-pin, copy all three files again and change the commit in each.
+The design standard lives in `docs/design/` of mraiser/newbound, and so does
+the check. Nothing is copied here.
 
 ### Before you push
 

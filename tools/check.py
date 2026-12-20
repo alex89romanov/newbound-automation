@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Every check a change must pass, in one command: the docs check
-(tools/docs_check.py, rules in docs/VOICE.md) and the design check
-(tools/design_check.py, rules in docs/DESIGN.md). CI and the pre-push hook
-both run this, so a pass here is a pass there.
+(tools/docs_check.py, rules in docs/VOICE.md) and Newbound's design check.
+That one lives in mraiser/newbound (tools/design_check.py, rules in
+docs/design/DESIGN.md) and runs from a Newbound checkout: NEWBOUND_CORE, or the
+one this repo sits in. Without one it is skipped here; CI always runs it
+(.github/workflows/design.yml). CI and the pre-push hook both run this file.
 
     python3 tools/check.py                  changes since origin/main, uncommitted work included
     python3 tools/check.py --base <ref>     changes since another branch or commit
@@ -83,6 +85,20 @@ def strict_default():
         return "0"
 
 
+def newbound_core():
+    """A Newbound checkout that has the design check: NEWBOUND_CORE, or the one this
+    repo sits in (newbound/repositories/<app>), or a sibling folder named newbound."""
+    cands = [os.environ.get("NEWBOUND_CORE")]
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    if common:
+        main_checkout = Path(common).parent
+        cands += [main_checkout.parent.parent, main_checkout.parent / "newbound"]
+    for c in cands:
+        if c and (Path(c) / "tools" / "design_check.py").is_file():
+            return Path(c).resolve()
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default="origin/main", help="branch or commit to compare with (default origin/main)")
@@ -119,9 +135,15 @@ def main():
 
     print("== docs (docs/VOICE.md)", flush=True)
     failed |= subprocess.run(docs, env=env).returncode != 0
-    print("== design (docs/DESIGN.md)", flush=True)
-    design = [sys.executable, "tools/design_check.py"] + (["--all"] if args.all else ["--base", args.base])
-    failed |= subprocess.run(design, env=env).returncode != 0
+    print("== design (docs/design/DESIGN.md in mraiser/newbound)", flush=True)
+    core = newbound_core()
+    if core:
+        design = [sys.executable, str(core / "tools" / "design_check.py"), "--root", top] + \
+                 (["--all"] if args.all else ["--base", args.base])
+        failed |= subprocess.run(design, env=env, cwd=core).returncode != 0
+    else:
+        print("design: skipped here, no Newbound checkout with tools/design_check.py found "
+              "(set NEWBOUND_CORE to one). CI runs it (.github/workflows/design.yml).")
 
     print("FAILED: fix the errors above." if failed else "All checks passed.")
     sys.exit(1 if failed else 0)
