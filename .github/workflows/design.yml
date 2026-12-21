@@ -16,6 +16,6 @@ permissions:
 
 jobs:
   design:
-    uses: mraiser/newbound/.github/workflows/design.yml@claude/design-check
+    uses: mraiser/newbound/.github/workflows/design.yml@master
     with:
-      guide-ref: claude/design-check
+      guide-ref: master
