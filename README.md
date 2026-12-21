@@ -11,8 +11,8 @@ Docs: [user guide](docs/guide.md) · [how it works](docs/how-it-works.md).
 
 On a Newbound with **Alerts** (mraiser/newbound#76), a failed run pops up
 "<name> failed" on any open Newbound page (or as a system notification), with
-the error and a link to the run. Test runs don't alert. Settings → Alerts →
-**An automation failed** turns it off. The kind is declared in
+the error and a link to the run. Test runs don't alert. **An automation failed** in
+**Alert settings**, under the bell, turns it off. The kind is declared in
 `data/automations/_ASSETS/alerts.json`.
 
 ## Not for release yet
