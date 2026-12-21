@@ -11,7 +11,7 @@ Use it for the small jobs you would otherwise do by hand or forget: back up a fo
 - Automations isn't released yet. It runs programs and keeps passwords and tokens, so until the Newbound security changes it depends on are released, install it only on a test device. The [README](../README.md) explains how to make one, and [security.md](security.md) says what it can do.
 - Only admins can use it. Anyone else who opens it is sent to the sign-in page.
 - To run steps on your other machines, you need the **Peers** app. A machine (a peer) is another device your Newbound is connected to. That machine needs Automations too, and it has to give this device the `admin` group (**Security** → Connected devices).
-- To be told when a run fails, you need a Newbound that has **Alerts** (in Applications → Settings).
+- To be told when a run fails, you need a Newbound that has **Alerts** (the bell at the right of the header).
 
 ## How to use it
 
