@@ -347,7 +347,7 @@ fn e11_a_failed_run_raises_an_alert_but_a_test_run_does_not() {
     assert_eq!(r.get_string("url"), format!("../automations/index.html#runs/{}", run.get_string("id")));
     assert_eq!(r.get_string("level"), "error");
     assert!(!r.get_boolean("record_only"));
-    // Settings → Alerts lists the kind, on by default.
+    // Alert settings (under the bell) lists the kind, on by default.
     let kinds = ok(&admin.exec_cmd("app", "alerts", "kinds", "{}")).get_array("data");
     let k: Vec<DataObject> = (0..kinds.len()).map(|i| kinds.get_object(i)).filter(|k| k.get_string("kind") == "automations.failed").collect();
     assert_eq!(k.len(), 1);
