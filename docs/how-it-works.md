@@ -27,8 +27,10 @@ Each control with logic also has an in-store `test_*` command (`engine.test_temp
 | Fill the pickers | `automations.catalog`: trigger kinds, step kinds, every command on this device with its params, known app events, peers |
 | The sentence | `automations.describe(automation)`, also for an unsaved record |
 | **Next** under a schedule | `automations.preview_schedule(trigger, updated, 3)`: the engine's own `next_fire`, so the preview can't disagree with the real schedule |
-| **Try this step** | `automations.test_run(id, sample, until)`, then `runs.get` every 400 ms until it ends |
-| **Test run** | `automations.test_run(id, sample, null)` |
+| **Run up to here** | `automations.run(id, example, until, watching: true)`, then `runs.get` every 400 ms until it ends |
+| **Run** in the editor | `automations.run(id, example, null, watching: true)`; `example` is null unless the trigger is a webhook or event |
+| ⋮ → **Run** in the list | `automations.run(id, example, null, watching: false)` |
+| Runs list, run panel | `runs.list` / `runs.get`, with `label` (how it started) and `by_name`, `by_me`, `by_kind` (who started it) |
 | Live updates | Events `automations/run` (any run change) and `automations/step_output` (a running script's last 2 KB) |
 | **Full log** | `runs.log(run, step, offset, 262144)`, paged |
 | Credentials, Connections | `vault.*` and `mcp.*` |
@@ -52,11 +54,13 @@ Commands run as the automation's `owner`, the user who last saved it. `may_run` 
 
 What a template can read: `trigger.*`, `steps.<id>.ok`, `steps.<id>.ms`, `steps.<id>.error`, `steps.<id>.output.*`, `run.id`, `automation.id`, `automation.name`, and `secret:<name>`. A field that is exactly one template keeps the value's type. Text that arrives from outside (webhook data, event data, step output) and looks like a template stays text: it's never resolved again (QA S8).
 
-**On failure.** The automation in `on_failure` starts with trigger kind `on_failure` and `trigger.data` = `{run, automation, error}`. Each hop counts in `chain`. At 3 (`MAX_CHAIN`) the next one isn't started, and the run says why. A try (a run with `until`) never starts it.
+**On failure.** The automation in `on_failure` starts with trigger kind `on_failure` and `trigger.data` = `{run, automation, error}`. Each hop counts in `chain`. At 3 (`MAX_CHAIN`) the next one isn't started, and the run says why. A run with `until` (**Run up to here**) or `watching` (started from the editor) never starts it.
 
-**Alert.** A failed run fires `app NOTIFY` with kind `automations.failed` (declared in `data/automations/_ASSETS/alerts.json`, "An automation failed", on by default), title "*name* failed", the run's error, and a link to `#runs/<run>`. A run whose trigger has `test: true` doesn't. On a Newbound without Alerts, nothing receives the event.
+**Alert.** A failed run fires `app NOTIFY` with kind `automations.failed` (declared in `data/automations/_ASSETS/alerts.json`, "An automation failed", on by default), title "*name* failed", the run's error, and a link to `#runs/<run>`. A run whose trigger has `watching: true` doesn't (nor one with `test: true`, from before AUT-1). On a Newbound without Alerts, nothing receives the event.
 
-**Try and test.** `test_run` builds the trigger of the automation's own kind with `test: true` and puts the sample where a real trigger puts its data: `trigger.body`, `query`, `headers`, `method` for a webhook, `trigger.data` for an event. With `until`, the run ends after that step; the rest are `skipped` with "Not run: this try stopped after step …".
+**Run.** `automations.run(id, example, until, watching)` is the one command behind every Run button. It builds the trigger of the automation's own kind with `by_button: true`, `example: true` when an example was given, and `watching: true` from the editor, and puts the example where a real trigger puts its data: `trigger.body`, `query`, `headers`, `method` for a webhook, `trigger.data` for the rest. With `until`, the run ends after that step; the rest are `skipped` with "Not run: this run stopped after step …". `by` is the caller's login id, or empty when the session can't be found (nobody is guessed). The old names stay for one version: `run_now(id, data)` starts kind `manual` with `data` as `trigger.data`; `test_run(id, sample, until)` is `run` with `watching: true`.
+
+**How a run started, and who started it.** `runs.list` and `runs.get` add, when read: `label` (`run`, `run · example`, `run up to N` where N is the step's place, or the trigger's kind for runs nobody pressed), and `by_name` (the person's or device's name in Security; empty for a trigger word such as `schedule`, or when nobody could be told), `by_me` (it was the viewer) and `by_kind` (`person`, `peer` or empty). The record itself keeps only `by`, so a rename shows everywhere. Runs saved before AUT-1 load unchanged: `test: true` and kind `manual` read as `run`, a `test` with `until` as `run up to N`, and stored statuses such as `cancelled` stay as they were.
 
 **Cancel.** `engine.cancel` on a queued run removes it from the queue. On a running script step it stops the script's process tree at once. Otherwise the run stops before its next step.
 
@@ -172,8 +176,8 @@ Per step:
 - Schedules use local time only; a `tz` other than `local` is refused. Missed times aren't run after a restart.
 - At most 16 different (app, event) pairs are watched at once.
 - `duplicate` copies the automation turned off and without a webhook token. Saving the copy makes its token.
-- `run_now` and **Run now** ignore the on/off switch.
-- `retry` copies the old run's trigger as it was, including `test` and `until`, so retrying a try is another try.
+- `run` (and the old `run_now`) and **Run** ignore the on/off switch.
+- `retry` copies the old run's trigger as it was, including `until` and `watching`, so retrying a **Run up to here** is another one. A trigger from before AUT-1 with `test: true` is retried with `by_button` and `watching` instead.
 - The Runs tab says "The newest 200 of each automation are kept." as fixed text. With another `keep_runs` it's wrong.
 - `description` is saved and returned, but the editor has no field for it, and list rows show the sentence instead.
 - The webhook note about who can reach this device reads the page's own address, not `http_address`. A page opened as `localhost` says only this computer can call the URL, even when Newbound listens on every address.
@@ -185,18 +189,18 @@ Per step:
 
 Setup for every check unless it says otherwise: a test instance with Automations, signed in as admin. Checks that need another machine use two instances linked as peers in an isolated network (the peer tests refuse to run outside one).
 
-Automated tests are in `automations/tests/`; each test name starts with its code: `records.rs` (r), `triggers.rs` (t), `engine.rs` (e), `scripts.rs` (x), `http.rs` (h), `mcp.rs` (m), `integration.rs` (i), `vault.rs` (v), `actions.rs` (a), `beginner.rs` (b), `qa_scenarios.rs` (q), `qa_security.rs` (s), `peers.rs` (p) and `qa_peers.rs` (q2). The N cases are headless-browser checks in `qa/7-beginner/qa7.py`, run by hand against a test instance, not by `cargo test`.
+Automated tests are in `automations/tests/`; each test name starts with its code: `records.rs` (r), `triggers.rs` (t), `engine.rs` (e), `scripts.rs` (x), `http.rs` (h), `mcp.rs` (m), `integration.rs` (i), `vault.rs` (v), `actions.rs` (a), `beginner.rs` (b), `aut1.rs` (u: the Run button, AUT-1), `qa_scenarios.rs` (q), `qa_security.rs` (s), `peers.rs` (p) and `qa_peers.rs` (q2). The N cases are headless-browser checks in `qa/7-beginner/qa7.py`, run by hand against a test instance, not by `cargo test`.
 
 | ID | Steps | Expected | Test |
 |---|---|---|---|
 | `AUTO-01` | Save two automations; open Automations | One row each, sorted by name, with sentence, trigger, last and next run, switch | r01, b04 |
 | `AUTO-02` | Turn off a schedule, an event and a webhook automation; fire each | No new runs; the webhook answers 404 | r04, t11 |
-| `AUTO-03` | ⋮ → **Run now** on an automation that is off | A run starts with trigger `manual`; **Open** shows it | t01 |
+| `AUTO-03` | ⋮ → **Run** on an automation that is off | A run starts, labeled `run`; **Open** shows it | t01, b01 |
 | `AUTO-04` | ⋮ → **Duplicate** | "*name* (copy)", turned off | r05 |
 | `AUTO-05` | ⋮ → **Delete…** → **Delete** | Automation and its runs are gone | r06 |
 | `AUTO-06` | Save 17 event automations on different events | The 17th row shows the slot error in red | *none* |
 | `AUTO-07` | **New automation**; click each moment, then **Post to a chat** | A simple-view draft with the right sentence | N01, N02 |
-| `AUTO-08` | Open each recipe; fill the blanks; save; **Try it now** | **Save** is off until "Ready to save"; each saves and its test run is OK | N03 |
+| `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03 |
 | `AUTO-09` | Backup recipe with "post to a chat if it fails" | Two automations saved; the first has the second as `on_failure` | N03 |
 | `AUTO-10` | Folder blank: open `/tmp`, press **Up**; open a folder the account can't read | Listing and **Up** work; the refused folder says so | a01, N04 |
 | `AUTO-11` | With no peers, open **Tell me when a machine goes offline** | "No other machines yet. Connect one in the Peers app first."; can't save | N03 |
@@ -204,7 +208,7 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-13` | Edit a step | The editor's sentence changes and equals the list row after save | b04, N08 |
 | `AUTO-14` | **Add step** with no MCP servers | Each goal adds its step; **MCP tool** and **Use a connected app** are gray with a reason | N09 |
 | `AUTO-15` | A failing step with **Retries** 2; one with a short timeout; one with **May fail without stopping the run** | 3 attempts with backoff; the timeout fails that step only; the run continues and ends `failed` | e07, e06, e03 |
-| `AUTO-16` | Try step 1; open **{ }** in step 2; click a field | The last value shows; the field becomes a chip; ✕ clears it | N06 |
+| `AUTO-16` | **Run up to here** on step 1; open **{ }** in step 2; click a field | The last value shows; the field becomes a chip; ✕ clears it | N06 |
 | `AUTO-17` | Save with a template that points at a later step and an unknown command | Problems listed at the top and on each step | `bad_templates_and_missing_commands_are_refused_at_save`, r03 |
 | `AUTO-18` | Change the name; click another tab | **Leave without saving?** with **Leave** and **Stay** | *none* |
 | `AUTO-19` | Turn on **Show details** on a step that used a credential | **Why**, **Last run**, **Saved as** in that order; the credential shows as `••••(name)` | N07 |
@@ -219,11 +223,11 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-28` | Condition step on `{{steps.s1.output.down}}` with the site up | The run ends `ok` with "Stopped by condition."; later steps skipped | e04, a06 |
 | `AUTO-29` | Run each action | Each answers both ways (`up`/`down`, …) | a01–a05, `actions.test_actions` |
 | `AUTO-30` | Script step on peer B; then stop B and run again | Runs in B's folder; then fails in under 10 s with "… is offline", later step skipped | p01–p03, q2 |
-| `AUTO-31` | **Try this step** on step 2 of 3 | Steps 1 and 2 run, step 3 skipped; the run is a test; result shown in the step | b01, N05 |
-| `AUTO-32` | **Test run** on a webhook automation with a sample body | The run uses the sample as `trigger.body` and is marked test | *none* |
+| `AUTO-31` | **Run up to here** on step 2 of 3 | Steps 1 and 2 run, step 3 skipped; the run is labeled `run up to 2`; result shown in the step | b01, u02, N05 |
+| `AUTO-32` | **Run…** on a webhook automation with an example body | The run uses the example as `trigger.body`, is labeled `run · example`, and its record says `example`, not `test` | u01, u06 |
 | `AUTO-33` | Start a long run twice with `skip`; then with `queue` | Second is `skipped`; with `queue` it waits and then runs | t08 |
 | `AUTO-34` | A failing automation whose on-failure automation also fails, in a loop | Each starts the next; the chain stops at 3 with a note | t10 |
-| `AUTO-35` | A run fails; a test run fails | One `automations.failed` alert, for the real run only | e11 |
+| `AUTO-35` | A run from the list fails; a run from the editor fails | One `automations.failed` alert, for the list run only; only the list run starts on failure | e11, u03 |
 | `AUTO-36` | Kill Newbound during a long script; start it again | Run `failed` "Newbound stopped during this run."; the script's processes are gone; the schedule fires again | t07, q6 |
 | `AUTO-37` | 60 runs; open Runs; filter by status; **Load more** | 50 rows, then the rest; filter shows only that status | e09 |
 | `AUTO-38` | Open a running script step's run | **Live output** updates; **Full log** pages through the whole log | x05 |

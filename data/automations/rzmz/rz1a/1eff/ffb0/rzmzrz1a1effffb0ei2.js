@@ -421,7 +421,7 @@ function listRow(a, now) {
   var more = iconBtn('more', 'More: ' + a.name, function(e) {
     e.stopPropagation();
     openMenu(more, [
-      { label: 'Run now', icon: 'play', run: function() { runNow(a); } },
+      { label: needsExample(a.trigger_kind) ? 'Run…' : 'Run', icon: 'play', run: function() { runFromList(a); } },
       { label: 'Edit', icon: 'edit', run: function() { go('#edit/' + a.id); } },
       { label: 'Duplicate', icon: 'dup', run: function() { duplicate(a.id); } },
       '-',
@@ -456,8 +456,18 @@ function setEnabled(a, input) {
   });
 }
 
-function runNow(a) {
-  call('automations', 'run_now', { id: a.id, data: null }, function(r) {
+// Run from the list (AUT-1 D1, D2): webhook and event automations ask for
+// an example message first, filled in from the last run with that trigger.
+// The run starts in the background and alerts if it fails.
+function needsExample(kind) { return kind === 'webhook' || kind === 'event'; }
+function runFromList(a) {
+  if (!needsExample(a.trigger_kind)) { runInBackground(a, null); return; }
+  lastTrigger(a.id, a.trigger_kind, function(example) {
+    exampleDialog(a.trigger_kind, example, a.name || 'Untitled automation', function(v) { runInBackground(a, v); });
+  });
+}
+function runInBackground(a, example) {
+  call('automations', 'run', { id: a.id, example: example, until: null, watching: false }, function(r) {
     var e = fail(r);
     if (e) { toast(e); return; }
     var run = r.data;
@@ -719,7 +729,7 @@ function renderEditor() {
       h('label', { class: 'au-tglabel' }, 'On', key('enabled'), ' ',
         h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: rec.enabled, 'aria-label': 'On', dataset: { f: 'enabled' },
           on: { change: function() { rec.enabled = this.checked; changed(); } } }), h('span'))),
-      btn(EDIT.mode === 'simple' ? 'Try it now' : 'Test run', 'au-outline', function() { if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; } testRun(); }, 'play'),
+      btn(needsExample((rec.trigger || {}).kind) ? 'Run…' : 'Run', 'au-outline', function() { if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; } runFromEditor(); }, 'play'),
       saveBtn),
     more));
   // problems from save
@@ -859,7 +869,7 @@ function triggerCard() {
   if (t.kind === 'schedule') scheduleForm(body, t);
   else if (t.kind === 'event') eventForm(body, t);
   else if (t.kind === 'webhook') webhookForm(body, t);
-  else add(body, h('p', { class: 'au-manual' }, 'Runs only when you press Run now or Test run.'));
+  else add(body, h('p', { class: 'au-manual' }, 'Runs only when you press Run.'));
   return h('div', { class: 'au-card au-trigger' }, body);
 }
 
@@ -1338,16 +1348,16 @@ function stepFields(s) {
   var lr = EDIT.lastRun && (EDIT.lastRun.steps || []).filter(function(x) { return x.id === s.id; })[0];
   if (lr && lr.status === 'skipped' && !lr.output) lr = null;
   var out = [
-    { path: base + '.ok', hint: lr ? (lr.status === 'ok' ? 'yes' : 'no') : 'not tried yet', dim: !lr },
-    { path: base + '.ms', hint: lr ? duration(lr.ms) : 'not tried yet', dim: !lr },
-    { path: base + '.error', hint: lr ? (lr.error ? short(lr.error) : 'none') : 'not tried yet', dim: !lr }
+    { path: base + '.ok', hint: lr ? (lr.status === 'ok' ? 'yes' : 'no') : 'not run yet', dim: !lr },
+    { path: base + '.ms', hint: lr ? duration(lr.ms) : 'not run yet', dim: !lr },
+    { path: base + '.error', hint: lr ? (lr.error ? short(lr.error) : 'none') : 'not run yet', dim: !lr }
   ];
   var p = s.params || {};
   var known = s.kind === 'command' && p.lib === 'automations' && p.ctl === 'actions' ? ACTION_OUTPUT[p.cmd] : null;
   if (lr && lr.output && typeof lr.output === 'object') flatten(lr.output, base + '.output', out, 2);
-  else if (known) known.forEach(function(k) { out.push({ path: base + '.output.' + k, hint: 'not tried yet', dim: true }); });
+  else if (known) known.forEach(function(k) { out.push({ path: base + '.output.' + k, hint: 'not run yet', dim: true }); });
   else if (s.kind === 'command') out.push({ path: base + '.output', hint: 'the command’s reply', dim: true });
-  else KNOWN_OUTPUT[s.kind].forEach(function(k) { out.push({ path: base + '.output.' + k, hint: 'not tried yet', dim: true }); });
+  else KNOWN_OUTPUT[s.kind].forEach(function(k) { out.push({ path: base + '.output.' + k, hint: 'not run yet', dim: true }); });
   return out;
 }
 function sourcesFor(i) {
@@ -1363,10 +1373,10 @@ function sourcesFor(i) {
       trig = [{ path: 'trigger.data', hint: 'the event data' }];
       Object.keys(t.match || {}).forEach(function(k) { trig.push({ path: 'trigger.data.' + k, hint: short(t.match[k]) }); });
       if (lt && lt.data && typeof lt.data === 'object') flatten(lt.data, 'trigger.data', trig, 1);
-    } else trig = [{ path: 'trigger.data', hint: 'what Run now was given' }];
+    } else trig = [{ path: 'trigger.data', hint: 'what Run was given' }];
     groups.push({ title: 'Trigger', items: dedupe(trig) });
     var lr = EDIT.lastRun;
-    var fresh = lr ? ((lr.trigger && lr.trigger.test ? 'tried ' : 'last run ') + relTime(lr.started)) : 'not tried yet';
+    var fresh = lr ? 'last run ' + relTime(lr.started) : 'not run yet';
     EDIT.rec.steps.slice(0, i).forEach(function(s, k) {
       groups.push({ title: (k + 1) + ' · ' + (s.name || KIND[s.kind].label) + ' — ' + fresh, items: stepFields(s) });
     });
@@ -1386,7 +1396,7 @@ function openPicker(wrap, input, b, sources, sel) {
   var list = h('div', { class: 'au-tpllist', role: 'listbox', id: lid, 'aria-label': 'Fields' });
   var pop = h('div', { class: 'au-pop au-tplpick', role: 'dialog', 'aria-label': 'Insert a field' },
     h('div', { class: 'au-tplsearch' }, ic('search'), search), list,
-    h('div', { class: 'au-tplfoot au-hint' }, '↑ ↓ move · Enter inserts · Esc closes. Values are from the last try or run.'));
+    h('div', { class: 'au-tplfoot au-hint' }, '↑ ↓ move · Enter inserts · Esc closes. Values are from the last run.'));
   var rows = [], cur = 0;
   function hl(i) {
     if (!rows.length) return;
@@ -1901,7 +1911,7 @@ function renderRuns() {
     var row = h('div', { class: 'au-row' + (r.id === open ? ' au-sel' : ''), role: 'row', tabindex: '0', dataset: { run: r.id }, 'aria-label': runName(r) + ', ' + (STATUS[r.status] || [r.status])[0] },
       h('div', { class: 'au-cell au-c-st' }, chip(r.status)),
       nameKey('au-cell au-c-name au-name', runName(r), r.id),
-      h('div', { class: 'au-cell au-c-kind' }, r.trigger_kind || ''),
+      h('div', { class: 'au-cell au-c-kind au-ell', title: r.label || r.trigger_kind || '' }, r.label || r.trigger_kind || ''),
       h('div', { class: 'au-cell au-c-start', title: absTime(r.started) }, relTime(r.started, now)),
       h('div', { class: 'au-cell au-c-dur' }, dur == null ? '—' : duration(dur)),
       h('div', { class: 'au-cell au-c-by au-ell', title: r.by || '' }, r.by || ''));
@@ -1971,7 +1981,7 @@ function runHead(run) {
       if (r.data && r.data.id) openRun(r.data.id, STATE.route.tab !== 'runs' ? true : false);
     });
   }, 'refresh'));
-  var tk = run && run.trigger ? run.trigger.kind + (run.trigger.test ? ' (test)' : '') : '';
+  var tk = run ? labelText(run) : '';
   return h('div', { class: 'au-rd-head' },
     narrow() ? iconBtn('back', 'Back', function() { closeRunPanel(); }, 'au-close au-back')
       : h('button', { type: 'button', class: 'au-btn au-iconbtn au-close', 'aria-label': 'Close', title: 'Close', on: { click: function() { closeRunPanel(); } } }, ic('close')),
@@ -1980,13 +1990,21 @@ function runHead(run) {
       run ? h('div', { class: 'au-rd-sub' }, tk + (run.by ? ' · by ' + run.by : ''), key(run.id)) : null),
     acts);
 }
-function triggerText(t) {
+// How a run started (AUT-1 D4), from runs.get's label: "Run",
+// "Run · example", "Run up to step 2"; runs nobody pressed keep their kind.
+function byButton(t) { return !!t && (t.by_button || t.test || t.kind === 'manual'); }
+function labelText(run) {
+  var l = run.label || (run.trigger ? run.trigger.kind : '') || '';
+  l = l.replace(/^run up to (\d+)/, 'run up to step $1');
+  return l.charAt(0).toUpperCase() + l.slice(1);
+}
+function triggerText(t, run) {
   if (!t) return '';
-  var s = { manual: 'Manual', schedule: 'Schedule', event: 'Event', webhook: 'Webhook' }[t.kind] || t.kind;
+  if (byButton(t)) return labelText(run || { trigger: t });
+  var s = { schedule: 'Schedule', event: 'Event', webhook: 'Webhook' }[t.kind] || t.kind;
   if (t.kind === 'event' && t.app) s += ' · ' + t.app + ' ' + t.event;
   if (t.kind === 'webhook' && t.method) s += ' · ' + t.method;
   if (t.kind === 'schedule' && t.at) s += ' · ' + dayTime(t.at);
-  if (t.test) s += ' · test run';
   return s;
 }
 function renderRun() {
@@ -2003,7 +2021,7 @@ function renderRun() {
     h('dt', null, 'Status'), h('dd', null, chip(run.status)),
     h('dt', null, 'Started'), h('dd', { title: absTime(run.started) }, dayClock(run.started, now), ' ', h('span', { class: 'au-dim' }, '(' + relTime(run.started, now) + ')')),
     h('dt', null, 'Duration'), h('dd', null, run.finished ? duration(run.finished - run.started) : run.status === 'running' ? duration(now - run.started) + ' so far' : '—'),
-    h('dt', null, 'Trigger'), h('dd', null, triggerText(run.trigger)),
+    h('dt', null, 'Trigger'), h('dd', null, triggerText(run.trigger, run)),
     run.retry_of ? [h('dt', null, 'Retry of'), h('dd', null, h('a', { class: 'au-link', href: '#runs/' + run.retry_of, on: { click: function(e) { e.preventDefault(); openRun(run.retry_of, STATE.route.tab !== 'runs'); } } }, run.retry_of))] : null,
     run.note ? [h('dt', null, 'Note'), h('dd', null, run.note)] : null,
     run.error ? [h('dt', null, 'Error'), h('dd', { class: 'au-errline' }, run.error, failed ? key('steps.' + failed.id + '.error') : null)] : null);
@@ -2112,16 +2130,16 @@ setInterval(function() {
   if (PANEL && PANEL.run && PANEL.run.status === 'running') renderRun();
 }, 1000);
 
-// ---------------------------------------------------------------- Test run
+// ---------------------------------------------------------------- Run
 
-// Saves first (problems stop it), asks for sample trigger data for event
-// and webhook triggers, then runs and opens the run.
-function testRun() {
+// Saves first (problems stop it), asks for an example message for event
+// and webhook triggers, then runs (for real) and opens the run.
+function runFromEditor() {
   if (!EDIT) return;
-  if (EDIT.dirty() || !EDIT.routeId) { saveAutomation(false, function(ok) { if (ok) testRun(); else toast('Fix the problems, then try the test run again.'); }); return; }
+  if (EDIT.dirty() || !EDIT.routeId) { saveAutomation(false, function(ok) { if (ok) runFromEditor(); else toast('Fix the problems, then run it again.'); }); return; }
   var id = EDIT.routeId, kind = (EDIT.rec.trigger || {}).kind;
-  if (kind !== 'event' && kind !== 'webhook') { startTest(id, null); return; }
-  lastTrigger(id, kind, function(sample) { sampleDialog(id, kind, sample); });
+  if (!needsExample(kind)) { startWatched(id, null); return; }
+  lastTrigger(id, kind, function(example) { exampleDialog(kind, example, EDIT ? EDIT.rec.name || 'Untitled automation' : '', function(v) { startWatched(id, v); }); });
 }
 function lastTrigger(id, kind, cb) {
   call('runs', 'list', { automation: id, status: null, limit: 25, before: null }, function(r) {
@@ -2134,24 +2152,24 @@ function lastTrigger(id, kind, cb) {
     });
   });
 }
-function sampleDialog(id, kind, sample) {
+function exampleDialog(kind, example, name, onRun) {
   var err = h('div', { class: 'au-err', hidden: true });
-  var ta = codeArea(JSON.stringify(sample, null, 2), 'au-sample', function() { err.hidden = true; ta.classList.remove('au-bad'); }, { rows: 8 });
-  var d = openDialog({ title: 'Test run', sub: EDIT ? EDIT.rec.name || 'Untitled automation' : '',
-    body: h('div', { class: 'au-dlg-sec' }, field(kind === 'webhook' ? 'Sample request' : 'Sample event data', kind === 'webhook' ? 'method · body · query · headers' : 'trigger.data', ta, 'au-sample',
-      kind === 'webhook' ? 'What a caller would send: method, body, query and headers. The steps read them as {{trigger.body}} and so on.' : 'The data the event would carry; the steps read it as {{trigger.data…}}.'), err),
-    status: 'Runs now; the run is marked as a test.',
+  var ta = codeArea(JSON.stringify(example, null, 2), 'au-sample', function() { err.hidden = true; ta.classList.remove('au-bad'); }, { rows: 8 });
+  var d = openDialog({ title: 'Run with an example', sub: name,
+    body: h('div', { class: 'au-dlg-sec' }, field(kind === 'webhook' ? 'Example message' : 'Example event', kind === 'webhook' ? 'method · body · query · headers' : 'trigger.data', ta, 'au-sample',
+      kind === 'webhook' ? 'What a caller would send: method, body, query and headers. The steps read them as {{trigger.body}} and so on. The steps run for real.' : 'The data the event would carry; the steps read it as {{trigger.data…}}. The steps run for real.'), err),
+    status: 'Your changes are saved first.',
     buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
-      { label: 'Run test', cls: 'au-primary', run: function(dd) {
+      { label: 'Run', cls: 'au-primary', run: function(dd) {
         var v;
         try { v = JSON.parse(ta.value || '{}'); } catch (x) { err.textContent = 'Not valid JSON: ' + x.message; err.hidden = false; ta.classList.add('au-bad'); ta.focus(); return; }
         if (!v || typeof v !== 'object' || Array.isArray(v)) { err.textContent = 'Give a JSON object, in { }.'; err.hidden = false; return; }
         dd.close();
-        startTest(id, v);
+        onRun(v);
       } }] });
 }
-function startTest(id, sample) {
-  call('automations', 'test_run', { id: id, sample: sample }, function(r) {
+function startWatched(id, example) {
+  call('automations', 'run', { id: id, example: example, until: null, watching: true }, function(r) {
     var e = fail(r);
     if (e) { toast(e); return; }
     if (EDIT) loadLastRunSoon(id);
@@ -3221,7 +3239,7 @@ function readView(id) { try { return id ? window.localStorage.getItem(VIEW_KEY +
 function writeView(id, mode) { try { if (id) window.localStorage.setItem(VIEW_KEY + id, mode); } catch (e) {} }
 function setMode(mode) { EDIT.mode = mode; writeView(EDIT.routeId, mode); renderEditor(); }
 
-// The simple view: the sentence, the steps with Try this step, Add step.
+// The simple view: the sentence, the steps with Run up to here, Add step.
 function renderSimple(ed) {
   if (recipeState()) add(ed, recipeCard());
   else add(ed, sentenceCard());
@@ -3229,7 +3247,7 @@ function renderSimple(ed) {
   add(ed, h('div', { class: 'au-viewlink' }, h('button', { type: 'button', class: 'au-link', on: { click: function() { setMode('full'); } } }, 'Open the full editor')));
 }
 
-// ---- Try this step: a test run up to the step, its result in the card
+// ---- Run up to here: runs steps 1 to this one (for real), its result in the card
 
 function tryStep(s) {
   if (!EDIT) return;
@@ -3242,13 +3260,13 @@ function tryStep(s) {
   EDIT.tries[s.id] = { running: true };
   renderEditor();
   var go_ = function(sample) {
-    call('automations', 'test_run', { id: id, sample: sample, until: s.id }, function(r) {
+    call('automations', 'run', { id: id, example: sample, until: s.id, watching: true }, function(r) {
       var e = fail(r);
       if (e) { EDIT.tries[s.id] = { err: e }; renderEditor(); return; }
       pollTry(id, s.id, r.data.id, Date.now() + 300000);
     });
   };
-  if (kind === 'event' || kind === 'webhook') lastTrigger(id, kind, go_); else go_(null);
+  if (needsExample(kind)) lastTrigger(id, kind, go_); else go_(null);
 }
 function pollTry(aid, sid, rid, until) {
   call('runs', 'get', { run: rid }, function(g) {
@@ -3266,7 +3284,7 @@ function pollTry(aid, sid, rid, until) {
 }
 function tryButton(s) {
   var t = EDIT.tries[s.id];
-  var label = t && t.running ? 'Trying…' : 'Try this step';
+  var label = t && t.running ? 'Running…' : 'Run up to here';
   return h('button', { type: 'button', class: 'au-btn au-btn-sm au-outline au-trybtn', disabled: t && t.running ? true : null,
     'aria-label': label + ': ' + (s.name || KIND[s.kind].label), title: label,
     on: { click: function(e) { e.stopPropagation(); tryStep(s); } } },
@@ -3275,7 +3293,7 @@ function tryButton(s) {
 function tryResult(s) {
   var t = EDIT.tries[s.id];
   if (!t || t.running) return null;
-  if (t.err) return h('div', { class: 'au-try au-try-bad', role: 'alert', tabindex: '-1' }, h('div', { class: 'au-try-head' }, h('span', { class: 'au-try-st au-try-st-bad' }, ic('close'), 'Couldn’t try it'), h('span', { class: 'au-meta' }, t.err)));
+  if (t.err) return h('div', { class: 'au-try au-try-bad', role: 'alert', tabindex: '-1' }, h('div', { class: 'au-try-head' }, h('span', { class: 'au-try-st au-try-st-bad' }, ic('close'), 'Couldn’t run it'), h('span', { class: 'au-meta' }, t.err)));
   var st = (t.run.steps || []).filter(function(x) { return x.id === s.id; })[0] || {};
   var ok = st.status === 'ok';
   var raw = !!EDIT.rawView[s.id];
@@ -3309,7 +3327,7 @@ function tryResult(s) {
     add(box, tbl);
   } else if (out != null) add(box, h('pre', { class: 'au-try-raw' }, JSON.stringify(out, null, 2)));
   else if (ok) add(box, h('p', { class: 'au-dim au-small au-pad' }, 'It gave nothing back.'));
-  if (ok || st.status === 'failed') add(box, h('div', { class: 'au-hint au-try-foot' }, 'Trying runs this step and the ones before it, and keeps the result as a sample for the picker.'));
+  if (ok || st.status === 'failed') add(box, h('div', { class: 'au-hint au-try-foot' }, 'This step and the ones before it ran for real. The result is kept as an example for the picker.'));
   return box;
 }
 

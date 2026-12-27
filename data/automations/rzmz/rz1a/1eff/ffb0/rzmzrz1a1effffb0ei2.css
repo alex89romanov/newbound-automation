@@ -367,7 +367,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .au-filters .au-in { width: 220px; }
 .au-filters .au-in.au-f2 { width: 160px; }
-.au-rlist .au-thead, .au-rlist .au-row { grid-template-columns: 96px minmax(0, 1fr) 96px 132px 84px 88px; }
+.au-rlist .au-thead, .au-rlist .au-row { grid-template-columns: 96px minmax(0, 1fr) 124px 132px 84px 88px; }
 .au-rlist .au-c-dur { text-align: right; font: 12px/20px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
 .au-rlist .au-thead .au-c-dur { text-align: right; }
 .au-rlist .au-c-kind, .au-rlist .au-c-by { font: 12px/20px var(--mono); color: var(--text-dim); }
@@ -375,7 +375,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-rlist .au-row.au-sel { background: rgba(240,166,60,.08); box-shadow: inset 2px 0 0 var(--accent); }
 .au-more-row { display: flex; justify-content: center; margin-top: 18px; }
 @media (max-width: 900px) {
-  .au-rlist .au-thead, .au-rlist .au-row { grid-template-columns: 96px minmax(0, 1fr) 84px 120px 76px; }
+  .au-rlist .au-thead, .au-rlist .au-row { grid-template-columns: 96px minmax(0, 1fr) 124px 120px 76px; }
   .au-rlist .au-c-by { display: none; }
 }
 @media (max-width: 760px) {
@@ -686,7 +686,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 
 /* ── the beginner flow (7-BEGINNER) ───────────────────────────────────
    The start screen (a sentence with two blanks, the recipes), recipe
-   blanks and their pickers, the plain sentence, Try this step, picker
+   blanks and their pickers, the plain sentence, Run up to here, picker
    rows with real values, value chips, and Show details' three rows. */
 .au-start { max-width: 860px; margin: 0 auto; }
 .au-start-top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 22px; }
@@ -758,7 +758,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 6px; font-size: 12px; line-height: 16
 .au-link { color: var(--accent); font-size: 13px; line-height: 18px; }
 .au-link:hover { text-decoration: underline; }
 
-/* Try this step */
+/* Run up to here */
 .au-trybtn { margin-right: 6px; }
 .au-trybtn .au-spin { align-self: center; }
 .au-try { margin: 0 16px 14px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--ground); overflow: hidden; }
