@@ -29,10 +29,13 @@ for a in owners {
 }
 all.sort_by(|a, b| b.try_get_int("started").unwrap_or(0).cmp(&a.try_get_int("started").unwrap_or(0)));
 let more = all.len() > limit;
+let viewer = session_user(&nn_sessionid);
 let mut rows = DataArray::new();
 let mut last = None;
 for r in all.iter().take(limit) {
-    rows.push_object(run_summary(r));
+    let mut row = run_summary(r);
+    add_who(&mut row, &viewer);
+    rows.push_object(row);
     last = r.try_get_int("started").ok();
 }
 let mut o = reply_list(rows);

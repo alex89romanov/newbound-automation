@@ -262,7 +262,7 @@ fn plural(n: i64, one: &str) -> String {
 pub fn trigger_summary(t: &DataObject) -> String {
     let kind = t.try_get_string("kind").unwrap_or_default();
     match kind.as_str() {
-        "manual" => "Manual (Run now)".to_string(),
+        "manual" => "Manual (Run)".to_string(),
         "webhook" => "Webhook".to_string(),
         "event" => {
             let app = t.try_get_string("app").unwrap_or_default();

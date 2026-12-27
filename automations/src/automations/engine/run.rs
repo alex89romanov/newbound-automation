@@ -88,11 +88,11 @@ fn finish(run: &mut DataObject, status: &str, error: Option<&str>) {
 
 /// A failed run goes to Newbound's Alerts ("automations.failed", declared in
 /// _ASSETS/alerts.json): a pop-up on any open page, or a system notification.
-/// Not for tests: whoever pressed Test is watching. An older Newbound has no
-/// NOTIFY handler, and the event goes nowhere.
+/// Not for a run someone is watching (started from the editor: the run
+/// opens in front of them). An older Newbound has no NOTIFY handler, and the
+/// event goes nowhere.
 fn alert_failed(run: &DataObject) {
-    let test = run.try_get_object("trigger").ok().and_then(|t| t.try_get_boolean("test").ok()).unwrap_or(false);
-    if test {
+    if is_watched(run) {
         return;
     }
     let name = run.try_get_string("name").ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "An automation".to_string());
@@ -688,8 +688,8 @@ fn run_steps(automation_id: &str, rid: &str) {
         engine_state("current").remove_property(rid);
         if !stopped && !until.is_empty() && sid == until {
             let name = step.try_get_string("name").ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| sid.clone());
-            skip_rest(&run, i + 1, &format!("Not run: this try stopped after step {}.", name));
-            run.put_string("note", &format!("Stopped after step {} (try).", name));
+            skip_rest(&run, i + 1, &format!("Not run: this run stopped after step {}.", name));
+            run.put_string("note", &format!("Stopped after step {} (Run up to here).", name));
             finish(&mut run, if run_failed { "failed" } else { "ok" }, None);
             save_and_fire(&run, Some(&sid));
             return;
@@ -743,8 +743,8 @@ fn after_run(automation_id: &str, rid: &str) {
     }
     let _ = prune_runs(automation_id);
     if let Ok((_, mut run)) = find_run(rid) {
-        let is_try = run.try_get_object("trigger").ok().and_then(|t| t.try_get_string("until").ok()).map(|u| !u.is_empty()).unwrap_or(false);
-        if run.try_get_string("status").unwrap_or_default() == "failed" && !is_try {
+        // Not after "Run up to here" or a run someone is watching.
+        if run.try_get_string("status").unwrap_or_default() == "failed" && run_until(&run).is_none() && !is_watched(&run) {
             start_on_failure(&mut run);
         }
     }
@@ -940,6 +940,91 @@ pub fn run_on_peer(peer: &str, owner: &str, lib: &str, ctl: &str, cmd: &str, arg
     }
 }
 
+// ---- how a run started, and who started it (AUT-1 D4, D7) ----
+//
+// A run started with the Run button (automations.run) has trigger.by_button,
+// trigger.example when it started with an example message, and
+// trigger.watching when it was started from the editor. Records from before
+// AUT-1 said test: true instead, or kind "manual"; they read as button runs.
+
+fn trigger_bool(run: &DataObject, k: &str) -> bool {
+    run.try_get_object("trigger").ok().and_then(|t| t.try_get_boolean(k).ok()).unwrap_or(false)
+}
+
+/// Started with the Run button (or Run now / Test run / Try this step before AUT-1).
+pub fn by_button(run: &DataObject) -> bool {
+    let kind = run.try_get_object("trigger").ok().and_then(|t| t.try_get_string("kind").ok()).unwrap_or_default();
+    trigger_bool(run, "by_button") || trigger_bool(run, "test") || kind == "manual"
+}
+
+/// Someone is watching this run: started from the editor (or a test run,
+/// before AUT-1). No failure alert, no on-failure automation.
+pub fn is_watched(run: &DataObject) -> bool {
+    trigger_bool(run, "watching") || trigger_bool(run, "test")
+}
+
+/// The step id a "Run up to here" run stops after, if any.
+pub fn run_until(run: &DataObject) -> Option<String> {
+    run.try_get_object("trigger").ok().and_then(|t| t.try_get_string("until").ok()).filter(|u| !u.is_empty())
+}
+
+/// How the run started, in the words the page shows: "run", "run · example",
+/// "run up to 2" (2 = the step's place in the run), or the trigger's kind
+/// ("schedule", "webhook", "event", "on_failure") for runs nobody pressed.
+pub fn run_label(run: &DataObject) -> String {
+    let kind = run.try_get_object("trigger").ok().and_then(|t| t.try_get_string("kind").ok()).unwrap_or_default();
+    if !by_button(run) {
+        return kind;
+    }
+    let mut s = match run_until(run) {
+        Some(u) => {
+            let n = run.try_get_array("steps").ok().and_then(|a| {
+                a.objects().iter().position(|x| x.is_object() && x.object().try_get_string("id").unwrap_or_default() == u)
+            });
+            match n { Some(i) => format!("run up to {}", i + 1), None => "run up to a step".to_string() }
+        }
+        None => "run".to_string(),
+    };
+    if trigger_bool(run, "example") {
+        s += " · example";
+    }
+    s
+}
+
+/// Who started a run, for the page (D7). `by` stays what was saved: a login
+/// id, a peer's id, a trigger word ("schedule", "webhook", "event",
+/// "on_failure of …") or "" when nobody could be told. Answers the name to
+/// show (the person's or the device's name from Security, "" when it isn't
+/// a person or device here), whether it is the viewer, and the kind:
+/// "person", "peer" or "" (not a person, or unknown).
+pub fn who_ran(by: &str, viewer: &str) -> (String, bool, String) {
+    let me = !by.is_empty() && by == viewer;
+    if by.is_empty() {
+        return (String::new(), false, String::new());
+    }
+    let g = DataStore::globals();
+    if !g.has("system") {
+        return (String::new(), me, String::new());
+    }
+    let system = g.get_object("system");
+    if !system.has("users") || !system.get_object("users").has(by) {
+        return (String::new(), me, String::new());
+    }
+    let u = system.get_object("users").get_object(by);
+    let name = u.try_get_string("displayname").ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| by.to_string());
+    // Peers sign in with their peer id, a 36-character UUID.
+    let kind = if by.len() == 36 && by.matches('-').count() == 4 { "peer" } else { "person" };
+    (name, me, kind.to_string())
+}
+
+/// Adds by_name, by_me and by_kind (see who_ran) to a run or a list row.
+pub fn add_who(o: &mut DataObject, viewer: &str) {
+    let (name, me, kind) = who_ran(&o.try_get_string("by").unwrap_or_default(), viewer);
+    o.put_string("by_name", &name);
+    o.put_boolean("by_me", me);
+    o.put_string("by_kind", &kind);
+}
+
 /// The run record as a list row.
 pub fn run_summary(r: &DataObject) -> DataObject {
     let mut o = DataObject::new();
@@ -951,7 +1036,10 @@ pub fn run_summary(r: &DataObject) -> DataObject {
     }
     let trig = r.try_get_object("trigger").ok();
     o.put_string("trigger_kind", &trig.as_ref().and_then(|t| t.try_get_string("kind").ok()).unwrap_or_default());
-    o.put_boolean("test", trig.as_ref().and_then(|t| t.try_get_boolean("test").ok()).unwrap_or(false));
+    o.put_boolean("by_button", by_button(r));
+    o.put_boolean("example", trig.as_ref().and_then(|t| t.try_get_boolean("example").ok()).unwrap_or(false));
+    match run_until(r) { Some(u) => o.put_string("until", &u), None => o.put_null("until") }
+    o.put_string("label", &run_label(r));
     for k in ["error", "retry_of", "note"] {
         match r.try_get_string(k) { Ok(v) => o.put_string(k, &v), Err(_) => o.put_null(k) }
     }
@@ -980,6 +1068,39 @@ mod tests {
         let mut small = DataObject::new();
         small.put_string("text", "fine");
         assert_eq!(stored_output(&Data::DObject(small.data_ref)).data().object().get_string("text"), "fine");
+    }
+
+    #[test]
+    fn labels_say_how_a_run_started() {
+        init();
+        let r = |j: &str| DataObject::from_string(j);
+        let steps = r#""steps":[{"id":"s1"},{"id":"s2"},{"id":"s3"}]"#;
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"manual","by_button":true}}"#)), "run");
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"webhook","by_button":true,"example":true}}"#)), "run · example");
+        assert_eq!(run_label(&r(&format!(r#"{{"trigger":{{"kind":"manual","by_button":true,"until":"s2"}},{}}}"#, steps))), "run up to 2");
+        assert_eq!(run_label(&r(&format!(r#"{{"trigger":{{"kind":"event","by_button":true,"example":true,"until":"s3"}},{}}}"#, steps))), "run up to 3 · example");
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"schedule"}}"#)), "schedule");
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"webhook"}}"#)), "webhook");
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"on_failure"}}"#)), "on_failure");
+        // Records from before AUT-1: test runs, tries and Run now read as runs.
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"webhook","test":true}}"#)), "run");
+        assert_eq!(run_label(&r(&format!(r#"{{"trigger":{{"kind":"manual","test":true,"until":"s1"}},{}}}"#, steps))), "run up to 1");
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"manual"}}"#)), "run");
+        assert_eq!(run_label(&r(r#"{"trigger":{"kind":"manual","test":true,"until":"gone"},"steps":[]}"#)), "run up to a step");
+        assert!(is_watched(&r(r#"{"trigger":{"kind":"manual","test":true}}"#)));
+        assert!(is_watched(&r(r#"{"trigger":{"kind":"manual","watching":true}}"#)));
+        assert!(!is_watched(&r(r#"{"trigger":{"kind":"manual","by_button":true}}"#)));
+        assert!(!by_button(&r(r#"{"trigger":{"kind":"schedule"}}"#)));
+    }
+
+    #[test]
+    fn nobody_and_trigger_words_have_no_name() {
+        init();
+        assert_eq!(who_ran("", "admin"), (String::new(), false, String::new()));
+        // No Security users in a unit test: a trigger word or an unknown
+        // login has no name; the viewer is still "me".
+        assert_eq!(who_ran("schedule", "admin"), (String::new(), false, String::new()));
+        assert_eq!(who_ran("admin", "admin").1, true);
     }
 
     #[test]
