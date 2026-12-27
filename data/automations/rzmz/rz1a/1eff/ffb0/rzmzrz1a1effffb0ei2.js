@@ -463,7 +463,7 @@ function needsExample(kind) { return kind === 'webhook' || kind === 'event'; }
 function runFromList(a) {
   if (!needsExample(a.trigger_kind)) { runInBackground(a, null); return; }
   lastTrigger(a.id, a.trigger_kind, function(example) {
-    exampleDialog(a.trigger_kind, example, a.name || 'Untitled automation', function(v) { runInBackground(a, v); });
+    exampleDialog(a.trigger_kind, example, a.name || 'Untitled automation', 'The steps run for real.', function(v) { runInBackground(a, v); });
   });
 }
 function runInBackground(a, example) {
@@ -2139,7 +2139,7 @@ function runFromEditor() {
   if (EDIT.dirty() || !EDIT.routeId) { saveAutomation(false, function(ok) { if (ok) runFromEditor(); else toast('Fix the problems, then run it again.'); }); return; }
   var id = EDIT.routeId, kind = (EDIT.rec.trigger || {}).kind;
   if (!needsExample(kind)) { startWatched(id, null); return; }
-  lastTrigger(id, kind, function(example) { exampleDialog(kind, example, EDIT ? EDIT.rec.name || 'Untitled automation' : '', function(v) { startWatched(id, v); }); });
+  lastTrigger(id, kind, function(example) { exampleDialog(kind, example, EDIT ? EDIT.rec.name || 'Untitled automation' : '', 'Your changes are saved first.', function(v) { startWatched(id, v); }); });
 }
 function lastTrigger(id, kind, cb) {
   call('runs', 'list', { automation: id, status: null, limit: 25, before: null }, function(r) {
@@ -2152,13 +2152,13 @@ function lastTrigger(id, kind, cb) {
     });
   });
 }
-function exampleDialog(kind, example, name, onRun) {
+function exampleDialog(kind, example, name, status, onRun) {
   var err = h('div', { class: 'au-err', hidden: true });
   var ta = codeArea(JSON.stringify(example, null, 2), 'au-sample', function() { err.hidden = true; ta.classList.remove('au-bad'); }, { rows: 8 });
   var d = openDialog({ title: 'Run with an example', sub: name,
     body: h('div', { class: 'au-dlg-sec' }, field(kind === 'webhook' ? 'Example message' : 'Example event', kind === 'webhook' ? 'method · body · query · headers' : 'trigger.data', ta, 'au-sample',
       kind === 'webhook' ? 'What a caller would send: method, body, query and headers. The steps read them as {{trigger.body}} and so on. The steps run for real.' : 'The data the event would carry; the steps read it as {{trigger.data…}}. The steps run for real.'), err),
-    status: 'Your changes are saved first.',
+    status: status,
     buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
       { label: 'Run', cls: 'au-primary', run: function(dd) {
         var v;
