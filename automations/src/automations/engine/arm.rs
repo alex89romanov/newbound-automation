@@ -261,6 +261,9 @@ pub fn disarm_automation(aid: &str) {
 
 /// Arms an automation's trigger from its record (disarming first). A
 /// disabled automation is only disarmed. Errors are kept for the list.
+/// Event slots are shared, so they are recomputed for every automation;
+/// rearm_events keeps each event automation's own reason, and this one's is
+/// read back from there, so another automation's reason never lands here.
 pub fn arm_automation(rec: &DataObject) -> Result<(), String> {
     let aid = rec.try_get_string("id").unwrap_or_default();
     flowlang::appserver::remove_timer(&timer_id(&aid));
@@ -278,8 +281,17 @@ pub fn arm_automation(rec: &DataObject) -> Result<(), String> {
             }
         }
     }
-    if let Err(e) = rearm_events() {
-        if result.is_ok() { result = Err(e); }
+    match rearm_events() {
+        Ok(()) => {
+            if result.is_ok() {
+                if let Some(e) = arm_error(&aid) {
+                    result = Err(e);
+                }
+            }
+        }
+        Err(e) => {
+            if result.is_ok() { result = Err(e); }
+        }
     }
     if let Err(e) = &result {
         errors.put_string(&aid, e);
@@ -351,22 +363,33 @@ fn point_slot(n: usize) -> Result<String, String> {
 }
 
 /// Re-computes which (app, event) pairs enabled automations watch, frees
-/// the slots no one needs, and gives each new pair a free slot.
+/// the slots no one needs, and gives each new pair a free slot. Then each
+/// event automation's reason in arm_errors is set or cleared: an enabled
+/// one whose pair got no slot says why; every other event automation says
+/// nothing, so a reason goes as soon as its trigger is watched. Errs only
+/// when a slot command can't be pointed at its handler.
 pub fn rearm_events() -> Result<(), String> {
     let _g = state_lock();
     let mut wanted: Vec<(String, String)> = Vec::new();
+    // (automation, pair) for each enabled event automation, and the ids of
+    // the event automations that ask for no slot (off, or no pair).
+    let mut watchers: Vec<(String, (String, String))> = Vec::new();
+    let mut idle: Vec<String> = Vec::new();
     for a in all_automations() {
-        if !a.try_get_boolean("enabled").unwrap_or(false) {
+        let aid = a.try_get_string("id").unwrap_or_default();
+        let t = match a.try_get_object("trigger") { Ok(t) => t, Err(_) => continue };
+        if t.try_get_string("kind").unwrap_or_default() != "event" {
             continue;
         }
-        if let Ok(t) = a.try_get_object("trigger") {
-            if t.try_get_string("kind").unwrap_or_default() == "event" {
-                let pair = (t.try_get_string("app").unwrap_or_default(), t.try_get_string("event").unwrap_or_default());
-                if !pair.0.is_empty() && !pair.1.is_empty() && !wanted.contains(&pair) {
-                    wanted.push(pair);
-                }
-            }
+        let pair = (t.try_get_string("app").unwrap_or_default(), t.try_get_string("event").unwrap_or_default());
+        if !a.try_get_boolean("enabled").unwrap_or(false) || pair.0.is_empty() || pair.1.is_empty() {
+            idle.push(aid);
+            continue;
         }
+        if !wanted.contains(&pair) {
+            wanted.push(pair.clone());
+        }
+        watchers.push((aid, pair));
     }
     let mut slots = engine_state("slots");
     let mut have: Vec<(String, String)> = Vec::new();
@@ -382,7 +405,7 @@ pub fn rearm_events() -> Result<(), String> {
             }
         }
     }
-    let mut full = Vec::new();
+    let mut full: Vec<(String, String)> = Vec::new();
     for pair in wanted.into_iter().filter(|p| !have.contains(p)) {
         match (0..SLOTS).find(|n| !slots.has(&n.to_string())) {
             Some(n) => {
@@ -393,14 +416,21 @@ pub fn rearm_events() -> Result<(), String> {
                 slots.put_object(&n.to_string(), s);
                 flowlang::appserver::add_event_listener(&listener_id(n), &pair.0, &pair.1, "automations", &cmd);
             }
-            None => full.push(format!("{}/{}", pair.0, pair.1)),
+            None => full.push(pair),
         }
     }
-    if full.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("At most {} different app events can be watched at once; not watching {}.", SLOTS, full.join(", ")))
+    let mut errors = engine_state("arm_errors");
+    for aid in idle {
+        errors.remove_property(&aid);
     }
+    for (aid, pair) in watchers {
+        if full.contains(&pair) {
+            errors.put_string(&aid, &format!("At most {} different app events can be watched at once; not watching {}/{}.", SLOTS, pair.0, pair.1));
+        } else {
+            errors.remove_property(&aid);
+        }
+    }
+    Ok(())
 }
 
 /// Whether every key of `want` equals the event data's value.
