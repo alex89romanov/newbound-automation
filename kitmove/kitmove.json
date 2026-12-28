@@ -1,0 +1,31 @@
+{
+ "about": "This repo's app for Newbound's kit-move suite (mraiser/newbound tools/kitmove). Run from a Newbound checkout with KITMOVE_APP_DIRS=<this folder>; see README.md here.",
+ "apps": {
+  "automations": {
+   "root": "automations.automations",
+   "guide": "docs/guide.md",
+   "how": "docs/how-it-works.md",
+   "parity": "automations.md",
+   "libs": [
+    "automations"
+   ],
+   "crates": {
+    "automations": "automations"
+   },
+   "tests_dir": "automations/tests",
+   "safe_args": {
+    "automations.automations.list": {},
+    "automations.automations.catalog": {},
+    "automations.automations.descriptions": {},
+    "automations.runs.list": {},
+    "automations.runs.settings": {},
+    "automations.vault.list": {},
+    "automations.mcp.servers": {},
+    "automations.scripts.shells": {}
+   },
+   "env": {
+    "NEWBOUND_AUTOMATIONS_KEY_STORE": "file"
+   }
+  }
+ }
+}
