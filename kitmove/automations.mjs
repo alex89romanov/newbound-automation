@@ -223,8 +223,9 @@ export const tasks = [
     run: async (t) => {
       await home(t);
       const a = await save(t, SAY_HELLO);
-      const r = await exec(t, 'automations', 'run_now', { id: a.id, data: '{}' });
-      t.expect(r.status === 'ok', 'setup: run_now: ' + JSON.stringify(r).slice(0, 200));
+      // setup: the command the list's Run calls (run_now is an alias, going away)
+      const r = await exec(t, 'automations', 'run', { id: a.id, example: null, until: null, watching: false });
+      t.expect(r.status === 'ok', 'setup: run: ' + JSON.stringify(r).slice(0, 200));
       await t.until(async () => ((await runs(t)) || []).some((x) => x.status === 'ok'), 'the run finishes', 20000);
       await home(t, '#runs');
       await t.find('row', /Say hello/, { timeout: 10000 });

@@ -320,8 +320,8 @@
    },
    "code": [
     "automations.automations handler input input",
+    "automations.automations message Fix the problems, then run it again.",
     "automations.automations message Fix the problems, then try again.",
-    "automations.automations message Fix the problems, then try the test run again.",
     "automations.automations message Saved."
    ],
    "parity": []
@@ -609,7 +609,7 @@
    },
    "code": [
     "automations.automations handler click (el)",
-    "automations.automations message Fix the problems, then try the test run again."
+    "automations.automations message Fix the problems, then run it again."
    ],
    "parity": []
   },
@@ -1604,7 +1604,7 @@
    "AUTO-40",
    "AUTO-L03"
   ],
-  "automations.automations message Fix the problems, then try the test run again.": [
+  "automations.automations message Fix the problems, then run it again.": [
    "AUTO-32",
    "AUTO-17"
   ],

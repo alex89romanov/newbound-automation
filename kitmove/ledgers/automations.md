@@ -188,8 +188,8 @@ Each item is linked to a feature, or says why it isn't one.
 | `automations.automations` | message | Duplicated as  | `AUTO-04`, `AUTO-L03` |
 | `automations.automations` | message | Fill in the blanks first. | `AUTO-08` |
 | `automations.automations` | message | Finish signing in on the page that opened, then come back here. | `AUTO-44` |
+| `automations.automations` | message | Fix the problems, then run it again. | `AUTO-32`, `AUTO-17` |
 | `automations.automations` | message | Fix the problems, then try again. | `AUTO-31`, `AUTO-17` |
-| `automations.automations` | message | Fix the problems, then try the test run again. | `AUTO-32`, `AUTO-17` |
 | `automations.automations` | message | Paste the address your chat gave you. It starts with https:// | `AUTO-08` |
 | `automations.automations` | message | Removed  | `AUTO-44`, `AUTO-L03` |
 | `automations.automations` | message | Retrying  | `AUTO-40`, `AUTO-L03` |
