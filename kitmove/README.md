@@ -10,9 +10,9 @@ suite lives here:
   the contract step may call.
 - `automations.mjs`: the browser tasks. They click through the real page in
   headless Chrome, on disposable sandboxes.
-- `ledgers/`: what the page does today, taken from `origin/main` (ec793bd,
-  with flowlang pinned to 0.3.55 as `main` now does) before any work on the
-  move, and checked again on `main` 097c0c1.
+- `ledgers/`: what the page does today, taken from `origin/main` cfbe169
+  (AUT-1 R1–R2 merged: the page says Run and calls `automations.run`) before
+  any work on the move. The first baseline, on ec793bd, is in git history.
   - `automations.json`: features, code review, contracts.
   - `automations.scan.json`: the code scan.
   - `automations.md`: the readable view.

@@ -1,6 +1,6 @@
 {
- "source": "this checkout (eee27cb027)",
- "taken": "2026-12-28 04:09:31",
+ "source": "this checkout (5feaa8b393)",
+ "taken": "2026-12-28 12:22:09",
  "tasks": {
   "start": "pass",
   "tabs": "pass",
@@ -27,8 +27,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -53,8 +53,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -78,8 +78,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -91,7 +91,7 @@
    "automations.save(@via=exec,automation={description,name,steps})",
    "automations.set_enabled(@via=exec,enabled=False,id=<id>,nn_sessionid=)",
    "automations.list(@via=exec)",
-   "automations.run_now(@via=exec,data=None,id=<id>,nn_sessionid=)",
+   "automations.run(@via=exec,example=None,id=<id>,nn_sessionid=,until=None,watching=False)",
    "automations.list(@via=exec,automation=,before=,limit=50,status=)",
    "automations.duplicate(@via=exec,id=<id>,nn_sessionid=)"
   ],
@@ -134,8 +134,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.servers(@via=exec,nn_sessionid=)",
@@ -250,8 +250,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -261,7 +261,7 @@
    "app.kinds(@via=exec)",
    "app.away(@via=exec,seq=0)",
    "automations.save(@via=exec,automation={description,name,steps})",
-   "automations.run_now(@via=exec,data={},id=<id>)",
+   "automations.run(@via=exec,example=None,id=<id>,until=None,watching=False)",
    "automations.list(@via=exec,automation=,before=,limit=50,status=)",
    "automations.list(@via=exec,automation=None,before=None,limit=50,nn_sessionid=,status=None)",
    "app.since(@via=exec,seq=0)",
@@ -296,8 +296,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "app.newlib(lib=runtime,readers=[list],writers=[list])",
@@ -321,7 +321,7 @@
    "button “Back to Automations”",
    "textbox “Automation name”",
    "checkbox “On”",
-   "button “Test run”",
+   "button “Run”",
    "button “Save”",
    "button “More”",
    "radiogroup “Trigger”",
@@ -330,7 +330,7 @@
    "radio “Event”",
    "radio “Webhook”",
    "textbox “Step 1 name”",
-   "button “Try this step: Device id”",
+   "button “Run up to here: Device id”",
    "button “Expand step 1”",
    "button “Step 1 menu”",
    "button “Add step”",
@@ -349,7 +349,7 @@
    "button “Back to Automations”",
    "textbox “Automation name”",
    "checkbox “On”",
-   "button “Test run”",
+   "button “Run”",
    "button “Save”",
    "button “More”",
    "radiogroup “Trigger”",
@@ -358,7 +358,7 @@
    "radio “Event”",
    "radio “Webhook”",
    "textbox “Step 1 name”",
-   "button “Try this step: Device id”",
+   "button “Run up to here: Device id”",
    "button “Expand step 1”",
    "button “Step 1 menu”",
    "button “Add step”",
@@ -423,8 +423,8 @@
    "row “Say hello”",
    "checkbox “Say hello is off”",
    "button “More: Say hello”",
-   "menu “Run now Edit Duplicate Delete…”",
-   "menuitem “Run now”",
+   "menu “Run Edit Duplicate Delete…”",
+   "menuitem “Run”",
    "menuitem “Edit”",
    "menuitem “Duplicate”",
    "separator “”",
@@ -471,7 +471,7 @@
    "button “Back to Automations”",
    "textbox “Automation name”",
    "checkbox “On”",
-   "button “Try it now”",
+   "button “Run”",
    "button “Save” (disabled)",
    "button “More”",
    "button “5 minutes”",
@@ -728,12 +728,11 @@
    "button “More: kmsecret”"
   ]
  },
- "app_source": "the automations-kitmove checkout (ec793bd561)",
  "look": {
   "editor/editor-details": {
    "contrast": [
     {
-     "text": "pmmyqw1a2b9f919a1y0",
+     "text": "pllgiw1a2bbbc1f5cv0",
      "where": "span.au-k.au-eid"
     },
     {
@@ -897,5 +896,6 @@
    ],
    "layout": []
   }
- }
+ },
+ "app_source": "the automations-kitmove checkout (d2c2fc8331)"
 }

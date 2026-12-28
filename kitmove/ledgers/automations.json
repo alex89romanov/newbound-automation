@@ -1922,11 +1922,13 @@
    "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
   },
   {
-   "cmd": "automations.automations.run_now",
+   "cmd": "automations.automations.run",
    "sends": [],
    "params": [
     "id",
-    "data",
+    "example",
+    "until",
+    "watching",
     "nn_sessionid"
    ],
    "groups": "",
@@ -1957,6 +1959,20 @@
    "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
   },
   {
+   "cmd": "automations.engine.run",
+   "sends": [],
+   "params": [
+    "automation",
+    "trigger_kind",
+    "trigger_data",
+    "by",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
    "cmd": "automations.mcp.servers",
    "sends": [],
    "params": [],
@@ -1972,7 +1988,8 @@
    "cmd": "automations.runs.get",
    "sends": [],
    "params": [
-    "run"
+    "run",
+    "nn_sessionid"
    ],
    "groups": "",
    "invoke": null,
@@ -1985,7 +2002,8 @@
     "automation",
     "status",
     "limit",
-    "before"
+    "before",
+    "nn_sessionid"
    ],
    "groups": "",
    "invoke": {
@@ -1994,6 +2012,26 @@
     "tester": "err",
     "anonymous": "err"
    }
+  },
+  {
+   "cmd": "automations.scripts.run",
+   "sends": [],
+   "params": [
+    "shell",
+    "script",
+    "argv",
+    "cwd",
+    "env",
+    "stdin",
+    "timeout_secs",
+    "run_id",
+    "step_id",
+    "automation_id",
+    "redact"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
   },
   {
    "cmd": "automations.vault.list",
