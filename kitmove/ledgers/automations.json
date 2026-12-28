@@ -50,7 +50,7 @@
   },
   {
    "id": "AUTO-03",
-   "text": "**Run now** starts a run at once, even when the automation is off, and offers **Open** to show it.",
+   "text": "⋮ → **Run** starts a run at once, even when the automation is off, and offers **Open** to show it. For a webhook or event trigger, **Run…** asks for an example message first.",
    "sources": [
     "docs"
    ],
@@ -58,9 +58,10 @@
     "status": "tested",
     "refs": [
      "automations/tests/triggers.rs::t01_run_now_is_manual_with_the_given_data",
+     "automations/tests/beginner.rs::b01_run_up_to_here_runs_up_to_its_step_and_says_so",
      "browser: automations.mjs › list"
     ],
-    "note": "t01"
+    "note": "t01, b01"
    },
    "code": [],
    "parity": []
@@ -141,7 +142,7 @@
   },
   {
    "id": "AUTO-08",
-   "text": "Six recipes open as sentences with blanks. **Save** and **Try it now** wait until every blank is filled.",
+   "text": "Six recipes open as sentences with blanks. **Save** and **Run** wait until every blank is filled.",
    "sources": [
     "docs"
    ],
@@ -578,17 +579,18 @@
   },
   {
    "id": "AUTO-31",
-   "text": "**Try this step** runs the steps up to that one and shows the result in the step, with **Use**, **Simple**, **Raw** and **Open the run**.",
+   "text": "**Run up to here** runs the steps up to that one, for real, and shows the result in the step, with **Use**, **Simple**, **Raw** and **Open the run**.",
    "sources": [
     "docs"
    ],
    "test": {
     "status": "tested",
     "refs": [
-     "automations/tests/beginner.rs::b01_a_try_runs_up_to_its_step_and_is_marked_test",
+     "automations/tests/beginner.rs::b01_run_up_to_here_runs_up_to_its_step_and_says_so",
+     "automations/tests/aut1.rs::u02_run_up_to_here_stops_after_the_step_and_says_so",
      "N05 (by hand)"
     ],
-    "note": "b01, N05"
+    "note": "b01, u02, N05"
    },
    "code": [
     "automations.automations message Fix the problems, then try again.",
@@ -598,14 +600,17 @@
   },
   {
    "id": "AUTO-32",
-   "text": "**Test run** saves, asks for sample data for webhook and event triggers, runs, and opens the run marked as a test.",
+   "text": "**Run** saves, asks for an example message for webhook and event triggers (**Run…**), runs every step for real, and opens the run labeled **run** or **run · example**.",
    "sources": [
     "docs"
    ],
    "test": {
-    "status": "needs",
-    "refs": [],
-    "note": "*none*"
+    "status": "tested",
+    "refs": [
+     "automations/tests/aut1.rs::u01_run_with_an_example_starts_like_the_real_trigger",
+     "automations/tests/aut1.rs::u06_the_old_names_still_work_for_one_version"
+    ],
+    "note": "u01, u06"
    },
    "code": [
     "automations.automations handler click (el)",
@@ -647,16 +652,17 @@
   },
   {
    "id": "AUTO-35",
-   "text": "A failed run raises a Newbound alert \"*name* failed\" with a link to the run. Tests and tries don't.",
+   "text": "A failed run raises a Newbound alert \"*name* failed\" with a link to the run. Runs started from the editor (**Run**, **Run up to here**) don't: you're watching them.",
    "sources": [
     "docs"
    ],
    "test": {
     "status": "tested",
     "refs": [
-     "automations/tests/engine.rs::e11_a_failed_run_raises_an_alert_but_a_test_run_does_not"
+     "automations/tests/engine.rs::e11_a_failed_run_raises_an_alert_but_a_watched_run_does_not",
+     "automations/tests/aut1.rs::u03_a_watched_run_neither_alerts_nor_starts_on_failure_and_a_list_run_does_both"
     ],
-    "note": "e11"
+    "note": "e11, u03"
    },
    "code": [],
    "parity": []
@@ -930,7 +936,7 @@
   },
   {
    "id": "AUTO-L03",
-   "text": "Short confirmations appear as a snackbar: Saved., Copied., Duplicated as …, Deleted …, Removed …, Retrying …, Cancelling after the current step., and the save/test-run problems.",
+   "text": "Short confirmations appear as a snackbar: Saved., Copied., Duplicated as …, Deleted …, Removed …, Retrying …, Cancelling after the current step., and the save and run problems (Fix the problems, then …).",
    "sources": [
     "code"
    ],

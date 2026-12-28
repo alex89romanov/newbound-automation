@@ -157,7 +157,7 @@ export const tasks = [
   // ---------------------------------------------------------------- changes
   {
     id: 'list', group: 'list', features: ['AUTO-01', 'AUTO-02', 'AUTO-03', 'AUTO-04', 'AUTO-05', 'AUTO-37', 'AUTO-L03'], timeout: 180,
-    title: 'The list: a row with its sentence and switch; On, Run now, Duplicate and Delete from ⋮',
+    title: 'The list: a row with its sentence and switch; On, Run, Duplicate and Delete from ⋮',
     run: async (t) => {
       await home(t);
       const a = await save(t, SAY_HELLO);
@@ -171,7 +171,7 @@ export const tasks = [
       // AUTO-02: off at once
       await t.click('checkbox', 'Say hello is on', { settle: 1200 });
       await t.until(async () => (await list(t)).some((x) => x.id === a.id && x.enabled === false), 'the switch turns it off');
-      // AUTO-03: Run now from ⋮, even when off
+      // AUTO-03: Run from ⋮, even when off
       await t.click('button', 'More: Say hello', { settle: 600 });
       await t.shot('menu');
       await t.click('menuitem', /^Run( now)?$/, { settle: 1500 });

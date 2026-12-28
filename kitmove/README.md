@@ -49,6 +49,7 @@ as an expected change:
 - the run labels;
 - the By column.
 
-Ten features still have no browser task. The suite reports them as "needs a
-test": AUTO-06, 09, 11, 12, 14, 16, 32 and AUTO-L04 to L06. The qa7.py N
-cases cover most of them by hand.
+Nine features have no test yet, browser or Rust. The suite reports them as
+"needs a test": AUTO-06, 09, 11, 12, 14, 16 and AUTO-L04 to L06. The qa7.py N
+cases cover most of them by hand. AUTO-32 has Rust tests since AUT-1 (aut1
+u01, u06).
