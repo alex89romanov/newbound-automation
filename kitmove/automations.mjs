@@ -520,7 +520,6 @@ export const tasks = [
       await t.find('dialog', 'Insert a field');
       const opts = await t.eval(`__km.all('option').map((o)=>__km.name(o))`);
       const groups = await t.eval(`(()=>{const d=__km.one('dialog','Insert a field'); return [...d.querySelectorAll('[role=presentation]')].map((g)=>g.textContent.trim());})()`);
-      await t.shot('picker', { full: true });
       t.ctx.note = 'groups: ' + groups.join(' | ') + '\noptions: ' + opts.join(' | ');
       const has = (re, what) => t.expect(opts.some((o) => re.test(o)), what + ' is not in the picker');
       t.expect(groups[0] === 'Trigger', 'the first group is ' + groups[0]);
@@ -535,6 +534,11 @@ export const tasks = [
       const s2 = await t.eval(`(()=>{const d=__km.one('dialog','Insert a field'); return [...d.querySelectorAll('[data-path]')].map((r)=>r.dataset.path).filter((p)=>/^steps\\.s2\\./.test(p));})()`);
       t.expect(!s2.length, 'step 2 offers its own output: ' + s2.join(', '));
       t.expect(!(await t.eval(`document.body.innerText.includes('kitmove-secret-value')`)), 'the credential\'s value is on the page');
+      // the picture shows the stdout fields only: the others hold timings that differ every run
+      await t.fill('combobox', 'Search fields', 'stdout');
+      await t.find('option', /^Output text "hi\\n"$/);
+      t.expect(!(await t.has('option', /^Took /)), 'the search shows fields it doesn\'t match');
+      await t.shot('picker', { full: true });
       // picking one inserts its reference
       await t.click('option', /^Output text /, { settle: 800 });
       await t.gone('dialog', 'Insert a field');
