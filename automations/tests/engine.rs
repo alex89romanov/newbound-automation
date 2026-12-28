@@ -313,7 +313,7 @@ fn bad_templates_and_missing_commands_are_refused_at_save() {
 /// pointing at the run; a test run raises none. An older Newbound has no app.alerts:
 /// nothing to check there.
 #[test]
-fn e11_a_failed_run_raises_an_alert_but_a_test_run_does_not() {
+fn e11_a_failed_run_raises_an_alert_but_a_watched_run_does_not() {
     let inst = Instance::start();
     if !inst.dir.join("data").join("app").join("_ASSETS").join("alerts-sw.js").is_file() {
         eprintln!("e11: this Newbound has no Alerts; nothing to check");
@@ -323,9 +323,9 @@ fn e11_a_failed_run_raises_an_alert_but_a_test_run_does_not() {
     let a = save(&mut admin, &automation("Nightly backup", &[
         cmd_step("s1", "automations", "test", "fail", r#"{"msg":"The disk is full."}"#, ""),
     ]));
-    // A test run first (the page's Test): no alert.
-    let args = format!(r#"{{"id":"{}","sample":null,"until":null}}"#, a);
-    let t = ok(&admin.exec_cmd("automations", "automations", "test_run", &args)).get_object("data").get_string("id");
+    // A run from the editor first (someone is watching): no alert.
+    let args = format!(r#"{{"id":"{}","example":null,"until":null,"watching":true}}"#, a);
+    let t = ok(&admin.exec_cmd("automations", "automations", "run", &args)).get_object("data").get_string("id");
     assert_eq!(wait(&mut admin, &t).get_string("status"), "failed");
     let run = run_it(&mut admin, &a, "{}");
     assert_eq!(run.get_string("status"), "failed");

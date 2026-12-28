@@ -14,16 +14,17 @@ fn opt_int(d: &Data) -> Option<i64> {
 }
 
 pub fn execute(o: DataObject) -> DataObject {
-    ::flowlang::rustcmd::guard(&o, &["automation", "status", "limit", "before"], || {
+    ::flowlang::rustcmd::guard(&o, &["automation", "status", "limit", "before", "nn_sessionid"], || {
         let arg_0: Data = o.get_property("automation");
         let arg_1: Data = o.get_property("status");
         let arg_2: Data = o.get_property("limit");
         let arg_3: Data = o.get_property("before");
-        list(arg_0, arg_1, arg_2, arg_3)
+        let arg_4: String = o.get_string("nn_sessionid");
+        list(arg_0, arg_1, arg_2, arg_3, arg_4)
     })
 }
 
-pub fn list(automation: Data, status: Data, limit: Data, before: Data) -> DataObject {
+pub fn list(automation: Data, status: Data, limit: Data, before: Data, nn_sessionid: String) -> DataObject {
 // Newest first. automation empty/null = every automation; status filters;
 // before (ms) pages: only runs that started earlier.
 let aid = match &automation { Data::DString(s) => s.clone(), _ => String::new() };
@@ -55,10 +56,13 @@ for a in owners {
 }
 all.sort_by(|a, b| b.try_get_int("started").unwrap_or(0).cmp(&a.try_get_int("started").unwrap_or(0)));
 let more = all.len() > limit;
+let viewer = session_user(&nn_sessionid);
 let mut rows = DataArray::new();
 let mut last = None;
 for r in all.iter().take(limit) {
-    rows.push_object(run_summary(r));
+    let mut row = run_summary(r);
+    add_who(&mut row, &viewer);
+    rows.push_object(row);
     last = r.try_get_int("started").ok();
 }
 let mut o = reply_list(rows);

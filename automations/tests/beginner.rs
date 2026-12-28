@@ -1,5 +1,5 @@
-//! The beginner flow's engine (7-BEGINNER B1): trying up to a step, the
-//! test flag in run summaries, and the sentence (`describe`).
+//! The beginner flow's engine (7-BEGINNER B1): Run up to here (a run up to
+//! a step), its label in run summaries, and the sentence (`describe`).
 
 mod common;
 use common::*;
@@ -35,9 +35,16 @@ fn wait(c: &mut Client, rid: &str) -> DataObject {
     }
 }
 
+/// Run up to here, as the editor calls it: automations.run with until, watched.
 fn try_until(c: &mut Client, aid: &str, until: &str) -> Response {
-    let args = format!(r#"{{"id":"{}","sample":null,"until":"{}","nn_sessionid":""}}"#, aid, until);
-    c.exec_cmd("automations", "automations", "test_run", &args)
+    let args = format!(r#"{{"id":"{}","example":null,"until":"{}","watching":true,"nn_sessionid":""}}"#, aid, until);
+    c.exec_cmd("automations", "automations", "run", &args)
+}
+
+/// Run from the list: automations.run, not watched.
+fn run_from_list(c: &mut Client, aid: &str) -> Response {
+    let args = format!(r#"{{"id":"{}","example":null,"until":null,"watching":false,"nn_sessionid":""}}"#, aid);
+    c.exec_cmd("automations", "automations", "run", &args)
 }
 
 fn runs_of(c: &mut Client, aid: &str) -> ndata::dataarray::DataArray {
@@ -55,7 +62,7 @@ fn start() -> Instance {
 }
 
 #[test]
-fn b01_a_try_runs_up_to_its_step_and_is_marked_test() {
+fn b01_run_up_to_here_runs_up_to_its_step_and_says_so() {
     let inst = start();
     let mut c = inst.login_admin();
     let aid = save(&mut c, &format!(r#"{{"name":"Three","trigger":{{"kind":"manual"}},"steps":[{},{},{}]}}"#,
@@ -67,22 +74,23 @@ fn b01_a_try_runs_up_to_its_step_and_is_marked_test() {
     assert_eq!(steps.get_object(0).get_string("status"), "ok");
     assert_eq!(steps.get_object(1).get_string("status"), "ok");
     assert_eq!(steps.get_object(2).get_string("status"), "skipped");
-    assert!(steps.get_object(2).get_string("error").contains("try stopped after step Two"), "{}", run.to_string());
-    assert_eq!(run.get_string("note"), "Stopped after step Two (try).");
+    assert!(steps.get_object(2).get_string("error").contains("this run stopped after step Two"), "{}", run.to_string());
+    assert_eq!(run.get_string("note"), "Stopped after step Two (Run up to here).");
     assert_eq!(run.get_object("trigger").get_string("until"), "s2");
 
-    // A real run is not a test; the try is.
-    let r = c.exec_cmd("automations", "automations", "run_now", &format!(r#"{{"id":"{}","data":null,"nn_sessionid":""}}"#, aid));
+    // The run list says how each started: "run up to 2", then "run".
+    let r = run_from_list(&mut c, &aid);
     let real = ok(&r).get_object("data").get_string("id");
     assert_eq!(wait(&mut c, &real).get_string("status"), "ok");
     let rows = runs_of(&mut c, &aid);
-    let flag = |id: &str| rows.objects().iter().map(|x| x.object()).find(|x| x.get_string("id") == id).unwrap().get_boolean("test");
-    assert!(flag(&rid));
-    assert!(!flag(&real));
+    let label = |id: &str| rows.objects().iter().map(|x| x.object()).find(|x| x.get_string("id") == id).unwrap().get_string("label");
+    assert_eq!(label(&rid), "run up to 2");
+    assert_eq!(label(&real), "run");
+    assert!(rows.objects().iter().all(|x| !x.object().has("test")));
 }
 
 #[test]
-fn b02_a_try_of_an_unknown_step_is_refused() {
+fn b02_run_up_to_an_unknown_step_is_refused() {
     let inst = start();
     let mut c = inst.login_admin();
     let aid = save(&mut c, &format!(r#"{{"name":"One","trigger":{{"kind":"manual"}},"steps":[{}]}}"#, echo("s1", "One", 1)));
@@ -93,7 +101,7 @@ fn b02_a_try_of_an_unknown_step_is_refused() {
 }
 
 #[test]
-fn b03_a_failed_try_does_not_start_on_failure() {
+fn b03_a_failed_run_up_to_here_does_not_start_on_failure() {
     let inst = start();
     let mut c = inst.login_admin();
     let tell = save(&mut c, &format!(r#"{{"name":"Tell","trigger":{{"kind":"manual"}},"steps":[{}]}}"#, echo("s1", "Say", 1)));
@@ -103,10 +111,10 @@ fn b03_a_failed_try_does_not_start_on_failure() {
     let rid = ok(&try_until(&mut c, &aid, "s1")).get_object("data").get_string("id");
     assert_eq!(wait(&mut c, &rid).get_string("status"), "failed");
     std::thread::sleep(Duration::from_secs(2));
-    assert_eq!(runs_of(&mut c, &tell).len(), 0, "a try started on_failure");
+    assert_eq!(runs_of(&mut c, &tell).len(), 0, "Run up to here started on_failure");
 
-    // A real run does start it.
-    let r = c.exec_cmd("automations", "automations", "run_now", &format!(r#"{{"id":"{}","data":null,"nn_sessionid":""}}"#, aid));
+    // A run from the list does start it.
+    let r = run_from_list(&mut c, &aid);
     let real = ok(&r).get_object("data").get_string("id");
     assert_eq!(wait(&mut c, &real).get_string("status"), "failed");
     let end = Instant::now() + Duration::from_secs(30);

@@ -80,6 +80,9 @@ fn t01_run_now_is_manual_with_the_given_data() {
     assert_eq!(run.get_object("trigger").get_object("data").get_int("n"), 3);
     assert_eq!(run.get_string("status"), "ok");
     assert_eq!(run.get_string("by"), "admin");
+    // Run now is the old name of Run: given data, the run says it had an example.
+    assert_eq!(run.get_string("label"), "run · example");
+    assert!(run.get_object("trigger").get_boolean("by_button"));
     let last = list_row(&mut admin, &a).get_object("last_run");
     assert_eq!(last.get_string("id"), run.get_string("id"));
     // Disabled automations can still be run by hand.

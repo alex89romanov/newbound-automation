@@ -120,6 +120,16 @@ pub mod automations {
             ::flowlang::rustcmd::RustCmd::call("xoohmy1a27944d3d6x1", d).get_object("a")
         }
 
+        pub fn run(id: String, example: Data, until: Data, watching: Data, nn_sessionid: String) -> DataObject {
+            let mut d = DataObject::new();
+            d.put_string("id", &id);
+            d.set_property("example", example);
+            d.set_property("until", until);
+            d.set_property("watching", watching);
+            d.put_string("nn_sessionid", &nn_sessionid);
+            ::flowlang::rustcmd::RustCmd::call("mpgotj1a2b9dfd16dq2", d).get_object("a")
+        }
+
     }
     pub mod engine {
         use ::ndata::dataobject::DataObject;
@@ -288,18 +298,20 @@ pub mod automations {
         use ::ndata::databytes::DataBytes;
         use ::ndata::data::Data;
 
-        pub fn list(automation: Data, status: Data, limit: Data, before: Data) -> DataObject {
+        pub fn list(automation: Data, status: Data, limit: Data, before: Data, nn_sessionid: String) -> DataObject {
             let mut d = DataObject::new();
             d.set_property("automation", automation);
             d.set_property("status", status);
             d.set_property("limit", limit);
             d.set_property("before", before);
+            d.put_string("nn_sessionid", &nn_sessionid);
             ::flowlang::rustcmd::RustCmd::call("wyvzvn1a1f02008cep7d", d).get_object("a")
         }
 
-        pub fn get(run: String) -> DataObject {
+        pub fn get(run: String, nn_sessionid: String) -> DataObject {
             let mut d = DataObject::new();
             d.put_string("run", &run);
+            d.put_string("nn_sessionid", &nn_sessionid);
             ::flowlang::rustcmd::RustCmd::call("vxgjgk1a1f02031cen82", d).get_object("a")
         }
 
