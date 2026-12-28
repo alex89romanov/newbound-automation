@@ -25,9 +25,6 @@
    },
    "env": {
     "NEWBOUND_AUTOMATIONS_KEY_STORE": "file"
-   },
-   "partly": {
-    "AUTO-06": "the 17th trigger's reason is right; around it, saving another automation shows the reason on that one too, the reason stays after the 17th gets a slot, and a delete doesn't free a slot (triggers.rs t13 to t15, ignored until fixed)"
    }
   }
  }

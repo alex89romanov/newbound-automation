@@ -76,7 +76,7 @@ What a template can read: `trigger.*`, `steps.<id>.ok`, `steps.<id>.ms`, `steps.
 
 Only the next fire is armed, and it's always after now. A time that passes while Newbound is stopped isn't run later.
 
-**Event.** flowlang calls an event listener with the event's data only, not its app or name. So each watched (app, event) pair gets one of 16 listener commands, `engine.event_slot_<n>`, and each slot's entry in the platform's Rust command registry is pointed at a handler that knows its pair. `rearm_events` recomputes the pairs on every save, switch and delete. A 17th pair is an arming error. `dispatch_event` starts every enabled automation on that pair whose `match` fits: every key present, equal value, same type (an integer equals the same float).
+**Event.** flowlang calls an event listener with the event's data only, not its app or name. So each watched (app, event) pair gets one of 16 listener commands, `engine.event_slot_<n>`, and each slot's entry in the platform's Rust command registry is pointed at a handler that knows its pair. `rearm_events` recomputes the pairs on every save, switch and delete. A 17th pair is an arming error, kept on each automation that watches it and cleared as soon as it gets a slot. `dispatch_event` starts every enabled automation on that pair whose `match` fits: every key present, equal value, same type (an integer equals the same float).
 
 `catalog` finds events by reading every Rust command in the store for `fire_event("app", "event", …)` with literal names, plus the events something already listens for. An event whose name is built at run time isn't found.
 
@@ -186,10 +186,7 @@ Per step:
 
 - A name is at most 200 characters, a description 4000, an automation 100 steps. A step id is 1 to 64 letters, digits, `_` or `-`.
 - Schedules use local time only; a `tz` other than `local` is refused. Missed times aren't run after a restart.
-- At most 16 different (app, event) pairs are watched at once. The 17th says so in its row. Three things around it are wrong today (tests t13 to t15, which don't run until they're fixed):
-  - Saving any other enabled automation while the 17th is waiting puts the 17th's reason on that one's row too, even though its own trigger works.
-  - When a slot frees up (one of the 16 is turned off), the 17th gets it and runs, but its row keeps saying it isn't watched until it's saved or turned off and on.
-  - Deleting one of the 16 doesn't free its slot until the next save, turn on or off, or restart.
+- At most 16 different (app, event) pairs are watched at once. The 17th says so in its row, and no other row does. When one of the 16 is turned off or deleted, the 17th gets its slot, and its row stops saying it isn't watched.
 - `duplicate` copies the automation turned off and without a webhook token. Saving the copy makes its token.
 - `run` (and the old `run_now`) and **Run** ignore the on/off switch.
 - `retry` copies the old run's trigger as it was, including `until` and `watching`, so retrying a **Run up to here** is another one. A trigger from before AUT-1 with `test: true` is retried with `by_button` and `watching` instead.
@@ -215,7 +212,7 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-03` | ⋮ → **Run** on an automation that is off | A run starts, labeled `run`; **Open** shows it | t01, b01; K `list` |
 | `AUTO-04` | ⋮ → **Duplicate** | "*name* (copy)", turned off | r05; K `list` |
 | `AUTO-05` | ⋮ → **Delete…** → **Delete** | Automation and its runs are gone | r06; K `list` (stops at the question) |
-| `AUTO-06` | Save 17 event automations on different events | The 17th row shows the slot error in red | t12; K `trigger-problem` |
+| `AUTO-06` | Save 17 event automations on different events; save one of the 16 again; turn one off; delete one | The 17th row shows the slot error in red, and only that row; once a slot is free, the 17th runs and its error goes | t12, t13, t14, t15; K `trigger-problem` |
 | `AUTO-07` | **New automation**; click each moment, then **Post to a chat** | A simple-view draft with the right sentence | N01, N02; K `start`, `sentence` |
 | `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05) |
 | `AUTO-09` | Backup recipe with "post to a chat if it fails" | Two automations saved; the first has the second as `on_failure` | b05, N03; K `backup-recipe` |
@@ -263,4 +260,4 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-51` | Add two variables; rename the second to the first's name | "There is already a …"; the old name stays | K `rename-key` (headers only) |
 | `AUTO-52` | Turn on **Show details**; reload | It's still on | K `editor` |
 
-Most backend checks are covered by `cargo test`. The page's flows are covered by the kit-move tasks and `qa7.py`, and neither is part of this repo's CI. Every check has an automated test now. AUTO-06's known problems are listed under Limits and edge cases.
+Most backend checks are covered by `cargo test`. The page's flows are covered by the kit-move tasks and `qa7.py`, and neither is part of this repo's CI. Every check has an automated test now.
