@@ -21,7 +21,7 @@
      "automations/tests/beginner.rs::b04_describe_and_the_list_say_the_same_sentence",
      "browser: automations.mjs › list"
     ],
-    "note": "r01, b04"
+    "note": "r01, b04; K `list`"
    },
    "code": [
     "automations.automations command app.read(lib,id)",
@@ -43,7 +43,7 @@
      "automations/tests/triggers.rs::t11_disable_disarms_every_trigger",
      "browser: automations.mjs › list"
     ],
-    "note": "r04, t11"
+    "note": "r04, t11; K `list`"
    },
    "code": [],
    "parity": []
@@ -61,7 +61,7 @@
      "automations/tests/beginner.rs::b01_run_up_to_here_runs_up_to_its_step_and_says_so",
      "browser: automations.mjs › list"
     ],
-    "note": "t01, b01"
+    "note": "t01, b01; K `list`"
    },
    "code": [],
    "parity": []
@@ -78,7 +78,7 @@
      "automations/tests/records.rs::r05_duplicate",
      "browser: automations.mjs › list"
     ],
-    "note": "r05"
+    "note": "r05; K `list`"
    },
    "code": [
     "automations.automations message Duplicated as "
@@ -97,7 +97,7 @@
      "automations/tests/records.rs::r06_delete_keeps_runs_unless_asked",
      "browser: automations.mjs › list"
     ],
-    "note": "r06"
+    "note": "r06; K `list` (stops at the question)"
    },
    "code": [
     "automations.automations handler click (el)",
@@ -112,9 +112,13 @@
     "docs"
    ],
    "test": {
-    "status": "needs",
-    "refs": [],
-    "note": "*none*"
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t12_a_trigger_that_cant_be_armed_says_why_in_the_list",
+     "browser: automations.mjs › trigger-problem"
+    ],
+    "note": "t12; K `trigger-problem`",
+    "why": "partly: the 17th trigger's reason is right; around it, saving another automation shows the reason on that one too, the reason stays after the 17th gets a slot, and a delete doesn't free a slot (triggers.rs t13 to t15, ignored until fixed)"
    },
    "code": [],
    "parity": []
@@ -133,7 +137,7 @@
      "browser: automations.mjs › start",
      "browser: automations.mjs › sentence"
     ],
-    "note": "N01, N02"
+    "note": "N01, N02; K `start`, `sentence`"
    },
    "code": [
     "automations.automations handler keydown (body)"
@@ -151,9 +155,10 @@
     "refs": [
      "N03 (by hand)",
      "browser: automations.mjs › start",
-     "browser: automations.mjs › recipe"
+     "browser: automations.mjs › recipe",
+     "browser: automations.mjs › backup-recipe"
     ],
-    "note": "N03"
+    "note": "N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05)"
    },
    "code": [
     "automations.automations message Fill in the blanks first.",
@@ -168,11 +173,13 @@
     "docs"
    ],
    "test": {
-    "status": "needs",
+    "status": "tested",
     "refs": [
-     "N03 (by hand)"
+     "automations/tests/beginner.rs::b05_backup_recipe_posts_its_failure_to_the_chat",
+     "N03 (by hand)",
+     "browser: automations.mjs › backup-recipe"
     ],
-    "note": "N03"
+    "note": "b05, N03; K `backup-recipe`"
    },
    "code": [
     "automations.automations message Couldn’t save the failure message: "
@@ -203,11 +210,12 @@
     "docs"
    ],
    "test": {
-    "status": "needs",
+    "status": "tested",
     "refs": [
-     "N03 (by hand)"
+     "N03 (by hand)",
+     "browser: automations.mjs › machine-offline"
     ],
-    "note": "N03"
+    "note": "N03; K `machine-offline`"
    },
    "code": [],
    "parity": []
@@ -219,11 +227,12 @@
     "docs"
    ],
    "test": {
-    "status": "needs",
+    "status": "tested",
     "refs": [
-     "N01 (by hand)"
+     "N01 (by hand)",
+     "browser: automations.mjs › views"
     ],
-    "note": "N01"
+    "note": "N01; K `views`"
    },
    "code": [],
    "parity": []
@@ -241,7 +250,7 @@
      "N08 (by hand)",
      "browser: automations.mjs › editor"
     ],
-    "note": "b04, N08"
+    "note": "b04, N08; K `editor` (the sentence is not compared)"
    },
    "code": [],
    "parity": []
@@ -253,11 +262,12 @@
     "docs"
    ],
    "test": {
-    "status": "needs",
+    "status": "tested",
     "refs": [
-     "N09 (by hand)"
+     "N09 (by hand)",
+     "browser: automations.mjs › add-step"
     ],
-    "note": "N09"
+    "note": "N09; K `add-step`"
    },
    "code": [
     "automations.automations handler keydown (body)"
@@ -289,11 +299,12 @@
     "docs"
    ],
    "test": {
-    "status": "needs",
+    "status": "tested",
     "refs": [
-     "N06 (by hand)"
+     "N06 (by hand)",
+     "browser: automations.mjs › picker"
     ],
-    "note": "N06"
+    "note": "N06; K `picker` (✕ is not checked)"
    },
    "code": [
     "automations.automations handler blur (input)",
@@ -338,7 +349,7 @@
     "refs": [
      "browser: automations.mjs › editor"
     ],
-    "note": "*none*"
+    "note": "K `editor`"
    },
    "code": [
     "automations.automations handler beforeunload (window)",
@@ -358,7 +369,7 @@
      "N07 (by hand)",
      "browser: automations.mjs › editor"
     ],
-    "note": "N07"
+    "note": "N07; K `editor` (only that the switch stays on)"
    },
    "code": [
     "automations.automations element input.au-details-in “Show details”",
@@ -698,7 +709,7 @@
      "browser: automations.mjs › list",
      "browser: automations.mjs › run-detail"
     ],
-    "note": "e09"
+    "note": "e09; K `tabs`, `list`, `run-detail`"
    },
    "code": [
     "automations.automations element a.navbar-tab “Runs”",
@@ -719,7 +730,7 @@
      "automations/tests/scripts.rs::x05_big_output_no_deadlock_head_tail_and_log",
      "browser: automations.mjs › run-detail"
     ],
-    "note": "x05"
+    "note": "x05; K `run-detail`"
    },
    "code": [
     "automations.automations handler keydown (s)",
@@ -797,7 +808,7 @@
      "browser: automations.mjs › tabs",
      "browser: automations.mjs › credential"
     ],
-    "note": "v01, v02, v05"
+    "note": "v01, v02, v05; K `tabs`, `credential`"
    },
    "code": [
     "automations.automations element a.navbar-tab “Credentials”",
@@ -842,7 +853,7 @@
      "automations/tests/mcp.rs::m12_an_expired_state_does_nothing",
      "browser: automations.mjs › tabs"
     ],
-    "note": "m01, m02, m12"
+    "note": "m01, m02, m12; K `tabs` (the empty tab only)"
    },
    "code": [
     "automations.automations element a.navbar-tab “Connections”",
@@ -870,7 +881,7 @@
      "browser: automations.mjs › signed-out",
      "browser: automations.mjs › non-admin"
     ],
-    "note": "s1, r07"
+    "note": "s1, r07; K `signed-out`, `non-admin` (the non-admin task only records where it lands)"
    },
    "code": [],
    "parity": []
@@ -967,8 +978,10 @@
     "code"
    ],
    "test": {
-    "status": "needs",
-    "refs": [],
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › used-by"
+    ],
     "note": ""
    },
    "code": [
@@ -988,8 +1001,10 @@
     "code"
    ],
    "test": {
-    "status": "needs",
-    "refs": [],
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › code-box"
+    ],
     "note": ""
    },
    "code": [
@@ -1006,8 +1021,10 @@
     "code"
    ],
    "test": {
-    "status": "needs",
-    "refs": [],
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › rename-key"
+    ],
     "note": ""
    },
    "code": [

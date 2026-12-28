@@ -25,6 +25,11 @@ export const groups = {
   runs: { A: { apps: CORE } },
   keys: { A: { apps: CORE } },
   vault: { A: { apps: CORE } },
+  slots: { A: { apps: CORE } },
+  recipes: { A: { apps: CORE } },
+  views: { A: { apps: CORE } },
+  picker: { A: { apps: CORE } },
+  usedby: { A: { apps: CORE } },
   ...themeRules,
 };
 
@@ -56,6 +61,33 @@ const save = async (t, rec) => {
 };
 const list = async (t) => (await exec(t, 'automations', 'list', {})).data || [];
 const runs = async (t) => (await exec(t, 'runs', 'list', { automation: '', status: '', limit: 50, before: '' })).data;
+
+
+// A page load of its own (a new query string), so a draft left open by the
+// step before never asks "Leave without saving?".
+let LOADS = 0;
+const fresh = (t, hash = '') => home(t, '?load' + (++LOADS) + hash);
+
+// How a piece of text looks, for the checks a person makes by eye ("in red",
+// "gray"), read from the computed style so they hold for any theme. `pick`
+// finds the element in the page (a function body over __km).
+const LOOK = `
+  const rgb = (c) => (c.match(/[\\d.]+/g) || [0, 0, 0, 0]).map(Number);
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ground = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length < 4 || c[3] > 0.5) return c; } return [255, 255, 255]; };
+  const look = (el) => {
+    const c = rgb(getComputedStyle(el).color), bg = ground(el);
+    let a = c.length > 3 ? c[3] : 1;
+    for (let e = el; e; e = e.parentElement) a *= Number(getComputedStyle(e).opacity);
+    const seen = [0, 1, 2].map((i) => c[i] * a + bg[i] * (1 - a));
+    const l1 = lum(seen), l2 = lum(bg);
+    return { rgb: seen.map(Math.round), contrast: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+      red: seen[0] > seen[1] + 40 && seen[0] > seen[2] + 40 };
+  };
+  // the element that holds exactly this text (the label inside a button)
+  const holder = (root, text) => [root, ...root.querySelectorAll('*')].reverse().find((e) => e.textContent.trim() === text) || root;
+`;
+const look = (t, pick) => t.eval(`(()=>{${LOOK} const el=(()=>{${pick}})(); return el ? look(el) : null;})()`);
 
 export const tasks = [
   // ---------------------------------------------------------------- read-only
@@ -296,6 +328,326 @@ export const tasks = [
       await t.shot('phone', { full: true });
       await home(t, '#runs');
       await t.shot('phone-runs', { full: true });
+    },
+  },
+
+  // ---------------------------------------------------------------- the nine
+  {
+    id: 'trigger-problem', group: 'slots', features: ['AUTO-06'], timeout: 180,
+    title: 'A trigger Automations can\'t use: the row says why, in red, under the name',
+    run: async (t) => {
+      await home(t);
+      // 16 different app events fill every listener slot; the 17th can't be watched
+      for (let n = 1; n <= 17; n++) {
+        await save(t, { name: 'Watch ' + n, description: 'd', trigger: { kind: 'event', app: 'km_app', event: 'ev' + n }, steps: SAY_HELLO.steps });
+      }
+      await fresh(t);
+      await t.find('row', /^Watch 17/, { timeout: 10000 });
+      const why = 'At most 16 different app events can be watched at once; not watching km_app/ev17.';
+      await t.see(why);
+      const where = await t.eval(`(()=>{
+        const rows = __km.all('row').filter((r) => r.textContent.includes(${JSON.stringify(why)}));
+        const r = rows[0]; if (!r) return null;
+        const name = [...r.querySelectorAll('*')].reverse().find((e) => e.textContent.trim() === 'Watch 17');
+        const msg = [...r.querySelectorAll('*')].reverse().find((e) => e.textContent.trim() === ${JSON.stringify(why)});
+        return { rows: rows.map((x) => __km.name(x).slice(0, 20)), below: !!(name && msg && msg.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 2) };
+      })()`);
+      t.expect(where && where.rows.length === 1 && /^Watch 17/.test(where.rows[0]), 'the reason is on the 17th row only: ' + JSON.stringify(where));
+      t.expect(where.below, 'the reason is not under the name');
+      const red = await look(t, `const r=__km.all('row').find((x)=>/^Watch 17/.test(__km.name(x))); return holder(r, ${JSON.stringify(why)});`);
+      t.expect(red && red.red, 'the reason is not red: ' + JSON.stringify(red));
+      await t.shot('trigger-problem', { full: true });
+      t.ctx.note = 'reason color ' + JSON.stringify(red);
+    },
+  },
+  {
+    id: 'backup-recipe', group: 'recipes', features: ['AUTO-08', 'AUTO-09'], timeout: 240,
+    title: 'The backup recipe with "post to a chat if it fails" saves the backup and a second automation that posts the failure',
+    run: async (t) => {
+      await fresh(t, '#new');
+      await t.click('button', /^Back up a folder every night/, { settle: 1500 });
+      t.expect((await t.state('button', 'Save')).disabled, 'Save works before the blanks are filled');
+      // folder: / then tmp; where: /
+      await t.click('option', 'This computer (/)', { settle: 1200 });
+      await t.click('option', 'tmp', { settle: 1200 });
+      await t.click('button', 'Use this folder', { settle: 1200 });
+      await t.find('button', 'tmp');
+      await t.click('option', 'This computer (/)', { settle: 1200 });
+      await t.click('button', 'Use this folder', { settle: 1200 });
+      // what if it fails
+      await t.click('menuitem', /^Post to a chat if it fails/, { settle: 1000 });
+      await t.fill('textbox', 'The chat’s webhook address', 'http://127.0.0.1:9/kitmove-hook');
+      await t.click('button', 'Use it', { settle: 1000 });
+      await t.until(async () => !(await t.state('button', 'Save')).disabled, 'Save works once every blank is filled', 8000);
+      await t.shot('backup-filled', { full: true });
+      await t.click('button', 'Save', { settle: 1500 });
+      const all = await t.until(async () => { const l = await list(t); return l.length === 2 ? l : null; }, 'two automations are saved', 15000);
+      const backup = all.find((a) => a.name === 'Back up tmp');
+      const tell = all.find((a) => a.name === 'Back up tmp: tell me it failed');
+      t.expect(backup && tell, 'names: ' + all.map((a) => a.name).join(', '));
+      const rec = (await exec(t, 'automations', 'get', { id: backup.id })).data;
+      const second = (await exec(t, 'automations', 'get', { id: tell.id })).data;
+      t.expect(rec.on_failure === tell.id, 'the backup\'s on_failure is not the second automation: ' + rec.on_failure);
+      t.expect(rec.trigger.kind === 'schedule' && rec.steps[0].params.cmd === 'zip', 'the backup: ' + JSON.stringify(rec).slice(0, 300));
+      const post = second.steps[0];
+      t.expect(post.kind === 'http' && post.params.url === 'http://127.0.0.1:9/kitmove-hook' && /\{\{trigger\.data\.error\}\}/.test(post.params.json.text),
+        'the second posts the failure to the chat: ' + JSON.stringify(post).slice(0, 300));
+      await fresh(t);
+      await t.find('row', /^Back up tmp: tell me it failed/);
+      await t.shot('backup-two', { full: true });
+    },
+  },
+  {
+    id: 'machine-offline', group: 'main', features: ['AUTO-11'],
+    title: 'With no other machine, the offline recipe says so and can\'t be saved',
+    run: async (t) => {
+      await fresh(t, '#new');
+      await t.click('button', /^Tell me when a machine goes offline/, { settle: 1500 });
+      if (!(await t.has('menu', 'which machine'))) await t.click('button', 'which machine', { settle: 800 });
+      await t.see('No other machines yet. Connect one in the Peers app first.');
+      await t.shot('offline-no-machines', { full: true });
+      const save1 = await t.state('button', 'Save');
+      t.expect(save1.disabled, 'Save works with no machine to check');
+      // the other blank filled, it still can't be saved
+      await t.click('button', 'which chat', { settle: 800 });
+      await t.fill('textbox', 'The chat’s webhook address', 'http://127.0.0.1:9/kitmove-hook');
+      await t.click('button', 'Use it', { settle: 1000 });
+      t.expect((await t.state('button', 'Save')).disabled, 'Save works once the chat is filled, with no machine');
+      await t.click('button', 'Save', { settle: 1000, force: true });
+      t.expect((await list(t)).length === 0, 'something was saved');
+    },
+  },
+  {
+    id: 'views', group: 'views', features: ['AUTO-12'], timeout: 180,
+    title: 'Open the full editor and Simple view switch views; each automation keeps its own, in this browser',
+    run: async (t) => {
+      await home(t);
+      const a = await save(t, { ...SAY_HELLO, name: 'View A' });
+      const b = await save(t, { ...SAY_HELLO, name: 'View B' });
+      const view = async (tt) => (await tt.has('button', 'Simple view')) ? 'full' : (await tt.has('button', 'Open the full editor')) ? 'simple' : 'none';
+      await fresh(t, '#edit/' + a.id);
+      await t.see('Device id');
+      t.expect(await view(t) === 'full', 'a saved automation opens in ' + await view(t));
+      await t.click('button', 'Simple view', { settle: 1000 });
+      t.expect(await view(t) === 'simple', 'Simple view shows ' + await view(t));
+      await t.shot('simple', { full: true });
+      await fresh(t, '#edit/' + a.id);
+      await t.see('Device id');
+      t.expect(await view(t) === 'simple', 'A after a reload: ' + await view(t));
+      await fresh(t, '#edit/' + b.id);
+      await t.see('Device id');
+      t.expect(await view(t) === 'full', 'B took A\'s view: ' + await view(t));
+      // another browser profile doesn't have A's choice
+      const p2 = await t.profile();
+      await p2.open(PAGE + '#edit/' + a.id, { settle: 2000 });
+      if (await p2.has('button', 'Not now')) await p2.click('button', 'Not now');
+      await p2.see('Device id');
+      t.expect(await view(p2) === 'full', 'another browser has A\'s view: ' + await view(p2));
+      // and back
+      await fresh(t, '#edit/' + a.id);
+      await t.click('button', 'Open the full editor', { settle: 1000 });
+      t.expect(await view(t) === 'full', 'Open the full editor shows ' + await view(t));
+      await fresh(t, '#edit/' + a.id);
+      await t.see('Device id');
+      t.expect(await view(t) === 'full', 'A after a reload: ' + await view(t));
+    },
+  },
+  {
+    id: 'add-step', group: 'main', features: ['AUTO-14'], timeout: 240,
+    title: 'Add step: goals by group, Build your own, and gray steps that say why',
+    run: async (t) => {
+      await fresh(t, '#new/full');
+      const steps = () => t.eval(`__km.all('textbox').filter((x)=>/^Step \\d+ name$/.test(__km.name(x))).length`);
+      await t.click('button', 'Add step', { settle: 800 });
+      await t.find('menu', 'Add step');
+      for (const g of ['Tell someone', 'Files', 'My machines', 'The web', 'Decide', 'Build your own:']) await t.see(g);
+      for (const k of ['Command', 'Script', 'HTTP request', 'MCP tool']) await t.find('menuitem', k);
+      await t.shot('add-step', { full: true });
+      // with no connections and no MCP servers, two are gray and say why
+      const app = await t.state('menuitem', /^Use a connected app/);
+      t.expect(app.disabled, 'Use a connected app works with no connections');
+      await t.find('menuitem', /^Use a connected app No connected apps yet\. Add one on the Connections tab\./);
+      const mcp = await t.state('menuitem', 'MCP tool');
+      t.expect(mcp.disabled, 'MCP tool works with no servers');
+      const mcpWhy = await t.eval(`(()=>{const e=__km.one('menuitem','MCP tool'); return e.title || e.getAttribute('aria-description') || '';})()`);
+      t.expect(/No MCP servers yet/.test(mcpWhy), 'MCP tool doesn\'t say why: ' + mcpWhy);
+      const on = await look(t, `return holder(__km.one('menuitem', /^Post to a chat/), 'Post to a chat');`);
+      const off = await look(t, `return holder(__km.one('menuitem', /^Use a connected app/), 'Use a connected app');`);
+      const onOwn = await look(t, `return holder(__km.one('menuitem', 'Script'), 'Script');`);
+      const offOwn = await look(t, `return holder(__km.one('menuitem', 'MCP tool'), 'MCP tool');`);
+      t.expect(off.contrast < on.contrast - 1, 'Use a connected app is not gray: ' + JSON.stringify({ on, off }));
+      t.expect(offOwn.contrast < onOwn.contrast - 1, 'MCP tool is not gray: ' + JSON.stringify({ onOwn, offOwn }));
+      // a gray one adds nothing
+      const n0 = await steps();
+      await t.click('menuitem', /^Use a connected app/, { settle: 600 });
+      t.expect(await steps() === n0, 'a gray goal added a step');
+      if (await t.has('menu', 'Add step')) await t.press('Escape');
+      // each goal and each kind that works adds its step
+      const added = [];
+      for (const g of [/^Post to a chat/, /^Zip a folder/, /^List a folder/, /^Check disk space/, /^Is a machine online\?/, /^Run a script/,
+        /^Check a website/, /^Call a web address/, /^Only continue if/, 'Command', 'Script', 'HTTP request']) {
+        const before = await steps();
+        await t.click('button', 'Add step', { settle: 700 });
+        await t.click('menuitem', g, { settle: 700 });
+        t.expect(await steps() === before + 1, 'no step added for ' + g);
+        added.push(String(g));
+      }
+      t.ctx.note = 'added ' + added.length + ' steps; gray contrast ' + off.contrast.toFixed(1) + ' vs ' + on.contrast.toFixed(1) + ', MCP ' + offOwn.contrast.toFixed(1) + ' vs ' + onOwn.contrast.toFixed(1);
+    },
+  },
+  {
+    id: 'picker', group: 'picker', features: ['AUTO-16'], timeout: 240,
+    title: 'The { } picker lists trigger data, an earlier step\'s output, the run and credentials, with the last value of each',
+    run: async (t) => {
+      await home(t);
+      const v = await exec(t, 'vault', 'set', { name: 'kmsecret', kind: 'token', value: 'kitmove-secret-value', note: 'made by the kit-move suite' });
+      t.expect(v.status === 'ok', 'setup: vault.set: ' + JSON.stringify(v).slice(0, 200));
+      const a = await save(t, { name: 'Pick a field', description: 'd', trigger: { kind: 'event', app: 'km_app', event: 'ping' }, steps: [
+        { id: 's1', name: 'Say hi', kind: 'script', params: { shell: '', script: 'echo hi', cwd: '', env: {} } },
+        { id: 's2', name: 'Post it', kind: 'http', params: { method: 'POST', url: 'http://127.0.0.1:9/', headers: {}, query: {} } }] });
+      const r = await exec(t, 'automations', 'run', { id: a.id, example: { who: 'me' }, until: 's1', watching: false });
+      t.expect(r.status === 'ok', 'setup: run: ' + JSON.stringify(r).slice(0, 200));
+      await t.until(async () => ((await runs(t)) || []).some((x) => x.status !== 'running' && x.status !== 'queued'), 'the run ends', 20000);
+      await fresh(t, '#edit/' + a.id);
+      await t.see('Post it');
+      if (!(await t.has('textbox', 'Request'))) await t.click('button', 'Expand step 2', { settle: 900 });
+      await t.fill('textbox', 'Request', '');
+      // the { } button of the Request field
+      const pt = await t.eval(`(()=>{const i=__km.one('textbox','Request'); let w=i.parentElement; while(w && !w.querySelector('button')) w=w.parentElement; const b=[...w.querySelectorAll('button')].find((x)=>__km.name(x)==='Insert a field'); return b ? __km.point(b) : null;})()`);
+      t.expect(pt, 'the Request field has no Insert a field button');
+      await t.page.mouse(pt.x, pt.y);
+      await t.page.idle(800);
+      await t.find('dialog', 'Insert a field');
+      const opts = await t.eval(`__km.all('option').map((o)=>__km.name(o))`);
+      const groups = await t.eval(`(()=>{const d=__km.one('dialog','Insert a field'); return [...d.querySelectorAll('[role=presentation]')].map((g)=>g.textContent.trim());})()`);
+      t.ctx.note = 'groups: ' + groups.join(' | ') + '\noptions: ' + opts.join(' | ');
+      const has = (re, what) => t.expect(opts.some((o) => re.test(o)), what + ' is not in the picker');
+      t.expect(groups[0] === 'Trigger', 'the first group is ' + groups[0]);
+      t.expect(groups.some((g) => /^1 · Say hi — last run/.test(g)), 'no group for step 1 with its last run');
+      t.expect(groups.includes('Run') && groups.includes('Credentials'), 'groups: ' + groups.join(', '));
+      // a person sees names, not paths (Show details adds the paths)
+      has(/^who "me"$/, 'the trigger\'s who with its last value "me"');
+      has(/^Output text "hi\\n"$/, 'step 1\'s output with its last value');
+      has(/^Worked yes$/, 'step 1\'s ok with its last value');
+      has(/^This run’s id/, 'the run\'s id');
+      has(/^Credential kmsecret/, 'the credential');
+      const s2 = await t.eval(`(()=>{const d=__km.one('dialog','Insert a field'); return [...d.querySelectorAll('[data-path]')].map((r)=>r.dataset.path).filter((p)=>/^steps\\.s2\\./.test(p));})()`);
+      t.expect(!s2.length, 'step 2 offers its own output: ' + s2.join(', '));
+      t.expect(!(await t.eval(`document.body.innerText.includes('kitmove-secret-value')`)), 'the credential\'s value is on the page');
+      // the picture shows the stdout fields only: the others hold timings that differ every run
+      await t.fill('combobox', 'Search fields', 'stdout');
+      await t.find('option', /^Output text "hi\\n"$/);
+      t.expect(!(await t.has('option', /^Took /)), 'the search shows fields it doesn\'t match');
+      await t.shot('picker', { full: true });
+      // picking one inserts its reference
+      await t.click('option', /^Output text /, { settle: 800 });
+      await t.gone('dialog', 'Insert a field');
+      const val = await t.eval(`__km.one('textbox','Request').value`);
+      t.expect(val === '{{steps.s1.output.stdout}}', 'the Request field holds ' + val);
+      await t.find('button', /\. Change it$/);
+      await t.shot('picked', { full: true });
+    },
+  },
+  {
+    id: 'used-by', group: 'usedby', features: ['AUTO-L04'], timeout: 180,
+    title: 'A credential\'s Used by opens its list on hover and on keyboard focus; Escape closes it',
+    run: async (t) => {
+      await home(t);
+      const v = await exec(t, 'vault', 'set', { name: 'kmsecret', kind: 'token', value: 'kitmove-secret-value', note: 'made by the kit-move suite' });
+      t.expect(v.status === 'ok', 'setup: vault.set: ' + JSON.stringify(v).slice(0, 200));
+      await save(t, { name: 'Uses the secret', description: 'd', steps: [
+        { id: 's1', name: 'Call it', kind: 'http', params: { method: 'GET', url: 'http://127.0.0.1:9/', headers: { Authorization: 'Bearer {{secret:kmsecret}}' }, query: {} } }] });
+      await fresh(t, '#credentials');
+      await t.see('kmsecret');
+      await t.see('1 automation');
+      const chip = `[...document.querySelectorAll('*')].reverse().find((e)=>e.textContent.trim()==='1 automation')`;
+      const tip = () => t.has('tooltip', /Used by/);
+      t.expect(!(await tip()), 'the list is open before anything');
+      // hover
+      const p = await t.eval(`__km.point(${chip})`);
+      await t.page.hover(p.x, p.y);
+      await t.until(tip, 'hovering opens the list', 3000);
+      await t.see('Uses the secret');
+      await t.see('step s1');
+      await t.shot('used-by-hover', { full: true });
+      await t.page.hover(5, 5);
+      await t.until(async () => !(await tip()), 'moving away closes the list', 3000);
+      // keyboard: Tab onto it from the control before it
+      const prev = await t.eval(`(()=>{const c=${chip}; const all=[...document.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter((e)=>e.tabIndex>=0 && e.offsetParent); const i=all.indexOf(c); if(i<1) return null; all[i-1].focus(); return __km.name(all[i-1]);})()`);
+      t.expect(prev !== null, 'Used by takes no keyboard focus');
+      await t.press('Tab');
+      t.expect(await t.eval(`document.activeElement === ${chip}`), 'Tab did not reach Used by (from ' + prev + ')');
+      await t.until(tip, 'focus opens the list', 3000);
+      await t.press('Escape');
+      await t.until(async () => !(await tip()), 'Escape closes the list', 3000);
+      t.ctx.note = 'Tab from ' + prev;
+    },
+  },
+  {
+    id: 'code-box', group: 'main', features: ['AUTO-L05'], timeout: 180,
+    title: 'A script box: Tab types two spaces and stays; the box grows with its text, up to 20 lines',
+    run: async (t) => {
+      await fresh(t, '#new/full');
+      await t.click('button', 'Add step', { settle: 800 });
+      await t.click('menuitem', 'Script', { settle: 900 });
+      await t.find('textbox', 'Script');
+      const box = `__km.one('textbox','Script')`;
+      const size = () => t.eval(`(()=>{const b=${box}; return {h: b.getBoundingClientRect().height, rows: b.rows, sh: b.scrollHeight, ch: b.clientHeight, v: b.value, at: b.selectionStart, focused: document.activeElement===b};})()`);
+      await t.click('textbox', 'Script');
+      const s0 = await size();
+      await t.page.type('one\ntwo\nthree\nfour\nfive\nsix');
+      await t.page.idle(300);
+      const s1 = await size();
+      t.expect(s1.h > s0.h + 20, 'the box did not grow: ' + s0.h + ' → ' + s1.h);
+      t.expect(s1.sh <= s1.ch + 2, 'six lines don\'t fit the box');
+      // Tab: two spaces at the caret, focus stays
+      await t.eval(`(()=>{const b=${box}; b.setSelectionRange(3,3);})()`);
+      await t.press('Tab');
+      const s2 = await size();
+      t.expect(s2.focused, 'Tab left the box');
+      t.expect(s2.v.startsWith('one  \ntwo'), 'Tab typed ' + JSON.stringify(s2.v.slice(0, 12)));
+      t.expect(s2.at === 5, 'the caret is at ' + s2.at);
+      // up to 20 lines, then it scrolls
+      await t.eval(`(()=>{const b=${box}; b.setSelectionRange(b.value.length,b.value.length);})()`);
+      await t.page.type(Array.from({ length: 24 }, (_, i) => '\nline ' + i).join(''));
+      await t.page.idle(300);
+      const s3 = await size();
+      t.expect(s3.h > s1.h, 'the box stopped growing before 20 lines');
+      t.expect(s3.sh > s3.ch + 10, '30 lines fit without scrolling: the box has no limit');
+      const perLine = (s1.h - s0.h) / 3;
+      const lines = Math.round((s3.h - s0.h) / perLine) + 3;
+      t.expect(lines >= 19 && lines <= 21, 'the box is about ' + lines + ' lines tall, not 20');
+      await t.shot('code-box', { full: true });
+      t.ctx.note = 'heights ' + [s0.h, s1.h, s3.h].map(Math.round).join(' → ') + ' (about ' + lines + ' lines)';
+    },
+  },
+  {
+    id: 'rename-key', group: 'main', features: ['AUTO-L06'],
+    title: 'A name → value list refuses to rename an entry to a name that\'s already there',
+    run: async (t) => {
+      await fresh(t, '#new/full');
+      await t.click('button', 'Add step', { settle: 800 });
+      await t.click('menuitem', 'HTTP request', { settle: 900 });
+      await t.click('button', 'Add header', { settle: 600 });
+      await t.click('button', 'Add header', { settle: 600 });
+      const names = () => t.eval(`__km.all('textbox').filter((x)=>__km.name(x)==='Header name').map((x)=>x.value)`);
+      const n0 = await names();
+      t.expect(n0.length === 2 && n0[0] !== n0[1], 'two headers: ' + JSON.stringify(n0));
+      // rename the second to the first's name
+      await t.eval(`(()=>{const b=__km.all('textbox').filter((x)=>__km.name(x)==='Header name')[1]; b.focus(); b.select();})()`);
+      await t.page.key('Backspace');
+      await t.page.type(n0[0]);
+      await t.press('Tab');
+      await t.see('There is already a ' + n0[0] + '.');
+      const n1 = await names();
+      t.expect(JSON.stringify(n1) === JSON.stringify(n0), 'the names changed to ' + JSON.stringify(n1));
+      await t.shot('rename-refused', { full: true });
+      // a new name is fine
+      await t.eval(`(()=>{const b=__km.all('textbox').filter((x)=>__km.name(x)==='Header name')[1]; b.focus(); b.select();})()`);
+      await t.page.key('Backspace');
+      await t.page.type('X-Kitmove');
+      await t.press('Tab');
+      await t.until(async () => (await names()).includes('X-Kitmove'), 'a new name is kept', 3000);
     },
   },
   // the theme rules every app on the kit keeps (core's themes.mjs)
