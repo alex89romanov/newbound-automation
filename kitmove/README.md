@@ -10,8 +10,9 @@ suite lives here:
   the contract step may call.
 - `automations.mjs`: the browser tasks. They click through the real page in
   headless Chrome, on disposable sandboxes.
-- `ledgers/`: what the page does today, taken from `origin/main` (ec793bd)
-  before any work on the move.
+- `ledgers/`: what the page does today, taken from `origin/main` (ec793bd,
+  with flowlang pinned to 0.3.55 as `main` now does) before any work on the
+  move, and checked again on `main` 097c0c1.
   - `automations.json`: features, code review, contracts.
   - `automations.scan.json`: the code scan.
   - `automations.md`: the readable view.
@@ -21,8 +22,8 @@ suite lives here:
 
 From a Newbound checkout with a release build:
 
-1. Build this crate with the same flowlang as the host. Since core moved to
-   0.3.55, `main` (0.3.54) needs a local pin until this repo is bumped.
+1. Build this crate with the same flowlang as the host (`automations/`
+   pins 0.3.55, the same as core since 13dab42e):
 
    ```bash
    cargo build --release --features=serde_support
