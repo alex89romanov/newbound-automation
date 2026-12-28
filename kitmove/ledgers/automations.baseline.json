@@ -1,6 +1,6 @@
 {
  "source": "this checkout (8ddc260068)",
- "taken": "2026-12-28 15:22:18",
+ "taken": "2026-12-28 15:52:36",
  "tasks": {
   "start": "pass",
   "tabs": "pass",
@@ -36,8 +36,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -113,8 +113,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.servers(@via=exec,nn_sessionid=)",
@@ -263,8 +263,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -380,8 +380,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.servers(@via=exec,nn_sessionid=)",
@@ -411,8 +411,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -437,8 +437,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -458,8 +458,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "app.read(id=<record id>,lib=dev)",
    "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
@@ -478,9 +478,9 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "app.read(id=<record id>,lib=dev)",
    "dev.list_plugins(@via=exec)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
    "app.newlib(lib=runtime,readers=[list],writers=[list])",
@@ -500,8 +500,8 @@
    "automations.sub:run()",
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "dev.list_plugins(@via=exec)",
    "automations.list(@via=exec,nn_sessionid=)",
    "app.newlib(lib=runtime,readers=[list],writers=[list])",
@@ -521,8 +521,8 @@
    "automations.sub:step_output()",
    "app.read(id=controls,lib=dev)",
    "app.read(id=<record id>,lib=dev)",
-   "automations.catalog(@via=exec,nn_sessionid=)",
    "dev.list_plugins(@via=exec)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
    "automations.list(@via=exec,nn_sessionid=)",
    "automations.descriptions(@via=exec,nn_sessionid=)",
    "app.newlib(lib=runtime,readers=[list],writers=[list])",
@@ -1131,29 +1131,8 @@
    "dialog “Insert a field”",
    "combobox “Search fields”",
    "listbox “Fields”",
-   "option “Data the event data”",
-   "option “who \"me\"”",
-   "option “Worked yes”",
-   "option “Took 21 ms”",
-   "option “Step error none”",
-   "option “as root true”",
-   "option “cancelled false”",
-   "option “Exit code 0”",
-   "option “log \"/tmp/claude-1000/s/787536882142/…”",
-   "option “Answer time 20”",
-   "option “Worked true”",
-   "option “os \"linux\"”",
-   "option “program \"/usr/bin/sh\"”",
-   "option “shell \"sh\"”",
-   "option “Errors text \"\"”",
-   "option “stderr bytes 0”",
    "option “Output text \"hi\\n\"”",
    "option “stdout bytes 3”",
-   "option “Ran out of time false”",
-   "option “timeout secs 300”",
-   "option “This run’s id”",
-   "option “This automation’s name \"Pick a field\"”",
-   "option “Credential kmsecret token”",
    "button “Add header”",
    "button “Add parameter”",
    "radiogroup “Body of step 2”",
@@ -1396,7 +1375,7 @@
   "editor/editor-details": {
    "contrast": [
     {
-     "text": "gxnlkm1a2bc600549l0",
+     "text": "tovghp1a2bc7bc18dk0",
      "where": "span.au-k.au-eid"
     },
     {
@@ -1699,34 +1678,24 @@
    ],
    "layout": [
     {
-     "kind": "cut-off",
-     "text": "\"/tmp/claude-1000/s/787536882142/…",
-     "where": "span.au-tplval"
-    },
-    {
      "kind": "overlap",
      "a": "Automations",
-     "b": "Manual"
+     "b": "App"
     },
     {
      "kind": "overlap",
      "a": "Runs",
-     "b": "Manual"
+     "b": "App"
     },
     {
      "kind": "overlap",
-     "a": "Runs",
-     "b": "Schedule"
-    },
-    {
-     "kind": "overlap",
-     "a": "Runs",
+     "a": "Credentials",
      "b": "Event"
     },
     {
      "kind": "overlap",
-     "a": "Runs",
-     "b": "Webhook"
+     "a": "Connections",
+     "b": "Event"
     },
     {
      "kind": "overlap",
@@ -1947,5 +1916,5 @@
    "layout": []
   }
  },
- "app_source": "the automations-tests checkout (fa9e46b2bf)"
+ "app_source": "the automations-tests checkout (1ea45c0270)"
 }
