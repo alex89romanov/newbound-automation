@@ -186,7 +186,10 @@ Per step:
 
 - A name is at most 200 characters, a description 4000, an automation 100 steps. A step id is 1 to 64 letters, digits, `_` or `-`.
 - Schedules use local time only; a `tz` other than `local` is refused. Missed times aren't run after a restart.
-- At most 16 different (app, event) pairs are watched at once.
+- At most 16 different (app, event) pairs are watched at once. The 17th says so in its row. Three things around it are wrong today (tests t13 to t15, which don't run until they're fixed):
+  - Saving any other enabled automation while the 17th is waiting puts the 17th's reason on that one's row too, even though its own trigger works.
+  - When a slot frees up (one of the 16 is turned off), the 17th gets it and runs, but its row keeps saying it isn't watched until it's saved or turned off and on.
+  - Deleting one of the 16 doesn't free its slot until the next save, turn on or off, or restart.
 - `duplicate` copies the automation turned off and without a webhook token. Saving the copy makes its token.
 - `run` (and the old `run_now`) and **Run** ignore the on/off switch.
 - `retry` copies the old run's trigger as it was, including `until` and `watching`, so retrying a **Run up to here** is another one. A trigger from before AUT-1 with `test: true` is retried with `by_button` and `watching` instead.
@@ -212,17 +215,17 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-03` | ⋮ → **Run** on an automation that is off | A run starts, labeled `run`; **Open** shows it | t01, b01; K `list` |
 | `AUTO-04` | ⋮ → **Duplicate** | "*name* (copy)", turned off | r05; K `list` |
 | `AUTO-05` | ⋮ → **Delete…** → **Delete** | Automation and its runs are gone | r06; K `list` (stops at the question) |
-| `AUTO-06` | Save 17 event automations on different events | The 17th row shows the slot error in red | *none* |
+| `AUTO-06` | Save 17 event automations on different events | The 17th row shows the slot error in red | t12; K `trigger-problem` |
 | `AUTO-07` | **New automation**; click each moment, then **Post to a chat** | A simple-view draft with the right sentence | N01, N02; K `start`, `sentence` |
-| `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03; K `start`, `recipe` (the recipes open; waiting for blanks is not checked) |
-| `AUTO-09` | Backup recipe with "post to a chat if it fails" | Two automations saved; the first has the second as `on_failure` | N03 |
+| `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05) |
+| `AUTO-09` | Backup recipe with "post to a chat if it fails" | Two automations saved; the first has the second as `on_failure` | b05, N03; K `backup-recipe` |
 | `AUTO-10` | Folder blank: open `/tmp`, press **Up**; open a folder the account can't read | Listing and **Up** work; the refused folder says so | a01, N04 |
-| `AUTO-11` | With no peers, open **Tell me when a machine goes offline** | "No other machines yet. Connect one in the Peers app first."; can't save | N03 |
-| `AUTO-12` | **Open the full editor**; reload; **Simple view** | The view is kept per automation after reload | N01 |
+| `AUTO-11` | With no peers, open **Tell me when a machine goes offline** | "No other machines yet. Connect one in the Peers app first."; can't save | N03; K `machine-offline` |
+| `AUTO-12` | **Open the full editor**; reload; **Simple view** | The view is kept per automation after reload | N01; K `views` |
 | `AUTO-13` | Edit a step | The editor's sentence changes and equals the list row after save | b04, N08; K `editor` (the sentence is not compared) |
-| `AUTO-14` | **Add step** with no MCP servers | Each goal adds its step; **MCP tool** and **Use a connected app** are gray with a reason | N09 |
+| `AUTO-14` | **Add step** with no MCP servers | Each goal adds its step; **MCP tool** and **Use a connected app** are gray with a reason | N09; K `add-step` |
 | `AUTO-15` | A failing step with **Retries** 2; one with a short timeout; one with **May fail without stopping the run** | 3 attempts with backoff; the timeout fails that step only; the run continues and ends `failed` | e07, e06, e03 |
-| `AUTO-16` | **Run up to here** on step 1; open **{ }** in step 2; click a field | The last value shows; the field becomes a chip; ✕ clears it | N06 |
+| `AUTO-16` | **Run up to here** on step 1; open **{ }** in step 2; click a field | The last value shows; the field becomes a chip; ✕ clears it | N06; K `picker` (✕ is not checked) |
 | `AUTO-17` | Save with a template that points at a later step and an unknown command | Problems listed at the top and on each step | `bad_templates_and_missing_commands_are_refused_at_save`, r03 |
 | `AUTO-18` | Change the name; click another tab | **Leave without saving?** with **Leave** and **Stay** | K `editor` |
 | `AUTO-19` | Turn on **Show details** on a step that used a credential | **Why**, **Last run**, **Saved as** in that order; the credential shows as `••••(name)` | N07; K `editor` (only that the switch stays on) |
@@ -255,9 +258,9 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-46` | Open each tab; press **Back**; open `#connections` and `#edit/<id>` directly | The address follows the tab; each address opens its page | K `tabs`, `sentence`, `editor` (**Forward** is not checked) |
 | `AUTO-47` | Tab to a row and press Enter; open ⋮, press ↓, then Escape; open the **{ }** picker with Ctrl+Space | The editor opens; the highlight moves; the menu closes; the picker opens | K `keyboard` (Space, the picker and the run panel are not checked) |
 | `AUTO-48` | **Save**, then ⋮ → **Duplicate** | "Saved.", then "Duplicated as …" | K `list` (the messages are not read) |
-| `AUTO-49` | Use a credential in a step; on **Credentials**, hold the mouse over its **Used by** value, then Tab to it and press Escape | A list with the automation and step; Escape closes it | *none* |
-| `AUTO-50` | In the **Script** box, type 6 lines and press Tab | Two spaces at the cursor; the box grows | *none* |
-| `AUTO-51` | Add two variables; rename the second to the first's name | "There is already a …"; the old name stays | *none* |
+| `AUTO-49` | Use a credential in a step; on **Credentials**, hold the mouse over its **Used by** value, then Tab to it and press Escape | A list with the automation and step; Escape closes it | K `used-by` |
+| `AUTO-50` | In the **Script** box, type 6 lines and press Tab | Two spaces at the cursor; the box grows | K `code-box` |
+| `AUTO-51` | Add two variables; rename the second to the first's name | "There is already a …"; the old name stays | K `rename-key` (headers only) |
 | `AUTO-52` | Turn on **Show details**; reload | It's still on | K `editor` |
 
-Most backend checks are covered by `cargo test`. The page's flows are covered by the kit-move tasks and `qa7.py`, and neither is part of this repo's CI. Some checks (AUTO-06 and AUTO-49 to AUTO-51) have no automated test yet.
+Most backend checks are covered by `cargo test`. The page's flows are covered by the kit-move tasks and `qa7.py`, and neither is part of this repo's CI. Every check has an automated test now. AUTO-06's known problems are listed under Limits and edge cases.

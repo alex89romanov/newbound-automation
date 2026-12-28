@@ -49,7 +49,10 @@ as an expected change:
 - the run labels;
 - the By column.
 
-Nine features have no test yet, browser or Rust. The suite reports them as
-"needs a test": AUTO-06, 09, 11, 12, 14, 16 and AUTO-L04 to L06. The qa7.py N
-cases cover most of them by hand. AUTO-32 has Rust tests since AUT-1 (aut1
-u01, u06).
+Every feature has a test, browser or Rust. The last nine (AUTO-06, 09, 11,
+12, 14, 16 and AUTO-L04 to L06) got theirs in one PR: a browser task each,
+plus Rust tests for the server side of AUTO-06 (triggers.rs t12) and AUTO-09
+(beginner.rs b05). AUTO-06 is marked "partly": its main case works, and
+triggers.rs t13 to t15 record three problems around it (ignored until
+fixed; see `docs/how-it-works.md`, Limits and edge cases). The qa7.py N cases
+still cover some of the same ground by hand.
