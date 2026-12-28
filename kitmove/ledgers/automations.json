@@ -115,10 +115,12 @@
     "status": "tested",
     "refs": [
      "automations/tests/triggers.rs::t12_a_trigger_that_cant_be_armed_says_why_in_the_list",
+     "automations/tests/triggers.rs::t13_a_watched_trigger_never_shows_another_ones_reason",
+     "automations/tests/triggers.rs::t14_the_reason_goes_once_the_trigger_is_watched",
+     "automations/tests/triggers.rs::t15_deleting_an_event_automation_frees_its_slot",
      "browser: automations.mjs › trigger-problem"
     ],
-    "note": "t12; K `trigger-problem`",
-    "why": "partly: the 17th trigger's reason is right; around it, saving another automation shows the reason on that one too, the reason stays after the 17th gets a slot, and a delete doesn't free a slot (triggers.rs t13 to t15, ignored until fixed)"
+    "note": "t12, t13, t14, t15; K `trigger-problem`"
    },
    "code": [],
    "parity": []

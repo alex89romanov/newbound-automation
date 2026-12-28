@@ -52,7 +52,6 @@ as an expected change:
 Every feature has a test, browser or Rust. The last nine (AUTO-06, 09, 11,
 12, 14, 16 and AUTO-L04 to L06) got theirs in one PR: a browser task each,
 plus Rust tests for the server side of AUTO-06 (triggers.rs t12) and AUTO-09
-(beginner.rs b05). AUTO-06 is marked "partly": its main case works, and
-triggers.rs t13 to t15 record three problems around it (ignored until
-fixed; see `docs/how-it-works.md`, Limits and edge cases). The qa7.py N cases
-still cover some of the same ground by hand.
+(beginner.rs b05). Three problems around AUTO-06's 17th trigger, recorded
+then as ignored tests (triggers.rs t13 to t15), are fixed, and those tests
+now run. The qa7.py N cases still cover some of the same ground by hand.

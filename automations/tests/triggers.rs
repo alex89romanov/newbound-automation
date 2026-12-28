@@ -412,7 +412,6 @@ fn t12_a_trigger_that_cant_be_armed_says_why_in_the_list() {
 /// AUTO-06, around the 17th: saving an automation that is watched must not
 /// give it the reason of another one that isn't.
 #[test]
-#[ignore = "known bug (AUTO-06): saving any automation stores the 17th's reason on it; see docs/how-it-works.md"]
 fn t13_a_watched_trigger_never_shows_another_ones_reason() {
     let inst = Instance::start();
     let mut admin = inst.login_admin();
@@ -430,7 +429,6 @@ fn t13_a_watched_trigger_never_shows_another_ones_reason() {
 /// turned off), its row stops saying it isn't. The 17th watches
 /// automations_test/ping, so the test can fire it.
 #[test]
-#[ignore = "known bug (AUTO-06): the 17th keeps its old reason after it gets a slot; see docs/how-it-works.md"]
 fn t14_the_reason_goes_once_the_trigger_is_watched() {
     let inst = Instance::start();
     let mut admin = inst.login_admin();
@@ -453,7 +451,6 @@ fn t14_the_reason_goes_once_the_trigger_is_watched() {
 /// AUTO-06, around the 17th: deleting one of the 16 frees its slot for the
 /// 17th, as turning it off does.
 #[test]
-#[ignore = "known bug (AUTO-06): delete disarms before the file is gone, so its slot stays taken; see docs/how-it-works.md"]
 fn t15_deleting_an_event_automation_frees_its_slot() {
     let inst = Instance::start();
     let mut admin = inst.login_admin();

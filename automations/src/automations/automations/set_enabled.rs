@@ -25,8 +25,10 @@ r.put_int("updated", now_ms());
 if let Err(e) = store_automation(&r) {
     return reply_err(&e);
 }
+// Armed first, so the reply's next_run and arm_error are the new ones.
+let armed = crate::automations::engine::arm::arm_automation(&r);
 let mut o = reply_obj(summary(&r));
-if let Err(e) = crate::automations::engine::arm::arm_automation(&r) {
+if let Err(e) = armed {
     o.put_string("warning", &e);
 }
 o
