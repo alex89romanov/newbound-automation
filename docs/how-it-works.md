@@ -108,6 +108,18 @@ Every check answers both ways because a condition only tests "true".
 
 **MCP.** Servers are kept in `mcp/servers.json`: `stdio` (a program Newbound starts and keeps running, restarted if it dies) or `http` (streamable HTTP), with `auth` `none`, `bearer`, `header` or `oauth`. Connect waits 15 s; a call waits 60 s by default, 600 s at most. The tool list is cached for 300 s. A step saves the tool's schema fingerprint. Before each call the current schema is checked against it, and a changed tool fails the step with "*tool* on *server* changed since this automation was saved…" until the automation is saved again. OAuth: `oauth_start` returns the provider's page; the provider sends the browser back to `/automations/mcp_oauth_callback`, which accepts only a `state` this instance made, from the same browser session, within 10 minutes, once. The tokens go into the vault. Each server's log is `mcp/<id>.log`, 1 MB, rotated once.
 
+## The page
+
+**Addresses.** The page routes on the URL hash, so Back and Forward work. `#` is the list, `#new` the start screen, `#new/…` a new automation, `#edit/<id>` the editor, `#runs`, `#runs/<run>`, `#credentials` and `#connections`. Leaving an editor with unsaved changes asks first, Back included.
+
+**Keys.** Automation, run and connection rows open on Enter or Space. In a ⋮ menu, ↑ and ↓ move, and Escape or Tab closes it. Escape closes a popover first, then a ⋮ menu, then the run panel. A dialog handles its own Escape and keeps Tab inside. Ctrl+Space or ⌘+Space in a templated field opens the picker.
+
+**Messages.** `ui.snackbarMsg` shows confirmations and most errors. The message after **Run** in the list has **Open**.
+
+**Boxes and lists.** Script, JSON and text boxes insert two spaces on Tab and grow with their line count, up to 20. Name and value lists (`env`, `headers`, `query`, `form`, `match`) refuse a name that is already there.
+
+**Remembered.** `localStorage` keeps **Show details** and each automation's view. A dialog's own **Show details** starts from the page's and is forgotten on close.
+
 ## Data
 
 Everything is under `runtime/automations/` in the Newbound folder (mode 700 on Unix).
@@ -184,34 +196,36 @@ Per step:
 - The goal **Use a connected app** says "An app you added on the Connections tab", but it also counts installed `conn_*` command libraries, which aren't added there.
 - `automations.automations` still has three starters (`#new/nightly`, `#new/webhook`, `#new/disks`) that no button opens, and an unused `renderEmptyOld`.
 - `runs.delete` exists, but the page has no button for it.
+- Escape doesn't close the moments or goals list on **What should happen?**. The lists open inside the card, not as popovers.
+- Tab never leaves one of the code boxes forwards. Shift+Tab leaves it backwards.
 
 ## Feature checks
 
 Setup for every check unless it says otherwise: a test instance with Automations, signed in as admin. Checks that need another machine use two instances linked as peers in an isolated network (the peer tests refuse to run outside one).
 
-Automated tests are in `automations/tests/`; each test name starts with its code: `records.rs` (r), `triggers.rs` (t), `engine.rs` (e), `scripts.rs` (x), `http.rs` (h), `mcp.rs` (m), `integration.rs` (i), `vault.rs` (v), `actions.rs` (a), `beginner.rs` (b), `aut1.rs` (u: the Run button, AUT-1), `qa_scenarios.rs` (q), `qa_security.rs` (s), `peers.rs` (p) and `qa_peers.rs` (q2). The N cases are headless-browser checks in `qa/7-beginner/qa7.py`, run by hand against a test instance, not by `cargo test`.
+Automated tests are in `automations/tests/`; each test name starts with its code: `records.rs` (r), `triggers.rs` (t), `engine.rs` (e), `scripts.rs` (x), `http.rs` (h), `mcp.rs` (m), `integration.rs` (i), `vault.rs` (v), `actions.rs` (a), `beginner.rs` (b), `aut1.rs` (u: the Run button, AUT-1), `qa_scenarios.rs` (q), `qa_security.rs` (s), `peers.rs` (p) and `qa_peers.rs` (q2). The N cases are headless-browser checks in `qa/7-beginner/qa7.py`, run by hand against a test instance, not by `cargo test`. K names a browser task in `kitmove/automations.mjs`, which Newbound's kit-move suite runs as `kitmove/README.md` describes. The full map, with the code behind each feature, is `kitmove/ledgers/automations.md`.
 
 | ID | Steps | Expected | Test |
 |---|---|---|---|
-| `AUTO-01` | Save two automations; open Automations | One row each, sorted by name, with sentence, trigger, last and next run, switch | r01, b04 |
-| `AUTO-02` | Turn off a schedule, an event and a webhook automation; fire each | No new runs; the webhook answers 404 | r04, t11 |
-| `AUTO-03` | ⋮ → **Run** on an automation that is off | A run starts, labeled `run`; **Open** shows it | t01, b01 |
-| `AUTO-04` | ⋮ → **Duplicate** | "*name* (copy)", turned off | r05 |
-| `AUTO-05` | ⋮ → **Delete…** → **Delete** | Automation and its runs are gone | r06 |
+| `AUTO-01` | Save two automations; open Automations | One row each, sorted by name, with sentence, trigger, last and next run, switch | r01, b04; K `list` |
+| `AUTO-02` | Turn off a schedule, an event and a webhook automation; fire each | No new runs; the webhook answers 404 | r04, t11; K `list` |
+| `AUTO-03` | ⋮ → **Run** on an automation that is off | A run starts, labeled `run`; **Open** shows it | t01, b01; K `list` |
+| `AUTO-04` | ⋮ → **Duplicate** | "*name* (copy)", turned off | r05; K `list` |
+| `AUTO-05` | ⋮ → **Delete…** → **Delete** | Automation and its runs are gone | r06; K `list` (stops at the question) |
 | `AUTO-06` | Save 17 event automations on different events | The 17th row shows the slot error in red | *none* |
-| `AUTO-07` | **New automation**; click each moment, then **Post to a chat** | A simple-view draft with the right sentence | N01, N02 |
-| `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03 |
+| `AUTO-07` | **New automation**; click each moment, then **Post to a chat** | A simple-view draft with the right sentence | N01, N02; K `start`, `sentence` |
+| `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03; K `start`, `recipe` (the recipes open; waiting for blanks is not checked) |
 | `AUTO-09` | Backup recipe with "post to a chat if it fails" | Two automations saved; the first has the second as `on_failure` | N03 |
 | `AUTO-10` | Folder blank: open `/tmp`, press **Up**; open a folder the account can't read | Listing and **Up** work; the refused folder says so | a01, N04 |
 | `AUTO-11` | With no peers, open **Tell me when a machine goes offline** | "No other machines yet. Connect one in the Peers app first."; can't save | N03 |
 | `AUTO-12` | **Open the full editor**; reload; **Simple view** | The view is kept per automation after reload | N01 |
-| `AUTO-13` | Edit a step | The editor's sentence changes and equals the list row after save | b04, N08 |
+| `AUTO-13` | Edit a step | The editor's sentence changes and equals the list row after save | b04, N08; K `editor` (the sentence is not compared) |
 | `AUTO-14` | **Add step** with no MCP servers | Each goal adds its step; **MCP tool** and **Use a connected app** are gray with a reason | N09 |
 | `AUTO-15` | A failing step with **Retries** 2; one with a short timeout; one with **May fail without stopping the run** | 3 attempts with backoff; the timeout fails that step only; the run continues and ends `failed` | e07, e06, e03 |
 | `AUTO-16` | **Run up to here** on step 1; open **{ }** in step 2; click a field | The last value shows; the field becomes a chip; ✕ clears it | N06 |
 | `AUTO-17` | Save with a template that points at a later step and an unknown command | Problems listed at the top and on each step | `bad_templates_and_missing_commands_are_refused_at_save`, r03 |
-| `AUTO-18` | Change the name; click another tab | **Leave without saving?** with **Leave** and **Stay** | *none* |
-| `AUTO-19` | Turn on **Show details** on a step that used a credential | **Why**, **Last run**, **Saved as** in that order; the credential shows as `••••(name)` | N07 |
+| `AUTO-18` | Change the name; click another tab | **Leave without saving?** with **Leave** and **Stay** | K `editor` |
+| `AUTO-19` | Turn on **Show details** on a step that used a credential | **Why**, **Last run**, **Saved as** in that order; the credential shows as `••••(name)` | N07; K `editor` (only that the switch stays on) |
 | `AUTO-20` | Schedule every 2 hours; then a cron line | **Next** shows 3 times; the list's next run equals the first; it fires and arms again | t02, `engine.test_schedule` |
 | `AUTO-21` | Event trigger with a two-key **Only when**; fire matching and non-matching events | Only the matching event starts a run | t04, q3 |
 | `AUTO-22` | Save a webhook automation; reload; **Regenerate token** | Token shown once, gone after reload; a new token replaces it | r08 |
@@ -229,14 +243,21 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-34` | A failing automation whose on-failure automation also fails, in a loop | Each starts the next; the chain stops at 3 with a note | t10 |
 | `AUTO-35` | A run from the list fails; a run from the editor fails | One `automations.failed` alert, for the list run only; only the list run starts on failure | e11, u03 |
 | `AUTO-36` | Kill Newbound during a long script; start it again | Run `failed` "Newbound stopped during this run."; the script's processes are gone; the schedule fires again | t07, q6 |
-| `AUTO-37` | 60 runs; open Runs; filter by status; **Load more** | 50 rows, then the rest; filter shows only that status | e09 |
-| `AUTO-38` | Open a running script step's run | **Live output** updates; **Full log** pages through the whole log | x05 |
+| `AUTO-37` | 60 runs; open Runs; filter by status; **Load more** | 50 rows, then the rest; filter shows only that status | e09; K `tabs`, `list`, `run-detail` |
+| `AUTO-38` | Open a running script step's run | **Live output** updates; **Full log** pages through the whole log | x05; K `run-detail` |
 | `AUTO-39` | **Cancel** during a script step | The script's process group is gone; run `cancelled` | t09, i02 |
 | `AUTO-40` | **Retry** a failed run | A new run with the same trigger and **Retry of** | e10 |
 | `AUTO-41` | Set `keep_runs` to 3; run 5 times | 3 runs kept | e09 |
-| `AUTO-42` | Add a credential; read `vault.list`, `vault.json` and every answer | The value appears nowhere; **Replace value** changes it | v01, v02, v05 |
+| `AUTO-42` | Add a credential; read `vault.list`, `vault.json` and every answer | The value appears nowhere; **Replace value** changes it | v01, v02, v05; K `tabs`, `credential` |
 | `AUTO-43` | Use a credential in every kind of step; search all files and answers; delete it while in use | No form of the value anywhere; delete asks twice and is refused without `force` | i01, s3, v06 |
-| `AUTO-44` | Add a local and a remote server; sign in to an OAuth server | Both connect and list tools; tokens land in the vault | m01, m02, m12 |
-| `AUTO-45` | Call every command as anonymous and as a non-admin | All `UNAUTHORIZED` but `webhook` and `mcp_oauth_callback` | s1, r07 |
+| `AUTO-44` | Add a local and a remote server; sign in to an OAuth server | Both connect and list tools; tokens land in the vault | m01, m02, m12; K `tabs` (the empty tab only) |
+| `AUTO-45` | Call every command as anonymous and as a non-admin | All `UNAUTHORIZED` but `webhook` and `mcp_oauth_callback` | s1, r07; K `signed-out`, `non-admin` (the non-admin task only records where it lands) |
+| `AUTO-46` | Open each tab; press **Back**; open `#connections` and `#edit/<id>` directly | The address follows the tab; each address opens its page | K `tabs`, `sentence`, `editor` (**Forward** is not checked) |
+| `AUTO-47` | Tab to a row and press Enter; open ⋮, press ↓, then Escape; open the **{ }** picker with Ctrl+Space | The editor opens; the highlight moves; the menu closes; the picker opens | K `keyboard` (Space, the picker and the run panel are not checked) |
+| `AUTO-48` | **Save**, then ⋮ → **Duplicate** | "Saved.", then "Duplicated as …" | K `list` (the messages are not read) |
+| `AUTO-49` | Use a credential in a step; on **Credentials**, hold the mouse over its **Used by** value, then Tab to it and press Escape | A list with the automation and step; Escape closes it | *none* |
+| `AUTO-50` | In the **Script** box, type 6 lines and press Tab | Two spaces at the cursor; the box grows | *none* |
+| `AUTO-51` | Add two variables; rename the second to the first's name | "There is already a …"; the old name stays | *none* |
+| `AUTO-52` | Turn on **Show details**; reload | It's still on | K `editor` |
 
-Most backend checks are covered by `cargo test`. The page's flows are covered only by `qa7.py`, which isn't part of CI, and some (AUTO-06, AUTO-18, AUTO-32) by nothing yet.
+Most backend checks are covered by `cargo test`. The page's flows are covered by the kit-move tasks and `qa7.py`, and neither is part of this repo's CI. Some checks (AUTO-06 and AUTO-49 to AUTO-51) have no automated test yet.

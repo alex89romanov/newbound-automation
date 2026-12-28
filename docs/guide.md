@@ -64,6 +64,8 @@ The full editor has three parts:
 - **Then**: the steps, in order. **Add step** offers the same goals as the start screen, grouped as **Tell someone**, **Files**, **My machines**, **The web** and **Decide**, plus **Build your own:** **Command**, **Script**, **HTTP request** and **MCP tool**. A step that can't be used here is gray and says why.
 - **Automation options**: what to do if a run starts while the last one is still going (**Skip this run** or **Queue it (at most 10)**), **Run timeout, seconds**, and **On failure, start** (another automation to run when this one fails).
 
+A list of names and values (variables, headers, parameters, form fields, **Only when**) takes each name once. If you rename one to a name that's already there, Automations says so and keeps the old name.
+
 Each step has its own **Options**: **Machine** (where it runs), **Retries** (up to 5), **Timeout, seconds**, **Only if** (skip the step unless something is true) and **May fail without stopping the run**. Its ⋮ menu has **Move up**, **Move down**, **Duplicate** and **Delete**.
 
 ### Use a value from an earlier step
@@ -88,6 +90,8 @@ In the **Automations** list:
 - The switch in each row turns an automation on or off at once.
 - ⋮ has **Run** (**Run…** for a webhook or event trigger, which asks for an example message first), **Edit**, **Duplicate** and **Delete…**. **Run** works even when the automation is off. A run started here raises an alert if it fails. A copy is named "*name* (copy)" and is turned off. **Delete…** asks first, then deletes the automation and its run history.
 
+Many actions answer with a short message, such as "Saved." or "Duplicated as …". If an action fails, the message usually gives the reason.
+
 ### See past runs
 
 The **Runs** tab lists every run, newest first. Filter by automation or status, and press **Load more** for older ones. The list updates by itself.
@@ -105,7 +109,7 @@ The **Credentials** tab keeps secrets for your steps.
 2. Type a **Name** (lowercase letters, digits and `_`, up to 48), choose a **Kind**, and paste the **Value**. The eye button shows what you typed.
 3. Press **Save**.
 
-A step uses it as `{{secret:name}}`, or you choose it with **{ }**. Once you save a value, Automations never shows it again. **Replace value** (in the row's ⋮) sets a new one. **Used by** shows which steps and connections use it; hold the mouse over it for the list. Deleting a credential that is in use asks twice, because those steps fail until they use another one.
+A step uses it as `{{secret:name}}`, or you choose it with **{ }**. Once you save a value, Automations never shows it again. **Replace value** (in the row's ⋮) sets a new one. **Used by** shows which steps and connections use it. Hold the mouse over it, or reach it with Tab, for the list. Each name in the list is a link, and Escape closes the list. Deleting a credential that is in use asks twice, because those steps fail until they use another one.
 
 ### Connect an MCP server
 
@@ -118,6 +122,18 @@ MCP is a standard way for a program or a web service to offer "tools" that other
 3. Press **Add server**. Automations connects at once.
 
 Click a server's row to see its tools. For an OAuth server, press **Sign in**: the provider's page opens in a new tab, and the tokens go into Credentials. ⋮ has **Connect** or **Reconnect**, **Sign in**, **Edit** and **Remove…**.
+
+### Links and the keyboard
+
+Each tab has its own address, for example `/automations/index.html#runs`, so you can bookmark it. `#new` opens the start screen, and `#edit/` followed by an automation's id opens that automation. The browser's **Back** and **Forward** buttons move between them.
+
+With the keyboard:
+
+- Tab to a row in **Automations**, **Runs** or **Connections** and press Enter or Space to open it.
+- In a ⋮ menu, ↑ and ↓ move, Enter chooses and Escape closes.
+- Escape also closes the **{ }** picker, the **Add step** menu, a dialog and the panel that shows a run.
+- In a field with a **{ }** button, Ctrl+Space opens the picker. ⌘+Space works too, if your system doesn't use it for something else.
+- In a code box, such as **Script** or a JSON field, Tab types two spaces. Shift+Tab moves to the field before.
 
 ### Show details
 
@@ -152,6 +168,8 @@ The editor
 - `AUTO-17` **Save** checks the whole automation. Problems appear in a box at the top and on each step, with a link to the step.
 - `AUTO-18` Leaving an editor with unsaved changes asks **Leave without saving?**
 - `AUTO-19` **Show details** adds explanations and technical names, and **Why**, **Last run** and **Saved as** under each step field. Credentials appear there as `••••(name)`.
+- `AUTO-50` In a code box, such as **Script** or a JSON field, Tab types two spaces, and the box grows with its text, up to 20 lines.
+- `AUTO-51` A list of names and values refuses to rename an entry to a name that's already there.
 
 Triggers
 
@@ -192,7 +210,15 @@ Credentials and connections
 - `AUTO-42` **Add credential** saves a secret encrypted on this device. Automations never shows the value again. **Replace value** sets a new one.
 - `AUTO-43` A credential's value is masked as `••••(name)` in every run, log and live output, and **Used by** lists what uses it. Deleting one that is in use asks twice.
 - `AUTO-44` **Connections** adds MCP servers, remote (with no sign-in, a token, a header or OAuth) or a local program, and lists each server's status and tools.
+- `AUTO-49` Holding the mouse over a **Used by** value, or reaching it with Tab, lists the automations and connections that use the credential. Escape closes the list.
 - `AUTO-45` Only admins can use Automations. Anyone else is sent to the sign-in page.
+
+Getting around
+
+- `AUTO-46` Each tab and the editor have their own address, and **Back** and **Forward** move between them.
+- `AUTO-47` With the keyboard, Enter or Space opens a row, the arrow keys move through a ⋮ menu, Escape closes the open picker, menu or run panel, and Ctrl+Space opens the **{ }** picker.
+- `AUTO-48` Actions such as **Save**, **Duplicate** and **Retry** answer with a short message.
+- `AUTO-52` This browser remembers the **Show details** switch.
 
 ## Your data
 
@@ -210,6 +236,8 @@ Credentials and connections
 - The event list shows only events it can find in the apps' code. Some apps' events have to be typed by hand with **Another app…**.
 - The newest 200 runs of each automation are kept. There is no button to change that or to delete one run.
 - The editor has no field for a description.
+- Escape doesn't close the two lists under **What should happen?**. Click the same blank again to close one.
+- In a code box, Tab can't move to the next field, because it types spaces.
 - A step on another machine needs that machine connected through Peers, with Automations installed and the `admin` group given to this device.
 - **Post to a chat** works with chats that accept a webhook address. There is no notification step.
 - It hasn't been tested on macOS's Keychain, on Windows or on a Raspberry Pi. See [security.md](security.md).
