@@ -1744,7 +1744,9 @@
   "app.https timer setTimeout 5000 in reachable": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
   "app.https timer setTimeout 1400 in go": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
   "app.https storage localStorage nbs.": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.https route #hash": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)"
+  "app.https route #hash": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.home command app.read(lib,id)": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home storage runtime record tasklists": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)"
  },
  "parity_answers": {
   "all rows": "the Half-Light list for Automations is written as bullets per screen (59 rows); they are recorded here but not yet mapped to AUTO-ids one by one. It already includes the AUT-1 words (Run, Run…, examples), which come with the move as expected changes."
