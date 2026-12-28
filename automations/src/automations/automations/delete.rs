@@ -18,10 +18,12 @@ let p = match automation_path(&id) {
 if !p.is_file() {
     return reply_err(&format!("There is no automation with id {}.", id));
 }
-crate::automations::engine::arm::disarm_automation(&id);
+// The file goes first: disarming recomputes the event slots from the
+// automations on disk, so a deleted one must not be there to count.
 if let Err(e) = std::fs::remove_file(&p) {
     return reply_err(&format!("Could not delete the automation: {}", e));
 }
+crate::automations::engine::arm::disarm_automation(&id);
 let mut runs_deleted = false;
 if flag(&delete_runs) {
     match runs_path(&id) {
