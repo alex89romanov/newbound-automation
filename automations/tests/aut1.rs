@@ -281,3 +281,26 @@ fn u06_the_old_names_still_work_for_one_version() {
     let rid = ok(&c.call("automations", "run_now", &[("id", &aid), ("data", "")])).get_object("data").get_string("id");
     assert_eq!(wait(&mut c, &rid).get_string("label"), "run");
 }
+
+#[test]
+fn u07_engine_run_refuses_trigger_data_that_isnt_an_object() {
+    // engine.run is the entry timers, events and webhooks use. Like the
+    // example in automations.run (u02), trigger_data must be a JSON object:
+    // ndata's parser panics on other JSON, and the panic was the reply.
+    let inst = start();
+    let mut c = inst.login_admin();
+    let aid = save(&mut c, &format!(r#"{{"name":"One","trigger":{{"kind":"manual"}},"steps":[{}]}}"#, echo("s1", "1")));
+    for bad in [r#""[1,2]""#, r#""7""#, r#""\"hi\"""#, r#""{nope""#] {
+        let args = format!(r#"{{"automation":"{}","trigger_kind":"manual","trigger_data":{},"by":null}}"#, aid, bad);
+        let j = c.exec_cmd("automations", "engine", "run", &args).json();
+        assert_eq!(j.get_string("status"), "err", "{}: {}", bad, j.to_string());
+        assert_eq!(j.get_string("msg"), "trigger_data must be a JSON object.", "{}", bad);
+    }
+    assert_eq!(runs_of(&mut c, &aid).len(), 0, "nothing ran");
+    // An object, as a string or a value, and nothing at all still start a run.
+    for good in [r#""{\"n\":1}""#, r#"{"n":1}"#, "null", r#""""#] {
+        let args = format!(r#"{{"automation":"{}","trigger_kind":"manual","trigger_data":{},"by":null}}"#, aid, good);
+        let rid = ok(&c.exec_cmd("automations", "engine", "run", &args)).get_object("data").get_string("id");
+        assert_eq!(wait(&mut c, &rid).get_string("status"), "ok", "{}", good);
+    }
+}
