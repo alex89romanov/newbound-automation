@@ -34,7 +34,7 @@ Under **Or start from a recipe** there are six ready-made automations:
 | **Tell me if my website goes down** | Opens your site every few minutes and posts to a chat if it's down |
 | **Post to a chat when a form is sent** | Gives you a web address for your form; what the form sends goes to your chat |
 | **Tell me when a machine goes offline** | Checks one of your machines and posts to a chat when it's offline |
-| **Do the same thing on all my machines** | Runs one script on each machine you choose when you press **Run now** |
+| **Do the same thing on all my machines** | Runs one script on each machine you choose when you press **Run** |
 
 1. Click a recipe. It opens as a sentence with blanks, such as "Every *how often*, open *which address*; if it's down, post to *which chat*."
 2. Click each blank and fill it in. The line under the sentence counts the blanks that are left.
@@ -44,15 +44,15 @@ For a chat, paste the chat's "incoming webhook" address (Slack, Discord and Team
 
 If you choose "post to a chat if it fails" in the backup recipe, saving it also saves a second automation that posts the failure, and sets it to start when the backup fails.
 
-### Try one step
+### Run up to a step
 
-Each step in the simple view has **Try this step**.
+Each step in the simple view has **Run up to here**.
 
-1. Press **Try this step**. Automations saves first, then runs the steps up to and including this one. Later steps don't run.
+1. Press **Run up to here**. Automations saves first, then runs the steps up to and including this one, for real. Later steps don't run.
 2. The result appears in the step: **It worked**, **It failed** or **It didn't run**, with what the step gave back.
 3. Press **Use** next to a value to copy a reference to it for a later step. **Raw** shows the step's whole answer as JSON. **Open the run** shows the full run.
 
-A try is marked as a test. It never raises an alert and never starts the automation that runs on failure.
+The run's label says **run up to 2** (the step's place). It never raises an alert and never starts the automation that runs on failure, because you're watching it.
 
 ### Use the full editor
 
@@ -64,35 +64,39 @@ The full editor has three parts:
 - **Then**: the steps, in order. **Add step** offers the same goals as the start screen, grouped as **Tell someone**, **Files**, **My machines**, **The web** and **Decide**, plus **Build your own:** **Command**, **Script**, **HTTP request** and **MCP tool**. A step that can't be used here is gray and says why.
 - **Automation options**: what to do if a run starts while the last one is still going (**Skip this run** or **Queue it (at most 10)**), **Run timeout, seconds**, and **On failure, start** (another automation to run when this one fails).
 
+A list of names and values (variables, headers, parameters, form fields, **Only when**) takes each name once. If you rename one to a name that's already there, Automations says so and keeps the old name.
+
 Each step has its own **Options**: **Machine** (where it runs), **Retries** (up to 5), **Timeout, seconds**, **Only if** (skip the step unless something is true) and **May fail without stopping the run**. Its ⋮ menu has **Move up**, **Move down**, **Duplicate** and **Delete**.
 
 ### Use a value from an earlier step
 
-Fields that accept values from elsewhere have a **{ }** button (or press Ctrl+Space in the field). It lists the trigger's data, what each earlier step gave back (with the values from the last try or run), this run's id, the automation's name and your credentials. Press Enter or click to insert one. It is inserted as a reference such as `{{steps.s1.output.down}}`. When a field holds only one reference, it shows as a chip such as "Open my website › Is down"; ✕ clears it.
+Fields that accept values from elsewhere have a **{ }** button (or press Ctrl+Space in the field). It lists the trigger's data, what each earlier step gave back (with the values from the last run), this run's id, the automation's name and your credentials. Press Enter or click to insert one. It is inserted as a reference such as `{{steps.s1.output.down}}`. When a field holds only one reference, it shows as a chip such as "Open my website › Is down"; ✕ clears it.
 
 ### Choose when it runs
 
 - **Schedule**: every *n* minutes, hours, days or weeks. Days and weeks also take a time of day (HH:MM). **Use cron** takes a five-field cron line instead. **Next** shows the next three times. Schedules use this device's local time.
 - **Event**: choose the **App** and the **Event**, for example `camera` and `motion_begin`. If the app isn't listed, choose **Another app…** and type both names. **Only when** limits it to events whose data fields equal the values you give.
 - **Webhook**: save the automation to get its **URL** and token. The token appears once, just after you save, so copy it then. **Regenerate token** makes a new one, and callers using the old one stop working. **Also accept GET** is for services that can only open a link; the token then travels in the link.
-- **Manual**: it runs only when you press **Run now** or **Test run**.
+- **Manual**: it runs only when you press **Run**.
 
-### Test the whole automation
+### Run the whole automation
 
-Press **Test run** (in the simple view: **Try it now**). Automations saves first. For a webhook or event trigger, it asks for sample data to run with, filled in from the last run that had this trigger. The run opens in a panel and is marked as a test.
+Press **Run** in the editor. Automations saves first, then runs every step for real. For a webhook or event trigger the button says **Run…**: it first asks for an example message to start with, filled in from the last run that had this trigger. Only the start is an example; the steps still do what they do. The run opens in a panel. Because you're watching it, a failure raises no alert and doesn't start the automation that runs on failure.
 
 ### Turn it on, run it now, copy or delete it
 
 In the **Automations** list:
 
 - The switch in each row turns an automation on or off at once.
-- ⋮ has **Run now**, **Edit**, **Duplicate** and **Delete…**. **Run now** works even when the automation is off. A copy is named "*name* (copy)" and is turned off. **Delete…** asks first, then deletes the automation and its run history.
+- ⋮ has **Run** (**Run…** for a webhook or event trigger, which asks for an example message first), **Edit**, **Duplicate** and **Delete…**. **Run** works even when the automation is off. A run started here raises an alert if it fails. A copy is named "*name* (copy)" and is turned off. **Delete…** asks first, then deletes the automation and its run history.
+
+Many actions answer with a short message, such as "Saved." or "Duplicated as …". If an action fails, the message usually gives the reason.
 
 ### See past runs
 
 The **Runs** tab lists every run, newest first. Filter by automation or status, and press **Load more** for older ones. The list updates by itself.
 
-Click a run to see its status, start time, duration, trigger and each step. Click a step to see its **Input**, **Output** and any error. While a script runs, its **Live output** appears. **Full log** shows a script's whole output.
+The **Trigger** column says how each run started: **run**, **run · example**, **run up to 2**, or the trigger (**schedule**, **webhook**, **event**, **on_failure**). Click a run to see its status, start time, duration, trigger and each step. Click a step to see its **Input**, **Output** and any error. While a script runs, its **Live output** appears. **Full log** shows a script's whole output.
 
 - **Cancel** stops a run after the current step. A running script is stopped at once, with every program it started. A queued run doesn't start.
 - **Retry** starts a new run with the same trigger data. The new run shows **Retry of** with a link to the old one.
@@ -105,7 +109,7 @@ The **Credentials** tab keeps secrets for your steps.
 2. Type a **Name** (lowercase letters, digits and `_`, up to 48), choose a **Kind**, and paste the **Value**. The eye button shows what you typed.
 3. Press **Save**.
 
-A step uses it as `{{secret:name}}`, or you choose it with **{ }**. Once you save a value, Automations never shows it again. **Replace value** (in the row's ⋮) sets a new one. **Used by** shows which steps and connections use it; hold the mouse over it for the list. Deleting a credential that is in use asks twice, because those steps fail until they use another one.
+A step uses it as `{{secret:name}}`, or you choose it with **{ }**. Once you save a value, Automations never shows it again. **Replace value** (in the row's ⋮) sets a new one. **Used by** shows which steps and connections use it. Hold the mouse over it, or reach it with Tab, for the list. Each name in the list is a link, and Escape closes the list. Deleting a credential that is in use asks twice, because those steps fail until they use another one.
 
 ### Connect an MCP server
 
@@ -119,6 +123,18 @@ MCP is a standard way for a program or a web service to offer "tools" that other
 
 Click a server's row to see its tools. For an OAuth server, press **Sign in**: the provider's page opens in a new tab, and the tokens go into Credentials. ⋮ has **Connect** or **Reconnect**, **Sign in**, **Edit** and **Remove…**.
 
+### Links and the keyboard
+
+Each tab has its own address, for example `/automations/index.html#runs`, so you can bookmark it. `#new` opens the start screen, and `#edit/` followed by an automation's id opens that automation. The browser's **Back** and **Forward** buttons move between them.
+
+With the keyboard:
+
+- Tab to a row in **Automations**, **Runs** or **Connections** and press Enter or Space to open it.
+- In a ⋮ menu, ↑ and ↓ move, Enter chooses and Escape closes.
+- Escape also closes the **{ }** picker, the **Add step** menu, a dialog and the panel that shows a run.
+- In a field with a **{ }** button, Ctrl+Space opens the picker. ⌘+Space works too, if your system doesn't use it for something else.
+- In a code box, such as **Script** or a JSON field, Tab types two spaces. Shift+Tab moves to the field before.
+
 ### Show details
 
 **Show details** at the top right adds a short explanation under each field, and the technical names used in `{{…}}` references. Under each step field it shows **Why**, **Last run** (the value the last run used) and **Saved as**. This browser remembers the switch. Each dialog has its own switch, which starts the same as the page's.
@@ -129,7 +145,7 @@ The list
 
 - `AUTO-01` The **Automations** tab lists every automation with a sentence saying what it does, its **Trigger**, **Last run**, **Next run** and an **On** switch.
 - `AUTO-02` The **On** switch turns an automation on or off at once. When it's off, its schedule, event and webhook don't start runs.
-- `AUTO-03` **Run now** starts a run at once, even when the automation is off, and offers **Open** to show it.
+- `AUTO-03` ⋮ → **Run** starts a run at once, even when the automation is off, and offers **Open** to show it. For a webhook or event trigger, **Run…** asks for an example message first.
 - `AUTO-04` **Duplicate** makes a copy named "*name* (copy)", turned off.
 - `AUTO-05` **Delete…** asks first, then deletes the automation and its run history.
 - `AUTO-06` When Automations can't use an automation's trigger, the row shows the reason in red under the name.
@@ -137,7 +153,7 @@ The list
 Starting out
 
 - `AUTO-07` **New automation** opens **What should happen?**, a sentence where you choose a moment and something to do. The result opens in the simple view.
-- `AUTO-08` Six recipes open as sentences with blanks. **Save** and **Try it now** wait until every blank is filled.
+- `AUTO-08` Six recipes open as sentences with blanks. **Save** and **Run** wait until every blank is filled.
 - `AUTO-09` The backup recipe with "post to a chat if it fails" also saves a second automation that posts the failure, and starts it when the backup fails.
 - `AUTO-10` The folder browser starts at **Places** and leaves out hidden folders. A folder this machine doesn't allow says so.
 - `AUTO-11` With no other machine connected, **Tell me when a machine goes offline** says "No other machines yet. Connect one in the Peers app first." and can't be saved.
@@ -152,6 +168,8 @@ The editor
 - `AUTO-17` **Save** checks the whole automation. Problems appear in a box at the top and on each step, with a link to the step.
 - `AUTO-18` Leaving an editor with unsaved changes asks **Leave without saving?**
 - `AUTO-19` **Show details** adds explanations and technical names, and **Why**, **Last run** and **Saved as** under each step field. Credentials appear there as `••••(name)`.
+- `AUTO-50` In a code box, such as **Script** or a JSON field, Tab types two spaces, and the box grows with its text, up to 20 lines.
+- `AUTO-51` A list of names and values refuses to rename an entry to a name that's already there.
 
 Triggers
 
@@ -172,11 +190,11 @@ Steps
 
 Running
 
-- `AUTO-31` **Try this step** runs the steps up to that one and shows the result in the step, with **Use**, **Simple**, **Raw** and **Open the run**.
-- `AUTO-32` **Test run** saves, asks for sample data for webhook and event triggers, runs, and opens the run marked as a test.
+- `AUTO-31` **Run up to here** runs the steps up to that one, for real, and shows the result in the step, with **Use**, **Simple**, **Raw** and **Open the run**.
+- `AUTO-32` **Run** saves, asks for an example message for webhook and event triggers (**Run…**), runs every step for real, and opens the run labeled **run** or **run · example**.
 - `AUTO-33` If a run starts while the last one is still going, it's skipped, or queued when you choose **Queue it (at most 10)**.
 - `AUTO-34` **On failure, start** runs another automation when this one fails, with the failed run, the automation and the error as its data. A chain of these stops after 3.
-- `AUTO-35` A failed run raises a Newbound alert "*name* failed" with a link to the run. Tests and tries don't.
+- `AUTO-35` A failed run raises a Newbound alert "*name* failed" with a link to the run. Runs started from the editor (**Run**, **Run up to here**) don't: you're watching them.
 - `AUTO-36` If Newbound stops during a run, the next start marks the run failed ("Newbound stopped during this run.") and stops the scripts it left running, when it can tell for certain they are its own.
 
 Runs
@@ -192,7 +210,15 @@ Credentials and connections
 - `AUTO-42` **Add credential** saves a secret encrypted on this device. Automations never shows the value again. **Replace value** sets a new one.
 - `AUTO-43` A credential's value is masked as `••••(name)` in every run, log and live output, and **Used by** lists what uses it. Deleting one that is in use asks twice.
 - `AUTO-44` **Connections** adds MCP servers, remote (with no sign-in, a token, a header or OAuth) or a local program, and lists each server's status and tools.
+- `AUTO-49` Holding the mouse over a **Used by** value, or reaching it with Tab, lists the automations and connections that use the credential. Escape closes the list.
 - `AUTO-45` Only admins can use Automations. Anyone else is sent to the sign-in page.
+
+Getting around
+
+- `AUTO-46` Each tab and the editor have their own address, and **Back** and **Forward** move between them.
+- `AUTO-47` With the keyboard, Enter or Space opens a row, the arrow keys move through a ⋮ menu, Escape closes the open picker, menu or run panel, and Ctrl+Space opens the **{ }** picker.
+- `AUTO-48` Actions such as **Save**, **Duplicate** and **Retry** answer with a short message.
+- `AUTO-52` This browser remembers the **Show details** switch.
 
 ## Your data
 
@@ -210,6 +236,8 @@ Credentials and connections
 - The event list shows only events it can find in the apps' code. Some apps' events have to be typed by hand with **Another app…**.
 - The newest 200 runs of each automation are kept. There is no button to change that or to delete one run.
 - The editor has no field for a description.
+- Escape doesn't close the two lists under **What should happen?**. Click the same blank again to close one.
+- In a code box, Tab can't move to the next field, because it types spaces.
 - A step on another machine needs that machine connected through Peers, with Automations installed and the `admin` group given to this device.
 - **Post to a chat** works with chats that accept a webhook address. There is no notification step.
 - It hasn't been tested on macOS's Keychain, on Windows or on a Raspberry Pi. See [security.md](security.md).

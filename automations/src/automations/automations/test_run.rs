@@ -1,68 +1,7 @@
 use ndata::dataobject::DataObject;
 use ndata::data::Data;
 use crate::automations::engine::files::*;
-use crate::automations::engine::run::start_run;
-
-/// The trigger a test run starts with: the automation's trigger kind, and
-/// the sample placed where a real trigger of that kind puts its data.
-pub fn test_trigger(rec_trigger: &DataObject, sample: &DataObject) -> DataObject {
-    let kind = rec_trigger.try_get_string("kind").unwrap_or_else(|_| "manual".to_string());
-    let mut t = DataObject::new();
-    t.put_string("kind", &kind);
-    t.put_boolean("test", true);
-    match kind.as_str() {
-        "webhook" => {
-            t.put_string("method", &sample.try_get_string("method").unwrap_or_else(|_| "POST".to_string()));
-            for k in ["body", "query", "headers"] {
-                if sample.has(k) {
-                    t.set_property(k, sample.get_property(k));
-                } else if k == "body" {
-                    t.put_null("body");
-                } else {
-                    t.put_object(k, DataObject::new());
-                }
-            }
-            t.put_object("data", DataObject::new());
-        }
-        "event" => {
-            t.put_string("app", &rec_trigger.try_get_string("app").unwrap_or_default());
-            t.put_string("event", &rec_trigger.try_get_string("event").unwrap_or_default());
-            t.put_object("data", sample.deep_copy());
-        }
-        _ => t.put_object("data", sample.deep_copy()),
-    }
-    t
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn init() {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| { ndata::init(); });
-    }
-    #[test]
-    fn webhook_sample_lands_where_a_real_call_puts_it() {
-        init();
-        let rt = DataObject::from_string(r#"{"kind":"webhook"}"#);
-        let s = DataObject::from_string(r#"{"body":{"text":"hi"},"query":{"a":"1"}}"#);
-        let t = test_trigger(&rt, &s);
-        assert_eq!(t.get_string("kind"), "webhook");
-        assert_eq!(t.get_object("body").get_string("text"), "hi");
-        assert_eq!(t.get_object("query").get_string("a"), "1");
-        assert_eq!(t.get_string("method"), "POST");
-        assert!(t.get_boolean("test"));
-    }
-    #[test]
-    fn event_sample_is_the_event_data() {
-        init();
-        let rt = DataObject::from_string(r#"{"kind":"event","app":"camera","event":"motion_begin"}"#);
-        let s = DataObject::from_string(r#"{"zone":"garage"}"#);
-        let t = test_trigger(&rt, &s);
-        assert_eq!(t.get_string("app"), "camera");
-        assert_eq!(t.get_object("data").get_string("zone"), "garage");
-    }
-}
+use crate::automations::automations::run::{object_param, start_button_run};
 
 pub fn execute(o: DataObject) -> DataObject {
     ::flowlang::rustcmd::guard(&o, &["id", "sample", "until", "nn_sessionid"], || {
@@ -75,38 +14,12 @@ pub fn execute(o: DataObject) -> DataObject {
 }
 
 pub fn test_run(id: String, sample: Data, until: Data, nn_sessionid: String) -> DataObject {
-let rec = match load_automation(&id) {
-    Ok(r) => r,
+// Old name of automations.run(id, sample, until, watching: true), kept for
+// one version (AUT-1 D6). The run says example, not test.
+let ex = match object_param(&sample, "The example") {
+    Ok(x) => x,
     Err(e) => return reply_err(&e),
 };
-let s = match &sample {
-    Data::DObject(r) => DataObject::get(*r).deep_copy(),
-    Data::DString(x) if !x.trim().is_empty() => match DataObject::try_from_string(x) {
-        Ok(o) => o,
-        Err(_) => return reply_err("The sample trigger data must be a JSON object."),
-    },
-    Data::DNull | Data::DString(_) => DataObject::new(),
-    _ => return reply_err("The sample trigger data must be a JSON object."),
-};
-let rt = rec.try_get_object("trigger").unwrap_or_else(|_| DataObject::new());
-let mut t = test_trigger(&rt, &s);
-if let Data::DString(u) = &until {
-    let u = u.trim();
-    if !u.is_empty() {
-        let known = rec.try_get_array("steps").map(|a| a.objects().iter().any(|x| x.object().try_get_string("id").unwrap_or_default() == u)).unwrap_or(false);
-        if !known {
-            return reply_err(&format!("This automation has no step {}. Save it first, then try again.", u));
-        }
-        t.put_string("until", u);
-    }
-}
-let mut by = session_user(&nn_sessionid);
-if by.is_empty() {
-    by = "admin".to_string();
-}
-match start_run(&id, t, &by, None, 0) {
-    Ok(r) => reply_obj(r),
-    Err(e) => reply_err(&e),
-}
+start_button_run(&id, ex, &until, true, false, &nn_sessionid)
 
 }

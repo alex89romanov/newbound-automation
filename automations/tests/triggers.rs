@@ -80,6 +80,9 @@ fn t01_run_now_is_manual_with_the_given_data() {
     assert_eq!(run.get_object("trigger").get_object("data").get_int("n"), 3);
     assert_eq!(run.get_string("status"), "ok");
     assert_eq!(run.get_string("by"), "admin");
+    // Run now is the old name of Run: given data, the run says it had an example.
+    assert_eq!(run.get_string("label"), "run · example");
+    assert!(run.get_object("trigger").get_boolean("by_button"));
     let last = list_row(&mut admin, &a).get_object("last_run");
     assert_eq!(last.get_string("id"), run.get_string("id"));
     // Disabled automations can still be run by hand.
@@ -370,4 +373,99 @@ fn t11_disable_disarms_every_trigger() {
     ok(&admin.exec_cmd("automations", "test", "ping", r#"{"data":{"n":3}}"#));
     wait_runs(&mut admin, &probe, 2);
     assert_eq!(runs_of(&mut admin, &e).len(), 0);
+}
+
+/// AUTO-06: a trigger Automations can't use says why in the list
+/// (`arm_error`, shown in red under the name). The real case: more different
+/// app events than there are listener slots. The 17th says so, the first 16
+/// don't, and the 17th is not watched.
+#[test]
+fn t12_a_trigger_that_cant_be_armed_says_why_in_the_list() {
+    let inst = Instance::start();
+    let mut admin = inst.login_admin();
+    let event = |n: usize| format!(r#"{{"name":"Watch {}","trigger":{{"kind":"event","app":"km_app","event":"ev{}"}},"steps":[{}]}}"#, n, n, ECHO_N);
+    let mut ids = Vec::new();
+    for n in 1..=16 {
+        let saved = save_full(&mut admin, &event(n));
+        assert!(!saved.has("warning"), "slot {} has room: {}", n, saved.to_string());
+        ids.push(saved.get_object("data").get_string("id"));
+    }
+    // The 17th: save still works (the record is fine); save's answer warns,
+    // and the list row carries the same reason.
+    let saved = save_full(&mut admin, &event(17));
+    let seventeenth = saved.get_object("data").get_string("id");
+    let why = saved.get_string("warning");
+    assert!(why.contains("At most 16 different app events"), "{}", why);
+    assert!(why.contains("km_app/ev17"), "the reason names the event it can't watch: {}", why);
+    assert_eq!(list_row(&mut admin, &seventeenth).get_string("arm_error"), why);
+    for id in &ids {
+        assert!(list_row(&mut admin, id).get_property("arm_error").is_null(), "only the 17th row says it");
+    }
+    // Turned off, it no longer asks for a slot, so the reason goes.
+    ok(&admin.call("automations", "set_enabled", &[("id", &seventeenth), ("enabled", "false")]));
+    assert!(list_row(&mut admin, &seventeenth).get_property("arm_error").is_null());
+    // On again: the reason is back.
+    ok(&admin.call("automations", "set_enabled", &[("id", &seventeenth), ("enabled", "true")]));
+    assert!(list_row(&mut admin, &seventeenth).get_string("arm_error").contains("km_app/ev17"));
+}
+
+/// AUTO-06, around the 17th: saving an automation that is watched must not
+/// give it the reason of another one that isn't.
+#[test]
+#[ignore = "known bug (AUTO-06): saving any automation stores the 17th's reason on it; see docs/how-it-works.md"]
+fn t13_a_watched_trigger_never_shows_another_ones_reason() {
+    let inst = Instance::start();
+    let mut admin = inst.login_admin();
+    let event = |n: usize| format!(r#"{{"name":"Watch {}","trigger":{{"kind":"event","app":"km_app","event":"ev{}"}},"steps":[{}]}}"#, n, n, ECHO_N);
+    let ids: Vec<String> = (1..=17).map(|n| save(&mut admin, &event(n))).collect();
+    assert!(list_row(&mut admin, &ids[16]).get_string("arm_error").contains("km_app/ev17"));
+    let again = format!(r#"{{"id":"{}","name":"Watch 1 again","trigger":{{"kind":"event","app":"km_app","event":"ev1"}},"steps":[{}]}}"#, ids[0], ECHO_N);
+    save(&mut admin, &again);
+    let first = list_row(&mut admin, &ids[0]);
+    assert!(first.get_property("arm_error").is_null(), "the 1st is watched, yet its row says: {}", first.to_string());
+    assert!(list_row(&mut admin, &ids[16]).get_string("arm_error").contains("km_app/ev17"), "the 17th still says it");
+}
+
+/// AUTO-06, around the 17th: once the 17th is watched (one of the 16 was
+/// turned off), its row stops saying it isn't. The 17th watches
+/// automations_test/ping, so the test can fire it.
+#[test]
+#[ignore = "known bug (AUTO-06): the 17th keeps its old reason after it gets a slot; see docs/how-it-works.md"]
+fn t14_the_reason_goes_once_the_trigger_is_watched() {
+    let inst = Instance::start();
+    let mut admin = inst.login_admin();
+    let event = |n: usize| format!(r#"{{"name":"Watch {}","trigger":{{"kind":"event","app":"km_app","event":"ev{}"}},"steps":[{}]}}"#, n, n, ECHO_N);
+    let mut ids: Vec<String> = (1..=16).map(|n| save(&mut admin, &event(n))).collect();
+    ids.push(save(&mut admin, &format!(r#"{{"name":"Ping","trigger":{{"kind":"event","app":"automations_test","event":"ping"}},"steps":[{}]}}"#, ECHO_N)));
+    let ping = ids[16].clone();
+    assert!(list_row(&mut admin, &ping).get_string("arm_error").contains("automations_test/ping"));
+    ok(&admin.exec_cmd("automations", "test", "ping", r#"{"data":{"n":1}}"#));
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(runs_of(&mut admin, &ping).len(), 0, "not watched, so no run");
+    // Turning the 2nd off frees its slot, and the 17th gets it.
+    ok(&admin.call("automations", "set_enabled", &[("id", &ids[1]), ("enabled", "false")]));
+    ok(&admin.exec_cmd("automations", "test", "ping", r#"{"data":{"n":2}}"#));
+    wait_runs(&mut admin, &ping, 1);
+    let row = list_row(&mut admin, &ping);
+    assert!(row.get_property("arm_error").is_null(), "the 17th is watched now (it ran), yet its row says: {}", row.to_string());
+}
+
+/// AUTO-06, around the 17th: deleting one of the 16 frees its slot for the
+/// 17th, as turning it off does.
+#[test]
+#[ignore = "known bug (AUTO-06): delete disarms before the file is gone, so its slot stays taken; see docs/how-it-works.md"]
+fn t15_deleting_an_event_automation_frees_its_slot() {
+    let inst = Instance::start();
+    let mut admin = inst.login_admin();
+    let event = |n: usize| format!(r#"{{"name":"Watch {}","trigger":{{"kind":"event","app":"km_app","event":"ev{}"}},"steps":[{}]}}"#, n, n, ECHO_N);
+    let mut ids: Vec<String> = (1..=16).map(|n| save(&mut admin, &event(n))).collect();
+    ids.push(save(&mut admin, &format!(r#"{{"name":"Ping","trigger":{{"kind":"event","app":"automations_test","event":"ping"}},"steps":[{}]}}"#, ECHO_N)));
+    let ping = ids[16].clone();
+    ok(&admin.call("automations", "delete", &[("id", &ids[1]), ("delete_runs", "false")]));
+    ok(&admin.exec_cmd("automations", "test", "ping", r#"{"data":{"n":1}}"#));
+    let end = Instant::now() + Duration::from_secs(10);
+    while runs_of(&mut admin, &ping).is_empty() {
+        assert!(Instant::now() < end, "a slot is free, yet the 17th never ran on its event");
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }

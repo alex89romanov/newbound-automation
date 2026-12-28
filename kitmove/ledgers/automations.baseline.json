@@ -1,0 +1,1920 @@
+{
+ "source": "this checkout (8ddc260068)",
+ "taken": "2026-12-28 15:52:36",
+ "tasks": {
+  "start": "pass",
+  "tabs": "pass",
+  "sentence": "pass",
+  "recipe": "pass",
+  "signed-out": "pass",
+  "non-admin": "pass",
+  "states": "pass",
+  "machine-offline": "pass",
+  "add-step": "pass",
+  "code-box": "pass",
+  "rename-key": "pass",
+  "theme-tabs": "expected-fail",
+  "list": "pass",
+  "editor": "pass",
+  "run-detail": "pass",
+  "keyboard": "pass",
+  "credential": "pass",
+  "trigger-problem": "pass",
+  "backup-recipe": "pass",
+  "views": "pass",
+  "picker": "pass",
+  "used-by": "pass",
+  "theme-follows-person": "expected-fail"
+ },
+ "calls": {
+  "editor": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.save(@via=exec,automation={description,name,steps})",
+   "automations.get(@via=exec,id=<id>,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "automations.list(@via=exec,automation=<id>,before=None,limit=1,nn_sessionid=,status=None)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)",
+   "app.since(@via=exec,seq=0)"
+  ],
+  "keyboard": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.save(@via=exec,automation={description,name,steps})",
+   "automations.get(@via=exec,id=<id>,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "automations.list(@via=exec,automation=<id>,before=None,limit=1,nn_sessionid=,status=None)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)"
+  ],
+  "list": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.save(@via=exec,automation={description,name,steps})",
+   "automations.set_enabled(@via=exec,enabled=False,id=<id>,nn_sessionid=)",
+   "automations.list(@via=exec)",
+   "automations.run(@via=exec,example=None,id=<id>,nn_sessionid=,until=None,watching=False)",
+   "automations.list(@via=exec,automation=,before=,limit=50,status=)",
+   "automations.duplicate(@via=exec,id=<id>,nn_sessionid=)"
+  ],
+  "add-step": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)",
+   "app.since(@via=exec,seq=0)",
+   "automations.shells(@via=exec,nn_sessionid=)"
+  ],
+  "code-box": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)",
+   "automations.shells(@via=exec,nn_sessionid=)"
+  ],
+  "machine-offline": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "automations.preview_schedule(@via=exec,count=3,nn_sessionid=,trigger=dict,updated=None)",
+   "automations.list(@via=exec)"
+  ],
+  "non-admin": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)"
+  ],
+  "recipe": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "automations.preview_schedule(@via=exec,count=3,nn_sessionid=,trigger=dict,updated=None)"
+  ],
+  "rename-key": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)"
+  ],
+  "sentence": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)"
+  ],
+  "signed-out": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)"
+  ],
+  "start": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)"
+  ],
+  "states": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.list(@via=exec,automation=None,before=None,limit=50,nn_sessionid=,status=None)",
+   "app.since(@via=exec,seq=0)",
+   "automations.list(@faked=hang,args={nn_sessionid},id=<id>,lib=automations)",
+   "automations.list(@faked=fail,args={nn_sessionid},id=<id>,lib=automations)"
+  ],
+  "tabs": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.list(@via=exec,automation=None,before=None,limit=50,nn_sessionid=,status=None)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "app.since(@via=exec,seq=0)"
+  ],
+  "theme-tabs": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "app.since(@via=exec,seq=0)"
+  ],
+  "picker": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.set(@via=exec,kind=token,name=kmsecret,note=made by the kit-move suite,value=kitmove-secret-value)",
+   "automations.save(@via=exec,automation={description,name,steps,trigger})",
+   "automations.run(@via=exec,example=dict,id=<id>,until=s1,watching=False)",
+   "automations.list(@via=exec,automation=,before=,limit=50,status=)",
+   "automations.get(@via=exec,id=<id>,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "automations.list(@via=exec,automation=<id>,before=None,limit=1,nn_sessionid=,status=None)",
+   "automations.get(@via=exec,nn_sessionid=,run=<id>)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)"
+  ],
+  "backup-recipe": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "automations.browse(@via=exec,nn_sessionid=,path=None)",
+   "automations.preview_schedule(@via=exec,count=3,nn_sessionid=,trigger=dict,updated=None)",
+   "automations.browse(@via=exec,nn_sessionid=,path=/)",
+   "automations.browse(@via=exec,nn_sessionid=,path=/tmp)",
+   "app.since(@via=exec,seq=0)",
+   "automations.save(@via=exec,automation=dict,nn_sessionid=,regenerate_token=False)",
+   "automations.preview_schedule(@via=exec,count=3,nn_sessionid=,trigger=dict,updated=<time>)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)",
+   "automations.list(@via=exec)",
+   "automations.get(@via=exec,id=<id>)"
+  ],
+  "run-detail": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.save(@via=exec,automation={description,name,steps})",
+   "automations.run(@via=exec,example=None,id=<id>,until=None,watching=False)",
+   "automations.list(@via=exec,automation=,before=,limit=50,status=)",
+   "automations.list(@via=exec,automation=None,before=None,limit=50,nn_sessionid=,status=None)",
+   "app.since(@via=exec,seq=0)",
+   "automations.get(@via=exec,nn_sessionid=,run=<id>)"
+  ],
+  "trigger-problem": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.save(@via=exec,automation={description,name,steps,trigger})"
+  ],
+  "theme-follows-person": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)"
+  ],
+  "used-by": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "app.read(id=<record id>,lib=dev)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.set(@via=exec,kind=token,name=kmsecret,note=made by the kit-move suite,value=kitmove-secret-value)",
+   "automations.save(@via=exec,automation={description,name,steps})"
+  ],
+  "credential": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "dev.list_plugins(@via=exec)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.set(@via=exec,kind=token,name=kmsecret,note=made by the kit-move suite,value=kitmove-secret-value)"
+  ],
+  "views": [
+   "security.current_user()",
+   "app.read(id=controls,lib=automations)",
+   "app.read(id=<record id>,lib=automations)",
+   "app.read(id=controls,lib=app)",
+   "app.read(id=<record id>,lib=app)",
+   "automations.sub:run()",
+   "automations.sub:step_output()",
+   "app.read(id=controls,lib=dev)",
+   "app.read(id=<record id>,lib=dev)",
+   "dev.list_plugins(@via=exec)",
+   "automations.catalog(@via=exec,nn_sessionid=)",
+   "automations.list(@via=exec,nn_sessionid=)",
+   "automations.descriptions(@via=exec,nn_sessionid=)",
+   "app.newlib(lib=runtime,readers=[list],writers=[list])",
+   "app.sub:ALERT()",
+   "app.sub:ALERTS_CHANGED()",
+   "app.kinds(@via=exec)",
+   "app.away(@via=exec,seq=0)",
+   "automations.save(@via=exec,automation={description,name,steps})",
+   "automations.get(@via=exec,id=<id>,nn_sessionid=)",
+   "automations.servers(@via=exec,nn_sessionid=)",
+   "automations.list(@via=exec,automation=<id>,before=None,limit=1,nn_sessionid=,status=None)",
+   "automations.describe(@via=exec,automation=dict,nn_sessionid=)"
+  ]
+ },
+ "screens": {
+  "editor/editor-details": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save”",
+   "button “More”",
+   "radiogroup “Trigger”",
+   "radio “Manual”",
+   "radio “Schedule”",
+   "radio “Event”",
+   "radio “Webhook”",
+   "textbox “Step 1 name”",
+   "button “Run up to here: Device id”",
+   "button “Expand step 1”",
+   "button “Step 1 menu”",
+   "button “Add step”",
+   "button “Automation options if already running: skip · run timeout 1 h · on failure: nothing”",
+   "button “Simple view”"
+  ],
+  "editor/editor": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save”",
+   "button “More”",
+   "radiogroup “Trigger”",
+   "radio “Manual”",
+   "radio “Schedule”",
+   "radio “Event”",
+   "radio “Webhook”",
+   "textbox “Step 1 name”",
+   "button “Run up to here: Device id”",
+   "button “Expand step 1”",
+   "button “Step 1 menu”",
+   "button “Add step”",
+   "button “Automation options if already running: skip · run timeout 1 h · on failure: nothing”",
+   "button “Simple view”"
+  ],
+  "editor/leave-ask": [
+   "alertdialog “Leave without saving?”",
+   "button “Close”",
+   "button “Stay”",
+   "button “Leave”"
+  ],
+  "list/after-run": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "heading “Automations”",
+   "button “New automation”",
+   "table “Automations”",
+   "row “Name Trigger Last run Next run On”",
+   "columnheader “Name”",
+   "columnheader “Trigger”",
+   "columnheader “Last run”",
+   "columnheader “Next run”",
+   "columnheader “On”",
+   "row “Say hello”",
+   "checkbox “Say hello is off”",
+   "button “More: Say hello”",
+   "status “Started Say hello.”",
+   "button “Open”"
+  ],
+  "list/delete-ask": [
+   "status “Duplicated as Say hello (copy).”",
+   "alertdialog “Delete automation?”",
+   "button “Close”",
+   "button “Cancel”",
+   "button “Delete”"
+  ],
+  "list/menu": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "heading “Automations”",
+   "button “New automation”",
+   "table “Automations”",
+   "row “Name Trigger Last run Next run On”",
+   "columnheader “Name”",
+   "columnheader “Trigger”",
+   "columnheader “Last run”",
+   "columnheader “Next run”",
+   "columnheader “On”",
+   "row “Say hello”",
+   "checkbox “Say hello is off”",
+   "button “More: Say hello”",
+   "menu “Run Edit Duplicate Delete…”",
+   "menuitem “Run”",
+   "menuitem “Edit”",
+   "menuitem “Duplicate”",
+   "separator “”",
+   "menuitem “Delete…”"
+  ],
+  "list/one": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "heading “Automations”",
+   "button “New automation”",
+   "table “Automations”",
+   "row “Name Trigger Last run Next run On”",
+   "columnheader “Name”",
+   "columnheader “Trigger”",
+   "columnheader “Last run”",
+   "columnheader “Next run”",
+   "columnheader “On”",
+   "row “Say hello”",
+   "checkbox “Say hello is on”",
+   "button “More: Say hello”"
+  ],
+  "add-step/add-step": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save”",
+   "button “More”",
+   "radiogroup “Trigger”",
+   "radio “Manual”",
+   "radio “Schedule”",
+   "radio “Event”",
+   "radio “Webhook”",
+   "button “Add step”",
+   "menu “Add step”",
+   "menuitem “Post to a chat Slack, Discord, Teams or any chat with a webhook address.”",
+   "menuitem “Zip a folder On this machine or another one.”",
+   "menuitem “List a folder Use the names of its files in the next steps.”",
+   "menuitem “Check disk space How full each disk is, in percent.”",
+   "menuitem “Is a machine online? Yes or no, right now.”",
+   "menuitem “Run a script A shell or Python script, here or on another machine.”",
+   "menuitem “Check a website Did it answer, how fast, with which code.”",
+   "menuitem “Call a web address GET or POST, with JSON or a form.”",
+   "menuitem “Use a connected app No connected apps yet. Add one on the Connections tab.” (disabled)",
+   "link “Connections”",
+   "menuitem “Only continue if… Stop here unless something is true, like “the site is down”.”",
+   "menuitem “Command”",
+   "menuitem “Script”",
+   "menuitem “HTTP request”",
+   "menuitem “MCP tool” (disabled)",
+   "button “Automation options if already running: skip · run timeout 1 h · on failure: nothing”",
+   "button “Simple view”"
+  ],
+  "code-box/code-box": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save”",
+   "button “More”",
+   "radiogroup “Trigger”",
+   "radio “Manual”",
+   "radio “Schedule”",
+   "radio “Event”",
+   "radio “Webhook”",
+   "textbox “Step 1 name”",
+   "button “Run up to here: Run a script”",
+   "button “Collapse step 1”",
+   "button “Step 1 menu”",
+   "combobox “Machine”",
+   "combobox “Shell”",
+   "textbox “Script”",
+   "button “Insert a field”",
+   "textbox “Working folder”",
+   "button “Insert a field”",
+   "textbox “Timeout, seconds”",
+   "button “Add variable”",
+   "link “Running a command that needs admin rights”",
+   "button “Options no condition · stop the run on error · no retries”",
+   "button “Add step”",
+   "button “Automation options if already running: skip · run timeout 1 h · on failure: nothing”",
+   "button “Simple view”"
+  ],
+  "machine-offline/offline-no-machines": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save” (disabled)",
+   "button “More”",
+   "button “5 minutes”",
+   "button “which machine”",
+   "button “which chat”",
+   "menu “which machine”",
+   "textbox “Step 1 name”",
+   "textbox “Step 2 name”",
+   "textbox “Step 3 name”",
+   "button “Open the full editor”"
+  ],
+  "non-admin/non-admin": [
+   "heading “newbound”",
+   "textbox “Username”",
+   "textbox “Password”",
+   "checkbox “Keep me signed in on this device”",
+   "button “Sign in”"
+  ],
+  "recipe/recipe-website": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save” (disabled)",
+   "button “More”",
+   "button “5 minutes”",
+   "button “which address”",
+   "button “which chat”",
+   "textbox “which address”",
+   "button “Done”",
+   "textbox “Step 1 name”",
+   "textbox “Step 2 name”",
+   "textbox “Step 3 name”",
+   "button “Open the full editor”"
+  ],
+  "rename-key/rename-refused": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save”",
+   "button “More”",
+   "radiogroup “Trigger”",
+   "radio “Manual”",
+   "radio “Schedule”",
+   "radio “Event”",
+   "radio “Webhook”",
+   "textbox “Step 1 name”",
+   "button “Run up to here: Call a URL”",
+   "button “Collapse step 1”",
+   "button “Step 1 menu”",
+   "combobox “Method”",
+   "textbox “Request”",
+   "button “Insert a field”",
+   "textbox “Header name”",
+   "textbox “Header value”",
+   "button “Insert a field”",
+   "button “Remove Header”",
+   "textbox “Header name”",
+   "textbox “Header_2 value”",
+   "button “Insert a field”",
+   "button “Remove Header_2”",
+   "button “Add header”",
+   "button “Add parameter”",
+   "radiogroup “Body of step 1”",
+   "radio “None”",
+   "radio “JSON”",
+   "radio “Form”",
+   "radio “Text”",
+   "textbox “Expected status codes”",
+   "textbox “Timeout, seconds”",
+   "button “Options this machine · no condition · stop the run on error · no retries”",
+   "button “Add step”",
+   "button “Automation options if already running: skip · run timeout 1 h · on failure: nothing”",
+   "button “Simple view”",
+   "status “There is already a Header.”"
+  ],
+  "sentence/goals": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "heading “What should happen?”",
+   "button “When: choose a moment”",
+   "button “Then: choose what to do”",
+   "menuitem “Post to a chat Slack, Discord, Teams or any chat with a webhook address.”",
+   "menuitem “Zip a folder On this machine or another one.”",
+   "menuitem “List a folder Use the names of its files in the next steps.”",
+   "menuitem “Check disk space How full each disk is, in percent.”",
+   "menuitem “Is a machine online? Yes or no, right now.”",
+   "menuitem “Run a script A shell or Python script, here or on another machine.”",
+   "menuitem “Check a website Did it answer, how fast, with which code.”",
+   "menuitem “Call a web address GET or POST, with JSON or a form.”",
+   "menuitem “Use a connected app No connected apps yet. Add one on the Connections tab.” (disabled)",
+   "link “Connections”",
+   "menuitem “Only continue if… Stop here unless something is true, like “the site is down”.”",
+   "menuitem “Command”",
+   "menuitem “Script”",
+   "menuitem “HTTP request”",
+   "menuitem “MCP tool” (disabled)",
+   "button “Back up a folder every night Zip a folder and keep the copy somewhere safe.”",
+   "button “Warn me when a disk is almost full Checks every machine you pick, once an hour.”",
+   "button “Tell me if my website goes down Opens your site every few minutes and posts to a chat if it fails.”",
+   "button “Post to a chat when a form is sent Your form calls a link; the message lands in your chat.”",
+   "button “Tell me when a machine goes offline Checks one of your machines every few minutes.”",
+   "button “Do the same thing on all my machines Run one script on each machine and see who succeeded.”",
+   "button “Open the full editor”"
+  ],
+  "sentence/moments": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "heading “What should happen?”",
+   "button “When: choose a moment”",
+   "button “Then: choose what to do”",
+   "menu “Moments”",
+   "menuitem “At a time I choose Every night at 2:00, every Monday, every 15 minutes…”",
+   "menuitem “When I press a button It waits until you run it yourself.”",
+   "menuitem “When something happens in Newbound Another app says so, for example a camera saw motion.”",
+   "menuitem “When another program calls a web address For services that can “ping” a link, like a form or a shop.”",
+   "button “Back up a folder every night Zip a folder and keep the copy somewhere safe.”",
+   "button “Warn me when a disk is almost full Checks every machine you pick, once an hour.”",
+   "button “Tell me if my website goes down Opens your site every few minutes and posts to a chat if it fails.”",
+   "button “Post to a chat when a form is sent Your form calls a link; the message lands in your chat.”",
+   "button “Tell me when a machine goes offline Checks one of your machines every few minutes.”",
+   "button “Do the same thing on all my machines Run one script on each machine and see who succeeded.”",
+   "button “Open the full editor”"
+  ],
+  "start/start": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "heading “What should happen?”",
+   "button “When: choose a moment”",
+   "button “Then: choose what to do”",
+   "button “Back up a folder every night Zip a folder and keep the copy somewhere safe.”",
+   "button “Warn me when a disk is almost full Checks every machine you pick, once an hour.”",
+   "button “Tell me if my website goes down Opens your site every few minutes and posts to a chat if it fails.”",
+   "button “Post to a chat when a form is sent Your form calls a link; the message lands in your chat.”",
+   "button “Tell me when a machine goes offline Checks one of your machines every few minutes.”",
+   "button “Do the same thing on all my machines Run one script on each machine and see who succeeded.”",
+   "button “Open the full editor”"
+  ],
+  "states/failed": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "alert “Simulated failure”",
+   "dialog “Turn on alerts”",
+   "button “Not now”",
+   "button “Turn on”"
+  ],
+  "states/loading": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "dialog “Turn on alerts”",
+   "button “Not now”",
+   "button “Turn on”"
+  ],
+  "states/phone-runs": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Runs”",
+   "heading “Runs”",
+   "combobox “Automation”",
+   "combobox “Status”"
+  ],
+  "states/phone": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "heading “What should happen?”",
+   "button “When: choose a moment”",
+   "button “Then: choose what to do”",
+   "button “Back up a folder every night Zip a folder and keep the copy somewhere safe.”",
+   "button “Warn me when a disk is almost full Checks every machine you pick, once an hour.”",
+   "button “Tell me if my website goes down Opens your site every few minutes and posts to a chat if it fails.”",
+   "button “Post to a chat when a form is sent Your form calls a link; the message lands in your chat.”",
+   "button “Tell me when a machine goes offline Checks one of your machines every few minutes.”",
+   "button “Do the same thing on all my machines Run one script on each machine and see who succeeded.”",
+   "button “Open the full editor”"
+  ],
+  "tabs/connections-empty": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Connections”",
+   "heading “Connections”",
+   "button “Add server”"
+  ],
+  "tabs/credentials-empty": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Credentials”",
+   "heading “Credentials”",
+   "button “Add credential”"
+  ],
+  "tabs/runs-empty": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Runs”",
+   "heading “Runs”",
+   "combobox “Automation”",
+   "combobox “Status”"
+  ],
+  "picker/picked": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run…”",
+   "button “Save”",
+   "button “More”",
+   "radiogroup “Trigger”",
+   "radio “Manual”",
+   "radio “Schedule”",
+   "radio “Event”",
+   "radio “Webhook”",
+   "combobox “App”",
+   "combobox “Event”",
+   "button “Add a condition”",
+   "textbox “Step 1 name”",
+   "button “Run up to here: Say hi”",
+   "button “Expand step 1”",
+   "button “Step 1 menu”",
+   "textbox “Step 2 name”",
+   "button “Run up to here: Post it”",
+   "button “Collapse step 2”",
+   "button “Step 2 menu”",
+   "combobox “Method”",
+   "textbox “Request”",
+   "button “Insert a field”",
+   "button “Say hi › Output text. Change it”",
+   "button “Clear this value”",
+   "button “Add header”",
+   "button “Add parameter”",
+   "radiogroup “Body of step 2”",
+   "radio “None”",
+   "radio “JSON”",
+   "radio “Form”",
+   "radio “Text”",
+   "textbox “Expected status codes”",
+   "textbox “Timeout, seconds”",
+   "button “Options this machine · no condition · stop the run on error · no retries”",
+   "button “Add step”",
+   "button “Automation options if already running: skip · run timeout 1 h · on failure: nothing”",
+   "button “Simple view”"
+  ],
+  "picker/picker": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run…”",
+   "button “Save”",
+   "button “More”",
+   "radiogroup “Trigger”",
+   "radio “Manual”",
+   "radio “Schedule”",
+   "radio “Event”",
+   "radio “Webhook”",
+   "combobox “App”",
+   "combobox “Event”",
+   "button “Add a condition”",
+   "textbox “Step 1 name”",
+   "button “Run up to here: Say hi”",
+   "button “Expand step 1”",
+   "button “Step 1 menu”",
+   "textbox “Step 2 name”",
+   "button “Run up to here: Post it”",
+   "button “Collapse step 2”",
+   "button “Step 2 menu”",
+   "combobox “Method”",
+   "textbox “Request”",
+   "button “Insert a field”",
+   "dialog “Insert a field”",
+   "combobox “Search fields”",
+   "listbox “Fields”",
+   "option “Output text \"hi\\n\"”",
+   "option “stdout bytes 3”",
+   "button “Add header”",
+   "button “Add parameter”",
+   "radiogroup “Body of step 2”",
+   "radio “None”",
+   "radio “JSON”",
+   "radio “Form”",
+   "radio “Text”",
+   "textbox “Expected status codes”",
+   "textbox “Timeout, seconds”",
+   "button “Options this machine · no condition · stop the run on error · no retries”",
+   "button “Add step”",
+   "button “Automation options if already running: skip · run timeout 1 h · on failure: nothing”",
+   "button “Simple view”"
+  ],
+  "backup-recipe/backup-filled": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save”",
+   "button “More”",
+   "button “day”",
+   "button “2:00”",
+   "button “tmp”",
+   "button “/”",
+   "button “post to a chat if it fails”",
+   "button “127.0.0.1:9”",
+   "textbox “Step 1 name”",
+   "button “Open the full editor”"
+  ],
+  "backup-recipe/backup-two": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "heading “Automations”",
+   "button “New automation”",
+   "table “Automations”",
+   "row “Name Trigger Last run Next run On”",
+   "columnheader “Name”",
+   "columnheader “Trigger”",
+   "columnheader “Last run”",
+   "columnheader “Next run”",
+   "columnheader “On”",
+   "row “Back up tmp”",
+   "checkbox “Back up tmp is on”",
+   "button “More: Back up tmp”",
+   "row “Back up tmp: tell me it failed”",
+   "checkbox “Back up tmp: tell me it failed is on”",
+   "button “More: Back up tmp: tell me it failed”"
+  ],
+  "run-detail/run-detail": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Runs”",
+   "heading “Runs”",
+   "combobox “Automation”",
+   "combobox “Status”",
+   "table “Runs”",
+   "row “Status Automation Trigger Started Duration By”",
+   "row “Say hello, OK”",
+   "dialog “Run of Say hello”",
+   "button “Close”",
+   "button “Retry”",
+   "button “Show step 1”"
+  ],
+  "run-detail/runs-one": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Runs”",
+   "heading “Runs”",
+   "combobox “Automation”",
+   "combobox “Status”",
+   "table “Runs”",
+   "row “Status Automation Trigger Started Duration By”",
+   "row “Say hello, OK”"
+  ],
+  "trigger-problem/trigger-problem": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "heading “Automations”",
+   "button “New automation”",
+   "table “Automations”",
+   "row “Name Trigger Last run Next run On”",
+   "columnheader “Name”",
+   "columnheader “Trigger”",
+   "columnheader “Last run”",
+   "columnheader “Next run”",
+   "columnheader “On”",
+   "row “Watch 1”",
+   "checkbox “Watch 1 is on”",
+   "button “More: Watch 1”",
+   "row “Watch 10”",
+   "checkbox “Watch 10 is on”",
+   "button “More: Watch 10”",
+   "row “Watch 11”",
+   "checkbox “Watch 11 is on”",
+   "button “More: Watch 11”",
+   "row “Watch 12”",
+   "checkbox “Watch 12 is on”",
+   "button “More: Watch 12”",
+   "row “Watch 13”",
+   "checkbox “Watch 13 is on”",
+   "button “More: Watch 13”",
+   "row “Watch 14”",
+   "checkbox “Watch 14 is on”",
+   "button “More: Watch 14”",
+   "row “Watch 15”",
+   "checkbox “Watch 15 is on”",
+   "button “More: Watch 15”",
+   "row “Watch 16”",
+   "checkbox “Watch 16 is on”",
+   "button “More: Watch 16”",
+   "row “Watch 17”",
+   "checkbox “Watch 17 is on”",
+   "button “More: Watch 17”",
+   "row “Watch 2”",
+   "checkbox “Watch 2 is on”",
+   "button “More: Watch 2”",
+   "row “Watch 3”",
+   "checkbox “Watch 3 is on”",
+   "button “More: Watch 3”",
+   "row “Watch 4”",
+   "checkbox “Watch 4 is on”",
+   "button “More: Watch 4”",
+   "row “Watch 5”",
+   "checkbox “Watch 5 is on”",
+   "button “More: Watch 5”",
+   "row “Watch 6”",
+   "checkbox “Watch 6 is on”",
+   "button “More: Watch 6”",
+   "row “Watch 7”",
+   "checkbox “Watch 7 is on”",
+   "button “More: Watch 7”",
+   "row “Watch 8”",
+   "checkbox “Watch 8 is on”",
+   "button “More: Watch 8”",
+   "row “Watch 9”",
+   "checkbox “Watch 9 is on”",
+   "button “More: Watch 9”"
+  ],
+  "used-by/used-by-hover": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Credentials”",
+   "heading “Credentials”",
+   "button “Add credential”",
+   "table “Credentials”",
+   "row “Name Kind Note Used by Updated”",
+   "row “kmsecret Token made by the kit-move suite 1 automation Used by Uses the secret step s1 0 s”",
+   "tooltip “Used by Uses the secret step s1”",
+   "link “Uses the secret step s1”",
+   "button “More: kmsecret”"
+  ],
+  "credential/add-credential": [
+   "dialog “Add credential”",
+   "checkbox “Show details”",
+   "button “Close”",
+   "textbox “Name”",
+   "combobox “Kind”",
+   "textbox “Value”",
+   "button “Show the value”",
+   "textbox “Note”",
+   "button “Cancel”",
+   "button “Save”"
+  ],
+  "credential/credentials-one": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Credentials”",
+   "heading “Credentials”",
+   "button “Add credential”",
+   "table “Credentials”",
+   "row “Name Kind Note Used by Updated”",
+   "row “kmsecret Token made by the kit-move suite Not used 0 s”",
+   "button “More: kmsecret”"
+  ],
+  "views/simple": [
+   "link “All apps”",
+   "checkbox “Show details”",
+   "tablist “Automations”",
+   "tab “Automations”",
+   "tab “Runs”",
+   "tab “Credentials”",
+   "tab “Connections”",
+   "tabpanel “Automations”",
+   "button “Back to Automations”",
+   "textbox “Automation name”",
+   "checkbox “On”",
+   "button “Run”",
+   "button “Save”",
+   "button “More”",
+   "textbox “Step 1 name”",
+   "button “Run up to here: Device id”",
+   "button “Expand step 1”",
+   "button “Step 1 menu”",
+   "button “Add step”",
+   "button “Open the full editor”"
+  ]
+ },
+ "look": {
+  "editor/editor-details": {
+   "contrast": [
+    {
+     "text": "tovghp1a2bc7bc18dk0",
+     "where": "span.au-k.au-eid"
+    },
+    {
+     "text": "enabled",
+     "where": "span.au-k"
+    },
+    {
+     "text": "trigger",
+     "where": "span.au-k"
+    },
+    {
+     "text": "steps",
+     "where": "span.au-k"
+    },
+    {
+     "text": "s1",
+     "where": "span.au-k"
+    },
+    {
+     "text": "if already running: skip · run timeout 1 h · on failure: not",
+     "where": "span.au-opts-sum"
+    }
+   ],
+   "layout": []
+  },
+  "editor/editor": {
+   "contrast": [
+    {
+     "text": "if already running: skip · run timeout 1 h · on failure: not",
+     "where": "span.au-opts-sum"
+    }
+   ],
+   "layout": []
+  },
+  "list/after-run": {
+   "contrast": [
+    {
+     "text": "Off",
+     "where": "div.au-cell.au-c-next"
+    }
+   ],
+   "layout": []
+  },
+  "list/menu": {
+   "contrast": [
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "Off",
+     "where": "div.au-cell.au-c-next"
+    }
+   ],
+   "layout": []
+  },
+  "list/one": {
+   "contrast": [
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    }
+   ],
+   "layout": []
+  },
+  "add-step/add-step": {
+   "contrast": [
+    {
+     "text": "TELL SOMEONE",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "FILES",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "MY MACHINES",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "THE WEB",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "DECIDE",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "if already running: skip · run timeout 1 h · on failure: not",
+     "where": "span.au-opts-sum"
+    }
+   ],
+   "layout": [
+    {
+     "kind": "overlap",
+     "a": "Post to a chat Slack, Discord, Teams or any chat with a webhook address.",
+     "b": "Automation options if already running: skip · run timeout 1 h · on failure: nothing"
+    },
+    {
+     "kind": "overlap",
+     "a": "Post to a chat Slack, Discord, Teams or any chat with a webhook address.",
+     "b": "Simple view"
+    },
+    {
+     "kind": "overlap",
+     "a": "Zip a folder On this machine or another one.",
+     "b": "Automation options if already running: skip · run timeout 1 h · on failure: nothing"
+    },
+    {
+     "kind": "overlap",
+     "a": "List a folder Use the names of its files in the next steps.",
+     "b": "Simple view"
+    }
+   ]
+  },
+  "code-box/code-box": {
+   "contrast": [
+    {
+     "text": "no condition · stop the run on error · no retries",
+     "where": "span.au-opts-sum"
+    },
+    {
+     "text": "if already running: skip · run timeout 1 h · on failure: not",
+     "where": "span.au-opts-sum"
+    }
+   ],
+   "layout": [
+    {
+     "kind": "overlap",
+     "a": "Script",
+     "b": "Insert a field"
+    },
+    {
+     "kind": "overlap",
+     "a": "Working folder",
+     "b": "Insert a field"
+    }
+   ]
+  },
+  "machine-offline/offline-no-machines": {
+   "contrast": [
+    {
+     "text": "·",
+     "where": "span.au-sep"
+    },
+    {
+     "text": "·",
+     "where": "span.au-sep"
+    }
+   ],
+   "layout": []
+  },
+  "recipe/recipe-website": {
+   "contrast": [
+    {
+     "text": "·",
+     "where": "span.au-sep"
+    },
+    {
+     "text": "·",
+     "where": "span.au-sep"
+    }
+   ],
+   "layout": []
+  },
+  "rename-key/rename-refused": {
+   "contrast": [
+    {
+     "text": "this machine · no condition · stop the run on error · no ret",
+     "where": "span.au-opts-sum"
+    },
+    {
+     "text": "if already running: skip · run timeout 1 h · on failure: not",
+     "where": "span.au-opts-sum"
+    }
+   ],
+   "layout": [
+    {
+     "kind": "overlap",
+     "a": "Request",
+     "b": "Insert a field"
+    },
+    {
+     "kind": "overlap",
+     "a": "Header value",
+     "b": "Insert a field"
+    },
+    {
+     "kind": "overlap",
+     "a": "Header_2 value",
+     "b": "Insert a field"
+    }
+   ]
+  },
+  "sentence/goals": {
+   "contrast": [
+    {
+     "text": "TELL SOMEONE",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "FILES",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "MY MACHINES",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "THE WEB",
+     "where": "div.au-goallbl"
+    },
+    {
+     "text": "DECIDE",
+     "where": "div.au-goallbl"
+    }
+   ],
+   "layout": []
+  },
+  "sentence/moments": {
+   "contrast": [
+    {
+     "text": "A MOMENT",
+     "where": "div.au-goallbl"
+    }
+   ],
+   "layout": []
+  },
+  "states/failed": {
+   "contrast": [
+    {
+     "text": "Turn on",
+     "where": "button.nba-btn.nba-primary"
+    }
+   ],
+   "layout": []
+  },
+  "states/loading": {
+   "contrast": [
+    {
+     "text": "Turn on",
+     "where": "button.nba-btn.nba-primary"
+    }
+   ],
+   "layout": []
+  },
+  "picker/picked": {
+   "contrast": [
+    {
+     "text": "this machine · no condition · stop the run on error · no ret",
+     "where": "span.au-opts-sum"
+    },
+    {
+     "text": "if already running: skip · run timeout 1 h · on failure: not",
+     "where": "span.au-opts-sum"
+    }
+   ],
+   "layout": [
+    {
+     "kind": "overlap",
+     "a": "Automations",
+     "b": "Add a condition"
+    },
+    {
+     "kind": "overlap",
+     "a": "Runs",
+     "b": "Add a condition"
+    },
+    {
+     "kind": "overlap",
+     "a": "Request",
+     "b": "Insert a field"
+    },
+    {
+     "kind": "overlap",
+     "a": "Request",
+     "b": "Say hi › Output text. Change it"
+    },
+    {
+     "kind": "overlap",
+     "a": "Request",
+     "b": "Clear this value"
+    }
+   ]
+  },
+  "picker/picker": {
+   "contrast": [
+    {
+     "text": "this machine · no condition · stop the run on error · no ret",
+     "where": "span.au-opts-sum"
+    },
+    {
+     "text": "if already running: skip · run timeout 1 h · on failure: not",
+     "where": "span.au-opts-sum"
+    }
+   ],
+   "layout": [
+    {
+     "kind": "overlap",
+     "a": "Automations",
+     "b": "App"
+    },
+    {
+     "kind": "overlap",
+     "a": "Runs",
+     "b": "App"
+    },
+    {
+     "kind": "overlap",
+     "a": "Credentials",
+     "b": "Event"
+    },
+    {
+     "kind": "overlap",
+     "a": "Connections",
+     "b": "Event"
+    },
+    {
+     "kind": "overlap",
+     "a": "Request",
+     "b": "Insert a field"
+    },
+    {
+     "kind": "overlap",
+     "a": "Search fields",
+     "b": "Add parameter"
+    }
+   ]
+  },
+  "backup-recipe/backup-filled": {
+   "contrast": [
+    {
+     "text": "·",
+     "where": "span.au-sep"
+    },
+    {
+     "text": "·",
+     "where": "span.au-sep"
+    }
+   ],
+   "layout": []
+  },
+  "backup-recipe/backup-two": {
+   "contrast": [
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    }
+   ],
+   "layout": []
+  },
+  "run-detail/run-detail": {
+   "contrast": [],
+   "layout": [
+    {
+     "kind": "overlap",
+     "a": "Show details",
+     "b": "Retry"
+    }
+   ]
+  },
+  "trigger-problem/trigger-problem": {
+   "contrast": [
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    },
+    {
+     "text": "Never run",
+     "where": "div.au-cell.au-c-last"
+    },
+    {
+     "text": "—",
+     "where": "div.au-cell.au-c-next"
+    }
+   ],
+   "layout": [
+    {
+     "kind": "cut-off",
+     "text": "At most 16 different app events can be watched at once; not ",
+     "where": "div.au-sub.au-ell"
+    }
+   ]
+  },
+  "credential/add-credential": {
+   "contrast": [],
+   "layout": [
+    {
+     "kind": "overlap",
+     "a": "Value",
+     "b": "Show the value"
+    }
+   ]
+  },
+  "credential/credentials-one": {
+   "contrast": [
+    {
+     "text": "Not used",
+     "where": "span.au-used.au-zero"
+    }
+   ],
+   "layout": []
+  }
+ },
+ "app_source": "the automations-tests checkout (1ea45c0270)"
+}

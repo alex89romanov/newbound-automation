@@ -5,14 +5,12 @@ let kind = match &trigger_kind {
 };
 let mut trigger = DataObject::new();
 trigger.put_string("kind", &kind);
-match &trigger_data {
-    Data::DObject(r) => trigger.put_object("data", DataObject::get(*r).deep_copy()),
-    Data::DString(s) if !s.is_empty() => match DataObject::try_from_string(s) {
-        Ok(o) => trigger.put_object("data", o),
-        Err(_) => return reply_err("trigger_data must be a JSON object."),
-    },
-    Data::DNull | Data::DString(_) => trigger.put_object("data", DataObject::new()),
-    _ => return reply_err("trigger_data must be a JSON object."),
+// object_param refuses JSON that isn't an object ("[1,2]") before ndata's
+// parser sees it: the parser panics on it.
+match crate::automations::automations::run::object_param(&trigger_data, "trigger_data") {
+    Ok(Some(o)) => trigger.put_object("data", o),
+    Ok(None) => trigger.put_object("data", DataObject::new()),
+    Err(e) => return reply_err(&e),
 }
 let who = match &by {
     Data::DString(s) if !s.is_empty() => s.clone(),

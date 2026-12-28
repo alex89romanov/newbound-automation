@@ -1,0 +1,2112 @@
+{
+ "app": "automations",
+ "root": "automations.automations",
+ "follow": [],
+ "sources": {
+  "guide": "docs/guide.md",
+  "how": "docs/how-it-works.md",
+  "parity": "design parity list automations.md"
+ },
+ "features": [
+  {
+   "id": "AUTO-01",
+   "text": "The **Automations** tab lists every automation with a sentence saying what it does, its **Trigger**, **Last run**, **Next run** and an **On** switch.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/records.rs::r01_save_list_get",
+     "automations/tests/beginner.rs::b04_describe_and_the_list_say_the_same_sentence",
+     "browser: automations.mjs › list"
+    ],
+    "note": "r01, b04; K `list`"
+   },
+   "code": [
+    "automations.automations command app.read(lib,id)",
+    "automations.automations element a.navbar-tab “Automations”",
+    "automations.automations handler click (row)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-02",
+   "text": "The **On** switch turns an automation on or off at once. When it's off, its schedule, event and webhook don't start runs.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/records.rs::r04_set_enabled",
+     "automations/tests/triggers.rs::t11_disable_disarms_every_trigger",
+     "browser: automations.mjs › list"
+    ],
+    "note": "r04, t11; K `list`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-03",
+   "text": "⋮ → **Run** starts a run at once, even when the automation is off, and offers **Open** to show it. For a webhook or event trigger, **Run…** asks for an example message first.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t01_run_now_is_manual_with_the_given_data",
+     "automations/tests/beginner.rs::b01_run_up_to_here_runs_up_to_its_step_and_says_so",
+     "browser: automations.mjs › list"
+    ],
+    "note": "t01, b01; K `list`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-04",
+   "text": "**Duplicate** makes a copy named \"*name* (copy)\", turned off.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/records.rs::r05_duplicate",
+     "browser: automations.mjs › list"
+    ],
+    "note": "r05; K `list`"
+   },
+   "code": [
+    "automations.automations message Duplicated as "
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-05",
+   "text": "**Delete…** asks first, then deletes the automation and its run history.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/records.rs::r06_delete_keeps_runs_unless_asked",
+     "browser: automations.mjs › list"
+    ],
+    "note": "r06; K `list` (stops at the question)"
+   },
+   "code": [
+    "automations.automations handler click (el)",
+    "automations.automations message Deleted "
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-06",
+   "text": "When Automations can't use an automation's trigger, the row shows the reason in red under the name.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t12_a_trigger_that_cant_be_armed_says_why_in_the_list",
+     "browser: automations.mjs › trigger-problem"
+    ],
+    "note": "t12; K `trigger-problem`",
+    "why": "partly: the 17th trigger's reason is right; around it, saving another automation shows the reason on that one too, the reason stays after the 17th gets a slot, and a delete doesn't free a slot (triggers.rs t13 to t15, ignored until fixed)"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-07",
+   "text": "**New automation** opens **What should happen?**, a sentence where you choose a moment and something to do. The result opens in the simple view.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "N01 (by hand)",
+     "N02 (by hand)",
+     "browser: automations.mjs › start",
+     "browser: automations.mjs › sentence"
+    ],
+    "note": "N01, N02; K `start`, `sentence`"
+   },
+   "code": [
+    "automations.automations handler keydown (body)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-08",
+   "text": "Six recipes open as sentences with blanks. **Save** and **Run** wait until every blank is filled.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "N03 (by hand)",
+     "browser: automations.mjs › start",
+     "browser: automations.mjs › recipe",
+     "browser: automations.mjs › backup-recipe"
+    ],
+    "note": "N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05)"
+   },
+   "code": [
+    "automations.automations message Fill in the blanks first.",
+    "automations.automations message Paste the address your chat gave you. It starts with https://"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-09",
+   "text": "The backup recipe with \"post to a chat if it fails\" also saves a second automation that posts the failure, and starts it when the backup fails.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/beginner.rs::b05_backup_recipe_posts_its_failure_to_the_chat",
+     "N03 (by hand)",
+     "browser: automations.mjs › backup-recipe"
+    ],
+    "note": "b05, N03; K `backup-recipe`"
+   },
+   "code": [
+    "automations.automations message Couldn’t save the failure message: "
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-10",
+   "text": "The folder browser starts at **Places** and leaves out hidden folders. A folder this machine doesn't allow says so.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/actions.rs::a01_browse_lists_a_folder_and_the_places",
+     "N04 (by hand)"
+    ],
+    "note": "a01, N04"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-11",
+   "text": "With no other machine connected, **Tell me when a machine goes offline** says \"No other machines yet. Connect one in the Peers app first.\" and can't be saved.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "N03 (by hand)",
+     "browser: automations.mjs › machine-offline"
+    ],
+    "note": "N03; K `machine-offline`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-12",
+   "text": "**Open the full editor** and **Simple view** switch views, and each automation remembers its view in this browser.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "N01 (by hand)",
+     "browser: automations.mjs › views"
+    ],
+    "note": "N01; K `views`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-13",
+   "text": "The editor shows the same sentence as the list, and updates it as you edit.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/beginner.rs::b04_describe_and_the_list_say_the_same_sentence",
+     "N08 (by hand)",
+     "browser: automations.mjs › editor"
+    ],
+    "note": "b04, N08; K `editor` (the sentence is not compared)"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-14",
+   "text": "**Add step** groups steps by goal and offers **Build your own:** **Command**, **Script**, **HTTP request** and **MCP tool**. A step that can't be used here is gray and says why.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "N09 (by hand)",
+     "browser: automations.mjs › add-step"
+    ],
+    "note": "N09; K `add-step`"
+   },
+   "code": [
+    "automations.automations handler keydown (body)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-15",
+   "text": "A step's **Options** set its **Machine**, **Retries** (waiting 2, 4, 8… seconds between tries), **Timeout, seconds**, **Only if** and **May fail without stopping the run**.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::e07_retries_with_backoff",
+     "automations/tests/engine.rs::e06_a_step_timeout_fails_the_step_without_stalling_the_run",
+     "automations/tests/engine.rs::e03_continue_on_error_runs_the_rest_but_the_run_still_failed"
+    ],
+    "note": "e07, e06, e03"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-16",
+   "text": "The **{ }** picker inserts a reference to trigger data, an earlier step's output, the run or a credential, and shows the last value of each.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "N06 (by hand)",
+     "browser: automations.mjs › picker"
+    ],
+    "note": "N06; K `picker` (✕ is not checked)"
+   },
+   "code": [
+    "automations.automations handler blur (input)",
+    "automations.automations handler input (search)",
+    "automations.automations handler keydown (input)",
+    "automations.automations handler keydown (search)",
+    "automations.automations handler mousedown (document)",
+    "automations.automations shortcut ctrl+meta+ "
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-17",
+   "text": "**Save** checks the whole automation. Problems appear in a box at the top and on each step, with a link to the step.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::bad_templates_and_missing_commands_are_refused_at_save",
+     "automations/tests/records.rs::r03_an_unknown_step_kind_is_refused_naming_the_step"
+    ],
+    "note": "`bad_templates_and_missing_commands_are_refused_at_save`, r03"
+   },
+   "code": [
+    "automations.automations handler input input",
+    "automations.automations message Fix the problems, then run it again.",
+    "automations.automations message Fix the problems, then try again.",
+    "automations.automations message Saved."
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-18",
+   "text": "Leaving an editor with unsaved changes asks **Leave without saving?**",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › editor"
+    ],
+    "note": "K `editor`"
+   },
+   "code": [
+    "automations.automations handler beforeunload (window)",
+    "automations.automations handler click (el)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-19",
+   "text": "**Show details** adds explanations and technical names, and **Why**, **Last run** and **Saved as** under each step field. Credentials appear there as `••••(name)`.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "N07 (by hand)",
+     "browser: automations.mjs › editor"
+    ],
+    "note": "N07; K `editor` (only that the switch stays on)"
+   },
+   "code": [
+    "automations.automations element input.au-details-in “Show details”",
+    "automations.automations handler change .titlebar .au-details-in",
+    "automations.automations timer setTimeout 3000 in loadLastRunSoon"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-20",
+   "text": "A **Schedule** repeats every *n* minutes, hours, days or weeks (days and weeks at a time of day), or follows a cron line, in this device's local time. **Next** shows the next three times.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t02_a_schedule_fires_and_rearms",
+     "store test: engine.test_schedule"
+    ],
+    "note": "t02, `engine.test_schedule`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-21",
+   "text": "An **Event** trigger starts a run when the chosen app fires the chosen event, and **Only when** limits it to events whose data matches.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t04_event_triggers_match_their_data",
+     "automations/tests/qa_scenarios.rs::q3_an_event_with_match_starts_only_matching_runs"
+    ],
+    "note": "t04, q3"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-22",
+   "text": "A **Webhook** trigger gives a URL and a token. The token is shown once, after you save. **Regenerate token** replaces it.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/records.rs::r08_webhook_token_is_returned_once_and_only_its_hash_is_kept"
+    ],
+    "note": "r08"
+   },
+   "code": [
+    "automations.automations message Copied ",
+    "automations.automations message Copied."
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-23",
+   "text": "A webhook call with a wrong token, an unknown id, a method that isn't allowed, or to an automation that is off gets the same \"Not found\" answer. A body over 1 MB is refused.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t05_webhook_token_checks_answer_one_404",
+     "automations/tests/triggers.rs::t06_webhook_bodies",
+     "automations/tests/qa_security.rs::s5_webhook_refusals_are_identical_and_not_usefully_timed"
+    ],
+    "note": "t05, t06, s5"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-24",
+   "text": "A **Command** step runs any command on this device, chosen from a searchable list, with a form for its parameters. It runs with the permissions of the person who last saved the automation.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::e01_two_command_steps_pass_a_value_along",
+     "automations/tests/engine.rs::e05_a_run_has_only_its_owners_permissions"
+    ],
+    "note": "e01, e05"
+   },
+   "code": [
+    "automations.automations command app.read(lib,id)",
+    "automations.automations handler blur (input)",
+    "automations.automations handler focus (input)",
+    "automations.automations handler input (input)",
+    "automations.automations handler input input",
+    "automations.automations handler keydown (.onkeydown)",
+    "automations.automations handler mousedown (document)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-25",
+   "text": "A **Script** step runs a shell or Python script on the machine you choose, with the shells that machine has, a working folder, a timeout and environment variables.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/scripts.rs::x01_exit_code_and_both_streams",
+     "automations/tests/scripts.rs::x04_timeout_kills_the_whole_tree",
+     "automations/tests/scripts.rs::x08_env_arrives_and_secrets_are_masked_everywhere"
+    ],
+    "note": "x01, x04, x08"
+   },
+   "code": [
+    "automations.automations handler input (ta)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-26",
+   "text": "An **HTTP request** step sends GET, POST, PUT, PATCH, DELETE or HEAD with headers, query and a JSON, form or text body. It fails on a status outside 200 to 299, or outside the **Expected status codes** you list.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/http.rs::h01_get_status_headers_and_json",
+     "automations/tests/http.rs::h02_bodies_arrive_as_sent",
+     "automations/tests/http.rs::h06_expect_decides_ok"
+    ],
+    "note": "h01, h02, h06"
+   },
+   "code": [
+    "automations.automations handler keydown (s)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-27",
+   "text": "An **MCP tool** step calls a tool on a server from **Connections**, with a form built from the tool's own description. If the tool changes, the step fails until you check it and save again.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/integration.rs::i03_mcp_steps_and_a_changed_fingerprint",
+     "automations/tests/qa_scenarios.rs::q4_mcp_step_then_a_changed_tool_is_refused_until_saved_again"
+    ],
+    "note": "i03, q4"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-28",
+   "text": "**Only continue if…** stops the run, as OK, when its value is false, 0, null, empty or \"false\".",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::e04_a_false_condition_stops_the_run_as_ok",
+     "automations/tests/actions.rs::a06_a_condition_can_use_down"
+    ],
+    "note": "e04, a06"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-29",
+   "text": "Ready-made steps zip a folder, list a folder, check disk space, check whether a machine is online and check a website. Each answers both ways (for example **Is up** and **Is down**), so a condition can test either.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/actions.rs::a01_browse_lists_a_folder_and_the_places",
+     "automations/tests/actions.rs::a02_disks_answer_both_ways_and_add_up",
+     "automations/tests/actions.rs::a03_check_site_says_up_and_down",
+     "automations/tests/actions.rs::a04_zip_writes_a_new_file_and_refuses_the_rest",
+     "automations/tests/actions.rs::a05_an_unknown_machine_is_a_sentence",
+     "store test: actions.test_actions"
+    ],
+    "note": "a01–a05, `actions.test_actions`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-30",
+   "text": "A step can run on another machine. Its credentials go there only for that step, over the encrypted peer link.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/peers.rs::p01_p02_p03_steps_on_another_peer",
+     "automations/tests/qa_peers.rs::q2_webhook_on_a_runs_a_script_on_b_then_b_goes_away"
+    ],
+    "note": "p01–p03, q2"
+   },
+   "code": [
+    "automations.automations link ../peer/remote/"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-31",
+   "text": "**Run up to here** runs the steps up to that one, for real, and shows the result in the step, with **Use**, **Simple**, **Raw** and **Open the run**.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/beginner.rs::b01_run_up_to_here_runs_up_to_its_step_and_says_so",
+     "automations/tests/aut1.rs::u02_run_up_to_here_stops_after_the_step_and_says_so",
+     "N05 (by hand)"
+    ],
+    "note": "b01, u02, N05"
+   },
+   "code": [
+    "automations.automations message Fix the problems, then try again.",
+    "automations.automations timer setTimeout 400 in pollTry"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-32",
+   "text": "**Run** saves, asks for an example message for webhook and event triggers (**Run…**), runs every step for real, and opens the run labeled **run** or **run · example**.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/aut1.rs::u01_run_with_an_example_starts_like_the_real_trigger",
+     "automations/tests/aut1.rs::u06_the_old_names_still_work_for_one_version"
+    ],
+    "note": "u01, u06"
+   },
+   "code": [
+    "automations.automations handler click (el)",
+    "automations.automations message Fix the problems, then run it again."
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-33",
+   "text": "If a run starts while the last one is still going, it's skipped, or queued when you choose **Queue it (at most 10)**.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t08_concurrency_skip_and_queue"
+    ],
+    "note": "t08"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-34",
+   "text": "**On failure, start** runs another automation when this one fails, with the failed run, the automation and the error as its data. A chain of these stops after 3.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t10_on_failure_and_its_loop_guard"
+    ],
+    "note": "t10"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-35",
+   "text": "A failed run raises a Newbound alert \"*name* failed\" with a link to the run. Runs started from the editor (**Run**, **Run up to here**) don't: you're watching them.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::e11_a_failed_run_raises_an_alert_but_a_watched_run_does_not",
+     "automations/tests/aut1.rs::u03_a_watched_run_neither_alerts_nor_starts_on_failure_and_a_list_run_does_both"
+    ],
+    "note": "e11, u03"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-36",
+   "text": "If Newbound stops during a run, the next start marks the run failed (\"Newbound stopped during this run.\") and stops the scripts it left running, when it can tell for certain they are its own.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t07_restart_rearms_and_fails_interrupted_runs",
+     "automations/tests/qa_scenarios.rs::q6_restart_during_a_long_script_fails_the_run_and_rearms"
+    ],
+    "note": "t07, q6"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-37",
+   "text": "**Runs** lists every run, newest first, 50 at a time, with filters by automation and status, and updates live.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::e09_paging_and_prune",
+     "browser: automations.mjs › tabs",
+     "browser: automations.mjs › list",
+     "browser: automations.mjs › run-detail"
+    ],
+    "note": "e09; K `tabs`, `list`, `run-detail`"
+   },
+   "code": [
+    "automations.automations element a.navbar-tab “Runs”",
+    "automations.automations handler click (row)",
+    "automations.automations timer setInterval 1000 in pumpSubs"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-38",
+   "text": "A run shows each step's input, output and error, a script's live output while it runs, and its **Full log**.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/scripts.rs::x05_big_output_no_deadlock_head_tail_and_log",
+     "browser: automations.mjs › run-detail"
+    ],
+    "note": "x05; K `run-detail`"
+   },
+   "code": [
+    "automations.automations handler keydown (s)",
+    "automations.automations message Copied. Paste it into a later step, or pick “",
+    "automations.automations timer setInterval 1000 in onStepOutput",
+    "automations.automations timer setInterval 1000 in pumpSubs"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-39",
+   "text": "**Cancel** stops a run after the current step, or a running script at once with everything it started.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/triggers.rs::t09_cancel_stops_after_the_current_step",
+     "automations/tests/integration.rs::i02_cancel_during_a_script_step_kills_its_process_group"
+    ],
+    "note": "t09, i02"
+   },
+   "code": [
+    "automations.automations message Cancelling after the current step."
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-40",
+   "text": "**Retry** starts a new run with the same trigger data, linked to the old one.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::e10_retry_links_the_new_run"
+    ],
+    "note": "e10"
+   },
+   "code": [
+    "automations.automations message Retrying "
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-41",
+   "text": "The newest 200 runs of each automation are kept.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/engine.rs::e09_paging_and_prune"
+    ],
+    "note": "e09"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-42",
+   "text": "**Add credential** saves a secret encrypted on this device. Automations never shows the value again. **Replace value** sets a new one.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/vault.rs::v01_set_and_list_never_show_the_value",
+     "automations/tests/vault.rs::v02_resolve_and_name_binding",
+     "automations/tests/vault.rs::v05_names_and_values_are_checked",
+     "browser: automations.mjs › tabs",
+     "browser: automations.mjs › credential"
+    ],
+    "note": "v01, v02, v05; K `tabs`, `credential`"
+   },
+   "code": [
+    "automations.automations element a.navbar-tab “Credentials”",
+    "automations.automations handler input (nameIn)",
+    "automations.automations timer setTimeout 350 in doDelete"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-43",
+   "text": "A credential's value is masked as `••••(name)` in every run, log and live output, and **Used by** lists what uses it. Deleting one that is in use asks twice.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/integration.rs::i01_a_secret_reaches_the_script_and_the_server_and_nothing_else",
+     "automations/tests/qa_security.rs::s3_a_secret_used_every_way_appears_nowhere",
+     "automations/tests/qa_security.rs::s3_repo_history_never_held_instance_state",
+     "automations/tests/vault.rs::v06_delete_refuses_a_secret_in_use_unless_forced"
+    ],
+    "note": "i01, s3, v06"
+   },
+   "code": [
+    "automations.automations timer setTimeout 350 in doDelete"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-44",
+   "text": "**Connections** adds MCP servers, remote (with no sign-in, a token, a header or OAuth) or a local program, and lists each server's status and tools.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/mcp.rs::m01_stdio_server_connects_and_lists_tools",
+     "automations/tests/mcp.rs::m02_streamable_http_server",
+     "automations/tests/mcp.rs::m12_oauth_sign_in_stores_tokens_and_refreshes",
+     "automations/tests/mcp.rs::m12_an_expired_state_does_nothing",
+     "browser: automations.mjs › tabs"
+    ],
+    "note": "m01, m02, m12; K `tabs` (the empty tab only)"
+   },
+   "code": [
+    "automations.automations element a.navbar-tab “Connections”",
+    "automations.automations handler focus (window)",
+    "automations.automations handler keydown (s)",
+    "automations.automations message Connected to ",
+    "automations.automations message Connecting to ",
+    "automations.automations message Finish signing in on the page that opened, then come back here.",
+    "automations.automations message Removed ",
+    "automations.automations message The server gave no sign-in page."
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-45",
+   "text": "Only admins can use Automations. Anyone else is sent to the sign-in page.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "automations/tests/qa_security.rs::s1_only_the_two_entry_points_are_anonymous_and_every_other_command_is_admin_only",
+     "automations/tests/records.rs::r07_every_command_is_admin_only",
+     "browser: automations.mjs › signed-out",
+     "browser: automations.mjs › non-admin"
+    ],
+    "note": "s1, r07; K `signed-out`, `non-admin` (the non-admin task only records where it lands)"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-L01",
+   "text": "Each tab and the editor open from an address: #runs, #credentials, #connections, #new, #edit/<id>; Back and Forward move between them.",
+   "sources": [
+    "code"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › start",
+     "browser: automations.mjs › tabs"
+    ],
+    "note": ""
+   },
+   "code": [
+    "automations.automations element a.navbar-tab “Automations”",
+    "automations.automations element a.navbar-tab “Connections”",
+    "automations.automations element a.navbar-tab “Credentials”",
+    "automations.automations element a.navbar-tab “Runs”",
+    "automations.automations handler click .navbar-tab",
+    "automations.automations handler hashchange (window)",
+    "automations.automations route #hash"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-L02",
+   "text": "Keyboard: a row opens with Enter or Space; ⋮ menus move with the arrow keys; Escape closes the open picker, menu or run panel; Ctrl/⌘+Space opens the { } picker from a field.",
+   "sources": [
+    "code"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › keyboard"
+    ],
+    "note": ""
+   },
+   "code": [
+    "automations.automations handler click (row)",
+    "automations.automations handler keydown (.onkeydown)",
+    "automations.automations handler keydown (body)",
+    "automations.automations handler keydown (document)",
+    "automations.automations handler keydown (el)",
+    "automations.automations handler keydown (input)",
+    "automations.automations handler keydown (row)",
+    "automations.automations handler keydown [data-step=\"",
+    "automations.automations shortcut  ",
+    "automations.automations shortcut ArrowDown",
+    "automations.automations shortcut ArrowLeft",
+    "automations.automations shortcut ArrowRight",
+    "automations.automations shortcut ArrowUp",
+    "automations.automations shortcut Enter",
+    "automations.automations shortcut Escape",
+    "automations.automations shortcut Tab",
+    "automations.automations shortcut ctrl+meta+ "
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-L03",
+   "text": "Short confirmations appear as a snackbar: Saved., Copied., Duplicated as …, Deleted …, Removed …, Retrying …, Cancelling after the current step., and the save and run problems (Fix the problems, then …).",
+   "sources": [
+    "code"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › list"
+    ],
+    "note": ""
+   },
+   "code": [
+    "automations.automations message Cancelling after the current step.",
+    "automations.automations message Copied ",
+    "automations.automations message Copied.",
+    "automations.automations message Copied. Paste it into a later step, or pick “",
+    "automations.automations message Deleted ",
+    "automations.automations message Duplicated as ",
+    "automations.automations message Removed ",
+    "automations.automations message Retrying ",
+    "automations.automations message Saved."
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-L04",
+   "text": "A credential's \"Used by\" chip opens a list of the automations and connections that use it, on hover or keyboard focus; Escape closes it.",
+   "sources": [
+    "code"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › used-by"
+    ],
+    "note": ""
+   },
+   "code": [
+    "automations.automations handler focus (chip)",
+    "automations.automations handler focusout (cell)",
+    "automations.automations handler keydown (chip)",
+    "automations.automations handler mouseenter (cell)",
+    "automations.automations handler mouseleave (cell)",
+    "automations.automations timer setTimeout 120 in hide"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-L05",
+   "text": "Tab in a script box inserts two spaces instead of leaving the box; script boxes grow with their text.",
+   "sources": [
+    "code"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › code-box"
+    ],
+    "note": ""
+   },
+   "code": [
+    "automations.automations handler input (ta)",
+    "automations.automations handler keydown (ta)",
+    "automations.automations shortcut alt+ctrl+meta+shift+Tab"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-L06",
+   "text": "Renaming a key in a name → value list (environment, headers, query, match) refuses a name that's already there.",
+   "sources": [
+    "code"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › rename-key"
+    ],
+    "note": ""
+   },
+   "code": [
+    "automations.automations handler change (nameIn)",
+    "automations.automations message There is already a "
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-L07",
+   "text": "The Show details switch is remembered in this browser.",
+   "sources": [
+    "code"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › editor"
+    ],
+    "note": ""
+   },
+   "code": [
+    "automations.automations element input.au-details-in “Show details”",
+    "automations.automations handler change .titlebar .au-details-in"
+   ],
+   "parity": []
+  }
+ ],
+ "parity_rows": [
+  {
+   "feature": "Header: tabs, New automation, search with `/` (Alex 7 B), Show details, settings, help, bell",
+   "where": "header",
+   "section": "All"
+  },
+  {
+   "feature": "Heading with a count",
+   "where": "All",
+   "section": "All"
+  },
+  {
+   "feature": "Table: name and its sentence, trigger, last run, next run, on/off, menu",
+   "where": "All (the switch column is \"Active\", guide v1.12)",
+   "section": "All"
+  },
+  {
+   "feature": "Sentence that says what it does; the same words in the list and the editor",
+   "where": "`sentence()`",
+   "section": "All"
+  },
+  {
+   "feature": "\"OK / Failed / Running / Skipped / Queued / Cancelled / Never run\" with how long ago; \"Off\" or \"—\" when nothing is next",
+   "where": "All",
+   "section": "All"
+  },
+  {
+   "feature": "Red reason under the name when its trigger can't work",
+   "where": "save a cron line that never comes, like `0 0 31 2 *`",
+   "section": "All"
+  },
+  {
+   "feature": "Switch turns it on or off at once",
+   "where": "All",
+   "section": "All"
+  },
+  {
+   "feature": "Menu: Run (Run… for event and webhook), Edit, Duplicate, Delete automation…",
+   "where": "⋮ on the row",
+   "section": "All"
+  },
+  {
+   "feature": "Duplicate makes \"name (copy)\", off",
+   "where": "⋮",
+   "section": "All"
+  },
+  {
+   "feature": "Delete by typing the name, in the row, with the number of runs",
+   "where": "⋮",
+   "section": "All"
+  },
+  {
+   "feature": "\"Started …\" with Open",
+   "where": "after Run in the list",
+   "section": "All"
+  },
+  {
+   "feature": "First run: the start page with \"No automations yet\"",
+   "where": "delete them all, or settings, \"On the first day\"",
+   "section": "All"
+  },
+  {
+   "feature": "Loading, and the list that didn't load",
+   "where": "settings, \"Show this app as\"",
+   "section": "All"
+  },
+  {
+   "feature": "\"When [choose a moment], then [choose what to do]\"",
+   "where": "New",
+   "section": "New automation"
+  },
+  {
+   "feature": "4 moments with a line each",
+   "where": "At a time I choose, When I press a button, When something happens in Newbound, When another program calls a web address",
+   "section": "New automation"
+  },
+  {
+   "feature": "10 actions in 5 groups",
+   "where": "Post to a chat · Zip a folder, List a folder · Check disk space, Is a machine online?, Run a script · Check a website, Call a web address, Use a connected app · Only continue if…",
+   "section": "New automation"
+  },
+  {
+   "feature": "Build your own",
+   "where": "Command, Script, HTTP request, MCP tool; the ones that can't be used say why (first day)",
+   "section": "New automation"
+  },
+  {
+   "feature": "6 recipes, three across, with icons; what each uses with Show details on",
+   "where": "New",
+   "section": "New automation"
+  },
+  {
+   "feature": "Open the full editor",
+   "where": "New",
+   "section": "New automation"
+  },
+  {
+   "feature": "Sentence with blanks and what's filled in; opens the next open blank by itself",
+   "where": "every recipe",
+   "section": "A recipe"
+  },
+  {
+   "feature": "Blanks",
+   "where": "how often, time, folder, where, what if it fails, chat, machines (tick), one machine, how full, address, message, script",
+   "section": "A recipe"
+  },
+  {
+   "feature": "Folder browser",
+   "where": "Places, search in the folder, path, Up, files here, Use this folder, a folder that isn't allowed (`/root`), a different last button for a file",
+   "section": "A recipe"
+  },
+  {
+   "feature": "Chat",
+   "where": "paste the webhook address, or a saved credential",
+   "section": "A recipe"
+  },
+  {
+   "feature": "\"N blanks left\" / \"Ready to save\", next three times",
+   "where": "under the sentence",
+   "section": "A recipe"
+  },
+  {
+   "feature": "\"Fill in the blanks first\"",
+   "where": "Save is off until then, Run says it",
+   "section": "A recipe"
+  },
+  {
+   "feature": "What this makes (the steps), Open the full editor",
+   "where": "below",
+   "section": "A recipe"
+  },
+  {
+   "feature": "Backup with \"post to a chat if it fails\" also saves \"…: tell me it failed\" and starts it on failure",
+   "where": "said before saving, then in All",
+   "section": "A recipe"
+  },
+  {
+   "feature": "\"No other machines yet. Connect one in the Peers app first.\"",
+   "where": "first day",
+   "section": "A recipe"
+  },
+  {
+   "feature": "Name, Active, Run, ⋮ with Duplicate and Delete (Alex 3 B), Save",
+   "where": "top",
+   "section": "Editor"
+  },
+  {
+   "feature": "Simple view and full editor, remembered per automation",
+   "where": "link at the bottom",
+   "section": "Editor"
+  },
+  {
+   "feature": "Leaving with changes",
+   "where": "banner with Keep editing and Discard changes (Alex 6 A), also on ⌂",
+   "section": "Editor"
+  },
+  {
+   "feature": "Problems when saving",
+   "where": "list with links to the steps, and on each step",
+   "section": "Editor"
+  },
+  {
+   "feature": "Event",
+   "where": "app, event, Another app… (type both), Only when with rows",
+   "section": "Editor"
+  },
+  {
+   "feature": "Webhook",
+   "where": "address and Copy, token shown once, Make a new token (asks), Also accept GET, who can reach it",
+   "section": "Editor"
+  },
+  {
+   "feature": "Steps",
+   "where": "number, icon, name in place, machine and \"only if\" pills, summary, open/close, Run up to here",
+   "section": "Editor"
+  },
+  {
+   "feature": "Step menu",
+   "where": "Move up, Move down, Duplicate, Delete step",
+   "section": "Editor"
+  },
+  {
+   "feature": "Command",
+   "where": "search over the commands, description, a field per parameter, JSON parameters, \"takes no parameters\"",
+   "section": "Editor"
+  },
+  {
+   "feature": "Script",
+   "where": "machine, its shells, script (Tab indents, grows), working folder, timeout, environment, the admin-rights page",
+   "section": "Editor"
+  },
+  {
+   "feature": "HTTP request",
+   "where": "method (6), address, headers, query, body None/JSON/Form/Text, expected codes, timeout",
+   "section": "Editor"
+  },
+  {
+   "feature": "MCP tool",
+   "where": "server with its state, tool, its description, fields from its schema (text, choice, yes/no, JSON)",
+   "section": "Editor"
+  },
+  {
+   "feature": "Condition",
+   "where": "Continue only if",
+   "section": "Editor"
+  },
+  {
+   "feature": "Options",
+   "where": "machine, retries, timeout, only if, may fail; the summary when closed",
+   "section": "Editor"
+  },
+  {
+   "feature": "Automation options",
+   "where": "already running (skip, queue), run timeout, on failure start",
+   "section": "Editor"
+  },
+  {
+   "feature": "`{ }` picker",
+   "where": "trigger, each earlier step with its last values, this run, credentials; search, arrows, Enter, Esc, Ctrl+Space; inserts at the caret",
+   "section": "Editor"
+  },
+  {
+   "feature": "A value from another step shows as a chip with ✕",
+   "where": "simple view",
+   "section": "Editor"
+  },
+  {
+   "feature": "Result of a step",
+   "where": "It worked / It failed / It didn't run, Simple / Raw, Use, Open the run",
+   "section": "Editor"
+  },
+  {
+   "feature": "Show details",
+   "where": "an ⓘ per field with why, last run and saved as (guide v1.11, was three lines)",
+   "section": "Editor"
+  },
+  {
+   "feature": "Event and webhook start with an example",
+   "where": "plain fields, JSON with Show details; \"Then, for real\"",
+   "section": "Running (specs/automations-aut1)"
+  },
+  {
+   "feature": "Count (50+), filters by automation and status, search, Load more, updates by itself",
+   "where": "Runs",
+   "section": "Runs"
+  },
+  {
+   "feature": "By",
+   "where": "hidden while every run is yours (D7 c); Load more brings one by Marc, and the column",
+   "section": "Runs"
+  },
+  {
+   "feature": "Drawer",
+   "where": "how it started, status, started, duration (ticking), trigger, retry of, note, error",
+   "section": "Runs"
+  },
+  {
+   "feature": "Steps",
+   "where": "status, kind, machine, attempt, time; input, output, error, live output, Copy, Full log",
+   "section": "Runs"
+  },
+  {
+   "feature": "Full log on its own page",
+   "where": "Copy, size, Load more",
+   "section": "Runs"
+  },
+  {
+   "feature": "Count, OS keychain pill, name, kind, note, used by (opens a list with links), updated",
+   "where": "Credentials",
+   "section": "Credentials"
+  },
+  {
+   "feature": "Add",
+   "where": "name with its rule, kind (5), value with the eye, note; errors; a name that exists already",
+   "section": "Credentials"
+  },
+  {
+   "feature": "Count; status line, Reconnect / Connect / Sign in, runs as, address, tools",
+   "where": "Connections",
+   "section": "Connections"
+  },
+  {
+   "feature": "Row opens its tools",
+   "where": "6, then Show all 38; loading, error, none",
+   "section": "Connections"
+  },
+  {
+   "feature": "Menu",
+   "where": "Reconnect or Connect, Sign in (OAuth), Edit, Remove server… (type the name)",
+   "section": "Connections"
+  },
+  {
+   "feature": "Add/Edit",
+   "where": "name, remote or local, address, sign-in (None, Bearer token, Header, OAuth), credential or New credential…, command, arguments, folder, environment, the warning, errors",
+   "section": "Connections"
+  }
+ ],
+ "parity_notes": [
+  {
+   "section": "Editor",
+   "text": "Manual, Schedule, Event, Webhook; each keeps what you typed when you switch back"
+  },
+  {
+   "section": "Editor",
+   "text": "Schedule: every n minutes/hours/days/weeks, at hh:mm, Use cron, next three times, \"Never within a year\", errors"
+  },
+  {
+   "section": "Editor",
+   "text": "Add step at the end, and between two steps (point at the line)"
+  },
+  {
+   "section": "Editor",
+   "text": "Built-in actions in plain fields in the simple view, with Browse…"
+  },
+  {
+   "section": "Running (specs/automations-aut1)",
+   "text": "Run everywhere; \"Before it runs\" lists steps that do real things; Don't ask again; comes back with \"changed\""
+  },
+  {
+   "section": "Running (specs/automations-aut1)",
+   "text": "Run opens live in the drawer; labels `run`, `run · example`, `run up to 2`"
+  },
+  {
+   "section": "Running (specs/automations-aut1)",
+   "text": "Skipped or Queued when one is already going; On failure starts the other one"
+  },
+  {
+   "section": "Runs",
+   "text": "Cancel, Retry (linked to the old one)"
+  },
+  {
+   "section": "Runs",
+   "text": "Empty, and nothing matches"
+  },
+  {
+   "section": "Credentials",
+   "text": "Replace value; Delete by typing the name, says what uses it"
+  },
+  {
+   "section": "Credentials",
+   "text": "Empty"
+  },
+  {
+   "section": "Connections",
+   "text": "Empty"
+  },
+  {
+   "section": "Extra (not in today's page)",
+   "text": "Runs kept for each automation, in settings: kept. The app has the command (`runs.settings`, 1 to 10,000), only no control for it."
+  },
+  {
+   "section": "Extra (not in today's page)",
+   "text": "Webhook addresses start with …, in settings: kept, useful when you set up a caller."
+  },
+  {
+   "section": "Extra (not in today's page)",
+   "text": "\"Show this app as\", in settings: only for looking at the first day, loading and failure in this mockup."
+  },
+  {
+   "section": "Not drawn",
+   "text": "\"This tool changed on its server. Check the fields and save again.\", \"runs as root on …\", a removed server or a machine that is not connected in a list, \"Showing the first 100 KB\". Rare notes in places that are drawn."
+  },
+  {
+   "section": "Not drawn",
+   "text": "The old three starters (`#new/nightly` …): in the code, but no button leads to them. The recipes replaced them."
+  }
+ ],
+ "code_review": {
+  "automations.automations command app.read(lib,id)": [
+   "AUTO-01",
+   "AUTO-24"
+  ],
+  "automations.automations dynamic_call json(prefix + 'app/exec', ...)": "internal: call() wraps every automations.* command (by record id, through app/exec, or a peer's ../peer/remote/<peer>/app/exec); the commands it reaches are in the baseline's calls and the contracts",
+  "automations.automations link ../peer/remote/": [
+   "AUTO-30"
+  ],
+  "automations.automations handler click (row)": [
+   "AUTO-01",
+   "AUTO-37",
+   "AUTO-L02"
+  ],
+  "automations.automations handler keydown (row)": [
+   "AUTO-L02"
+  ],
+  "automations.automations handler keydown (el)": [
+   "AUTO-L02"
+  ],
+  "automations.automations handler keydown (s)": [
+   "AUTO-26",
+   "AUTO-44",
+   "AUTO-38"
+  ],
+  "automations.automations handler change (nameIn)": [
+   "AUTO-L06"
+  ],
+  "automations.automations handler mousedown (document)": [
+   "AUTO-16",
+   "AUTO-24"
+  ],
+  "automations.automations handler keydown (input)": [
+   "AUTO-16",
+   "AUTO-L02"
+  ],
+  "automations.automations handler input (search)": [
+   "AUTO-16"
+  ],
+  "automations.automations handler keydown (search)": [
+   "AUTO-16"
+  ],
+  "automations.automations handler input (ta)": [
+   "AUTO-25",
+   "AUTO-L05"
+  ],
+  "automations.automations handler keydown (ta)": [
+   "AUTO-L05"
+  ],
+  "automations.automations handler focus (input)": [
+   "AUTO-24"
+  ],
+  "automations.automations handler input (input)": [
+   "AUTO-24"
+  ],
+  "automations.automations handler blur (input)": [
+   "AUTO-24",
+   "AUTO-16"
+  ],
+  "automations.automations handler input input": [
+   "AUTO-24",
+   "AUTO-17"
+  ],
+  "automations.automations handler click (el)": [
+   "AUTO-05",
+   "AUTO-18",
+   "AUTO-32"
+  ],
+  "automations.automations handler keydown [data-step=\"": [
+   "AUTO-L02"
+  ],
+  "automations.automations handler mouseenter (cell)": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler mouseleave (cell)": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler focus (chip)": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler focusout (cell)": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler keydown (chip)": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler input (nameIn)": [
+   "AUTO-42"
+  ],
+  "automations.automations handler focus (window)": [
+   "AUTO-44"
+  ],
+  "automations.automations handler keydown (body)": [
+   "AUTO-07",
+   "AUTO-14",
+   "AUTO-L02"
+  ],
+  "automations.automations handler change .titlebar .au-details-in": [
+   "AUTO-19",
+   "AUTO-L07"
+  ],
+  "automations.automations handler click .navbar-tab": [
+   "AUTO-L01"
+  ],
+  "automations.automations handler hashchange (window)": [
+   "AUTO-L01"
+  ],
+  "automations.automations handler beforeunload (window)": [
+   "AUTO-18"
+  ],
+  "automations.automations handler keydown (document)": [
+   "AUTO-L02"
+  ],
+  "automations.automations handler keydown (.onkeydown)": [
+   "AUTO-24",
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut Enter": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut  ": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut ArrowDown": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut ArrowUp": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut Escape": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut Tab": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut ArrowRight": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut ArrowLeft": [
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut ctrl+meta+ ": [
+   "AUTO-16",
+   "AUTO-L02"
+  ],
+  "automations.automations shortcut alt+ctrl+meta+shift+Tab": [
+   "AUTO-L05"
+  ],
+  "automations.automations timer setInterval 1000 in pumpSubs": [
+   "AUTO-37",
+   "AUTO-38"
+  ],
+  "automations.automations timer setTimeout 150 in pick": "internal: lets a click on the command list land before the list closes on blur (AUTO-24)",
+  "automations.automations timer setInterval 1000 in onStepOutput": [
+   "AUTO-38"
+  ],
+  "automations.automations timer setTimeout 3000 in loadLastRunSoon": [
+   "AUTO-19"
+  ],
+  "automations.automations timer setTimeout 120 in hide": [
+   "AUTO-L04"
+  ],
+  "automations.automations timer setTimeout 350 in doDelete": [
+   "AUTO-42",
+   "AUTO-43"
+  ],
+  "automations.automations timer setTimeout 400 in pollTry": [
+   "AUTO-31"
+  ],
+  "automations.automations timer setTimeout 0 in sync": "internal: redraws a field's { } chip after focus has moved (AUTO-16)",
+  "automations.automations timer setTimeout ms in debounce": "internal: debounce helper (live output redraws, AUTO-38)",
+  "automations.automations route #hash": [
+   "AUTO-L01"
+  ],
+  "automations.automations message Duplicated as ": [
+   "AUTO-04",
+   "AUTO-L03"
+  ],
+  "automations.automations message Deleted ": [
+   "AUTO-05",
+   "AUTO-L03"
+  ],
+  "automations.automations message Fill in the blanks first.": [
+   "AUTO-08"
+  ],
+  "automations.automations message Couldn’t save the failure message: ": [
+   "AUTO-09"
+  ],
+  "automations.automations message Saved.": [
+   "AUTO-17",
+   "AUTO-L03"
+  ],
+  "automations.automations message Copied.": [
+   "AUTO-22",
+   "AUTO-L03"
+  ],
+  "automations.automations message There is already a ": [
+   "AUTO-L06"
+  ],
+  "automations.automations message Cancelling after the current step.": [
+   "AUTO-39",
+   "AUTO-L03"
+  ],
+  "automations.automations message Retrying ": [
+   "AUTO-40",
+   "AUTO-L03"
+  ],
+  "automations.automations message Fix the problems, then run it again.": [
+   "AUTO-32",
+   "AUTO-17"
+  ],
+  "automations.automations message Connecting to ": [
+   "AUTO-44"
+  ],
+  "automations.automations message Connected to ": [
+   "AUTO-44"
+  ],
+  "automations.automations message The server gave no sign-in page.": [
+   "AUTO-44"
+  ],
+  "automations.automations message Finish signing in on the page that opened, then come back here.": [
+   "AUTO-44"
+  ],
+  "automations.automations message Removed ": [
+   "AUTO-44",
+   "AUTO-L03"
+  ],
+  "automations.automations message Paste the address your chat gave you. It starts with https://": [
+   "AUTO-08"
+  ],
+  "automations.automations message Fix the problems, then try again.": [
+   "AUTO-31",
+   "AUTO-17"
+  ],
+  "automations.automations message Copied. Paste it into a later step, or pick “": [
+   "AUTO-38",
+   "AUTO-L03"
+  ],
+  "automations.automations message Copied ": [
+   "AUTO-22",
+   "AUTO-L03"
+  ],
+  "automations.automations message confirm(dynamic text)": "internal: the scanner reads UI.confirm({...}) as confirm(); the page has no browser confirm(). It is Leave without saving? (AUTO-18) and the delete confirmations (AUTO-05, AUTO-42)",
+  "automations.automations element input.au-details-in “Show details”": [
+   "AUTO-19",
+   "AUTO-L07"
+  ],
+  "automations.automations element a.navbar-tab “Automations”": [
+   "AUTO-01",
+   "AUTO-L01"
+  ],
+  "automations.automations element a.navbar-tab “Runs”": [
+   "AUTO-37",
+   "AUTO-L01"
+  ],
+  "automations.automations element a.navbar-tab “Credentials”": [
+   "AUTO-42",
+   "AUTO-L01"
+  ],
+  "automations.automations element a.navbar-tab “Connections”": [
+   "AUTO-44",
+   "AUTO-L01"
+  ],
+  "app.home command app.newlib(lib,readers,writers)": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home link ../app/login.html": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home link ../app/index.html": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home element a.nb-home “All apps”": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.alerts command app.exec(lib,id,args)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts command app.read(lib,id)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts link ../app/asset/app/alerts-sw.js": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts link ../app/asset/app/icons/": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts command app.exec()": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts server_event window.NBAlerts": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler statechange (w)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler message (navigator.serviceWorker)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler pointerdown (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler keydown (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler click (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler storage (window)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler nb-socket (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler visibilitychange (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler click (btn)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler scroll .nba-chips": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler pagehide (window)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler click [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler keydown [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler input [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler change [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler focusin [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler focusout [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler mousedown (SCRIM)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler resize (window)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler change (PHONE)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler nb-ui-ready (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts storage_event storage event nb.alerts.opened": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Tab": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Enter": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut  ": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Delete": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Backspace": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut ArrowDown": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut ArrowUp": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Home": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut End": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut shift+Escape": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut shift+Tab": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout FADE_MS in toast": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 2000 in fade": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout FADE_MS in test": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setInterval POLL_MS in start": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setInterval PRESENCE_MS in start": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 150 in list": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 6000 in removeRows": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setInterval 30000 in openPanel": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 400 in closePanel": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts storage localStorage nb.alerts.": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.https command app.secure_url(host)": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https server_event window.NBSecure": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https handler click (document)": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https timer setTimeout 5000 in reachable": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https timer setTimeout 1400 in go": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https storage localStorage nbs.": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https route #hash": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)"
+ },
+ "parity_answers": {
+  "all rows": "the Half-Light list for Automations is written as bullets per screen (59 rows); they are recorded here but not yet mapped to AUTO-ids one by one. It already includes the AUT-1 words (Run, Run…, examples), which come with the move as expected changes."
+ },
+ "contracts": [
+  {
+   "cmd": "app.alerts.away",
+   "sends": [],
+   "params": [
+    "seq"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "app.alerts.kinds",
+   "sends": [],
+   "params": [],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "app.alerts.read",
+   "sends": [],
+   "params": [
+    "seqs"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "app.alerts.since",
+   "sends": [],
+   "params": [
+    "seq"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "app.app.exec",
+   "sends": [
+    "args",
+    "id",
+    "lib"
+   ],
+   "params": [
+    "lib",
+    "id",
+    "args",
+    "nn_sessionid"
+   ],
+   "groups": "anonymous",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "app.app.newlib",
+   "sends": [
+    "lib",
+    "readers",
+    "writers"
+   ],
+   "params": [
+    "lib",
+    "readers",
+    "writers"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "app.app.read",
+   "sends": [
+    "id",
+    "lib"
+   ],
+   "params": [
+    "lib",
+    "id",
+    "nn_sessionid"
+   ],
+   "groups": "anonymous",
+   "invoke": {
+    "args": {
+     "lib": "runtime",
+     "id": "metabot_applist_filters"
+    },
+    "admin": "err",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "app.https.secure_url",
+   "sends": [
+    "host"
+   ],
+   "params": [
+    "host"
+   ],
+   "groups": "anonymous",
+   "invoke": {
+    "args": {
+     "host": "127.0.0.1"
+    },
+    "admin": "ok",
+    "tester": "ok",
+    "anonymous": "ok"
+   }
+  },
+  {
+   "cmd": "automations.automations.catalog",
+   "sends": [],
+   "params": [
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "automations.automations.describe",
+   "sends": [],
+   "params": [
+    "automation"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.automations.descriptions",
+   "sends": [],
+   "params": [],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "automations.automations.duplicate",
+   "sends": [],
+   "params": [
+    "id",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.automations.get",
+   "sends": [],
+   "params": [
+    "id"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.automations.list",
+   "sends": [],
+   "params": [],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "automations.automations.preview_schedule",
+   "sends": [],
+   "params": [
+    "trigger",
+    "updated",
+    "count"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.automations.run",
+   "sends": [],
+   "params": [
+    "id",
+    "example",
+    "until",
+    "watching",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.automations.save",
+   "sends": [],
+   "params": [
+    "automation",
+    "regenerate_token",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.automations.set_enabled",
+   "sends": [],
+   "params": [
+    "id",
+    "enabled"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.engine.run",
+   "sends": [],
+   "params": [
+    "automation",
+    "trigger_kind",
+    "trigger_data",
+    "by",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.mcp.servers",
+   "sends": [],
+   "params": [],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "automations.runs.get",
+   "sends": [],
+   "params": [
+    "run",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.runs.list",
+   "sends": [],
+   "params": [
+    "automation",
+    "status",
+    "limit",
+    "before",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "automations.scripts.run",
+   "sends": [],
+   "params": [
+    "shell",
+    "script",
+    "argv",
+    "cwd",
+    "env",
+    "stdin",
+    "timeout_secs",
+    "run_id",
+    "step_id",
+    "automation_id",
+    "redact"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "automations.vault.list",
+   "sends": [],
+   "params": [],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "automations.vault.set",
+   "sends": [],
+   "params": [
+    "name",
+    "kind",
+    "value",
+    "note",
+    "nn_sessionid"
+   ],
+   "groups": "",
+   "invoke": null,
+   "why": "not on the read-only list (SAFE_ARGS): it changes the device or needs set-up; the browser suite runs it on a disposable sandbox"
+  },
+  {
+   "cmd": "dev.plugins.list_plugins",
+   "sends": [],
+   "params": [],
+   "groups": "",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "err",
+    "anonymous": "err"
+   }
+  },
+  {
+   "cmd": "security.security.current_user",
+   "sends": [],
+   "params": [
+    "nn_sessionid"
+   ],
+   "groups": "anonymous",
+   "invoke": {
+    "args": {},
+    "admin": "ok",
+    "tester": "ok",
+    "anonymous": "ok"
+   }
+  }
+ ]
+}

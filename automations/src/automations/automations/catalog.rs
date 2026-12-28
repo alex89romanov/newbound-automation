@@ -129,7 +129,7 @@ let mut data = DataObject::new();
 // Trigger kinds.
 let mut triggers = DataArray::new();
 for (kind, label, desc) in [
-    ("manual", "Manual", "Runs only when someone clicks Run now."),
+    ("manual", "Manual", "Runs only when you press Run."),
     ("schedule", "Schedule", "Runs every N minutes, hours, days or weeks, or on a cron line (local time)."),
     ("event", "App event", "Runs when an app on this instance fires an event."),
     ("webhook", "Webhook", "Runs when another program calls this automation's URL with its token."),
