@@ -413,7 +413,7 @@ export const tasks = [
       await t.fill('textbox', 'The chat’s webhook address', 'http://127.0.0.1:9/kitmove-hook');
       await t.click('button', 'Use it', { settle: 1000 });
       t.expect((await t.state('button', 'Save')).disabled, 'Save works once the chat is filled, with no machine');
-      await t.click('button', 'Save', { settle: 1000, force: true }).catch(() => {});
+      await t.click('button', 'Save', { settle: 1000, force: true });
       t.expect((await list(t)).length === 0, 'something was saved');
     },
   },
