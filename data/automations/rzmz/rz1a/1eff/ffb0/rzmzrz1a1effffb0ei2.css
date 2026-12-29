@@ -228,7 +228,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 .au-opts:hover { color: var(--text); }
 .au-opts .au-i { align-self: center; width: 14px; height: 14px; }
 .au-opts > span:not(.au-opts-sum) { white-space: nowrap; flex: none; }
-.au-opts-sum { font: 11px/16px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.au-opts-sum { font: 11px/16px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .au-addstep { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 40px; border: 1px dashed var(--line);
   border-radius: 8px; color: var(--text-dim); font-size: 13px; }
 .au-addstep:hover, .au-addstep[aria-expanded="true"] { color: var(--accent); border-color: var(--accent-dim); }
@@ -289,8 +289,8 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 .au-tplrow:hover, .au-tplrow.au-hl { background: var(--panel-3); }
 .au-tplrow code { font: 13px/18px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .au-tplrow.au-hl code { color: var(--accent); }
-.au-tplrow span { font: 11px/16px var(--mono); color: var(--text-faint); white-space: nowrap; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
-.au-tplfoot { padding: 8px 12px; border-top: 1px solid var(--line); font: 11px/16px var(--mono); color: var(--text-faint); }
+.au-tplrow span { font: 11px/16px var(--mono); color: var(--text-dim); white-space: nowrap; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.au-tplfoot { padding: 8px 12px; border-top: 1px solid var(--line); font: 11px/16px var(--mono); color: var(--text-dim); }
 
 /* problems summary */
 .au-problems { margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--danger); background: var(--danger-tint); border-radius: 8px; }
@@ -474,7 +474,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
    drawers follow it. Rules, errors, warnings, safety notes and status never
    carry .au-hint. */
 body:not(.nb-details) .au-hint { display: none; }
-.au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-faint); white-space: nowrap; }
+.au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-dim); white-space: nowrap; }
 body.nb-details .au-k { display: inline; }
 /* flex rows already space their items; inline text gets the 8px margin */
 .au-lbl > .au-k, .au-step-head > .au-k { margin-left: 0; }
@@ -561,7 +561,7 @@ body.nb-details .au-k { display: inline; }
 .au-nk > .au-k { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the raw text behind an MCP error: only with the details switch on, one line, whole on hover */
-.au-errdetail { margin-top: 4px; min-width: 0; font: 11px/16px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-errdetail { margin-top: 4px; min-width: 0; font: 11px/16px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body:not(.nb-details) .au-errdetail { display: none; }
 
 /* ── the beginner flow (7-BEGINNER) ───────────────────────────────────
@@ -586,7 +586,7 @@ body:not(.nb-details) .au-errdetail { display: none; }
 .au-optlist .au-kindrow { min-height: 44px; }
 .au-kindrow.au-hl { background: var(--panel-3); }
 .au-optlist-inline { padding: 0; border-top: 0; max-height: 320px; overflow-y: auto; }
-.au-goallbl { padding: 8px 8px 4px; font: 11px/12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-faint); }
+.au-goallbl { padding: 8px 8px 4px; font: 11px/12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
 .au-goalgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
 .au-goalsec-wide { grid-column: 1 / -1; }
 .au-goalmenu { width: 620px; max-width: calc(100% - 24px); max-height: 70vh; overflow-y: auto; }
@@ -670,11 +670,11 @@ body.nb-details .au-try-k .au-k { display: block; margin-left: 0; }
 .au-tplrow span.au-tplname-t { display: block; flex: none; max-width: 100%; font: 13px/18px var(--sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-tplrow.au-hl span.au-tplname-t { color: var(--accent); }
 .au-tplrow span.au-tplname > .au-k { display: none; max-width: 100%; }
-body.nb-details .au-tplrow span.au-tplname > .au-k { display: block; margin-left: 0; font: 11px/15px var(--mono); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; }
+body.nb-details .au-tplrow span.au-tplname > .au-k { display: block; margin-left: 0; font: 11px/15px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; }
 .au-tplrow > .au-tplval { flex: none; max-width: 45%; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--ground);
   font: 11px/18px var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .au-tplrow > .au-tplval:empty { display: none; }
-.au-tplrow > .au-tplval-dim { border-color: transparent; background: none; color: var(--text-faint); }
+.au-tplrow > .au-tplval-dim { border-color: transparent; background: none; color: var(--text-dim); }
 
 /* a field holding exactly one template shows a chip */
 .au-vchipwrap { position: absolute; left: 1px; top: 1px; bottom: 1px; right: 36px; display: flex; align-items: center; gap: 4px;
@@ -691,7 +691,7 @@ body.nb-details .au-tplrow span.au-tplname > .au-k { display: block; margin-left
 /* Show details: Why / Last run / Saved as (fields), Does / Last run / Gives / Saved as (steps) */
 .au-field > div.au-det, .au-det { display: grid; gap: 4px; margin-top: 8px; }
 .au-det-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; line-height: 16px; color: var(--text-dim); }
-.au-det-tag { flex: none; width: 64px; font: 11px/16px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-faint); }
+.au-det-tag { flex: none; width: 64px; font: 11px/16px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim); }
 .au-det-v { min-width: 0; overflow-wrap: anywhere; }
 .au-det-row code { padding: 0 4px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--ground); font: 11px/16px var(--mono); color: var(--text); }
 .au-det-copy { flex: none; font-size: 11px; line-height: 16px; }
