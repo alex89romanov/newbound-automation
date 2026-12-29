@@ -35,6 +35,8 @@ export const groups = {
   example: { A: { apps: CORE } },
   search: { A: { apps: CORE } },
   remove: { A: { apps: CORE } },
+  // errors shown where they happened, not in toasts (a follow-up of the move)
+  errors: { A: { apps: CORE } },
   ...themeRules,
 };
 
@@ -962,6 +964,151 @@ export const tasks = [
       await t.page.type('X-Kitmove');
       await t.press('Tab');
       await t.until(async () => (await names()).includes('X-Kitmove'), 'a new name is kept', 3000);
+    },
+  },
+  {
+    id: 'errors-in-place', group: 'errors', features: ['AUTO-02', 'AUTO-03', 'AUTO-38', 'AUTO-44', 'AUTO-L06'], timeout: 360,
+    title: 'Errors show next to what failed (the row, the field, the editor, the run, the server), never in a toast',
+    run: async (t) => {
+      // Where an error's words are on screen: inside `near` and in an alert
+      // there (in place), or in a toast. `near` is a CSS selector or ''.
+      const where = (text, near) => t.eval(`(()=>{const out={toast:false,place:false,seen:[]};
+        for (const el of document.querySelectorAll('body *')) {
+          if (el.children.length || !(el.textContent||'').includes(${JSON.stringify(text)}) || !el.getClientRects().length) continue;
+          out.seen.push(el.tagName);
+          if (el.closest('.nb-toast')) { out.toast=true; continue; }
+          if (el.closest('[role=alert]') && (!${JSON.stringify(near || '')} || el.closest(${JSON.stringify(near || '*')}))) out.place=true;
+        } return out;})()`);
+      const inPlace = async (what, text, near) => {
+        const w = await t.until(async () => { const x = await where(text, near); return x.seen.length ? x : null; }, what + ': the error to show', 8000);
+        t.expect(!w.toast, what + ': the error is in a toast');
+        t.expect(w.place, what + ': the error isn\'t in an alert ' + (near ? 'in ' + near : 'on the page') + ' (' + JSON.stringify(w) + ')');
+      };
+      const noToast = async (what, re) => {
+        const tx = await t.eval(`[...document.querySelectorAll('.nb-toast')].map(e=>e.textContent).join(' | ')`);
+        t.expect(!re.test(tx), what + ': a toast says ' + tx);
+      };
+      // the heads-up before steps that do something real: go on
+      const goOn = async () => {
+        await t.sleep(900);
+        if (await t.has('dialog', 'Before it runs')) await t.eval(`[...document.querySelectorAll('[role=dialog] .nb-foot button')].find((b)=>b.textContent==='Run').click()`);
+      };
+      await home(t);
+      const a = await save(t, SAY_HELLO);
+      const ROW = '[role=row][aria-label="Say hello"]';
+
+      // the list: Duplicate and Run from a row's ⋯
+      await t.intercept([{ cmd: 'automations.duplicate', action: 'fail', msg: 'KM duplicate failed' }]);
+      await fresh(t);
+      await t.click('button', 'More: Say hello', { settle: 400 });
+      await t.click('menuitem', 'Duplicate', { settle: 900 });
+      await inPlace('Duplicate in the list', 'KM duplicate failed', ROW);
+      await t.shot('list-duplicate', { full: true });
+      await t.intercept([{ cmd: 'automations.run', action: 'fail', msg: 'KM run failed' }]);
+      await fresh(t);
+      await t.click('button', 'More: Say hello', { settle: 400 });
+      await t.click('menuitem', /^Run/, { settle: 400 });
+      await goOn();
+      await inPlace('Run in the list', 'KM run failed', ROW);
+
+      // the editor: Duplicate, Run, and Run when saving first fails
+      await t.intercept([{ cmd: 'automations.duplicate', action: 'fail', msg: 'KM duplicate failed' }]);
+      await fresh(t, '#edit/' + a.id);
+      await t.find('textbox', 'Automation name');
+      await t.click('button', 'More', { settle: 400 });
+      await t.click('menuitem', 'Duplicate', { settle: 900 });
+      await inPlace('Duplicate in the editor', 'KM duplicate failed', '');
+      await t.shot('editor-duplicate', { full: true });
+      await t.intercept([{ cmd: 'automations.run', action: 'fail', msg: 'KM run failed' }]);
+      await fresh(t, '#edit/' + a.id);
+      await t.find('textbox', 'Automation name');
+      await t.click('button', /^Run/, { settle: 400 });
+      await goOn();
+      await inPlace('Run in the editor', 'KM run failed', '');
+      await t.intercept([{ cmd: 'automations.save', action: 'fail', msg: 'KM save failed' }]);
+      await fresh(t, '#edit/' + a.id);
+      await t.fill('textbox', 'Automation name', 'Say hello again');
+      await t.click('button', /^Run/, { settle: 400 });
+      await goOn();
+      await inPlace('Run with a failed save', 'KM save failed', '');
+      await noToast('Run with a failed save', /problem/i);
+      await t.see('then run it again');
+      await t.shot('editor-run-save', { full: true });
+      await t.intercept([]);
+
+      // a name → value list: renaming to a name that's there
+      await fresh(t, '#new/full');
+      await t.click('button', 'Add step', { settle: 800 });
+      await t.click('menuitem', 'HTTP request', { settle: 900 });
+      await t.click('button', 'Add header', { settle: 600 });
+      await t.click('button', 'Add header', { settle: 600 });
+      const hn = () => t.eval(`__km.all('textbox').filter((x)=>__km.name(x)==='Header name').map((x)=>x.value)`);
+      const n0 = await hn();
+      await t.eval(`(()=>{const b=__km.all('textbox').filter((x)=>__km.name(x)==='Header name')[1]; b.focus(); b.select();})()`);
+      await t.page.key('Backspace');
+      await t.page.type(n0[0]);
+      await t.press('Tab');
+      await inPlace('Renaming a header', 'There is already a ' + n0[0] + '.', '');
+      t.expect(await t.eval(`__km.all('textbox').filter((x)=>__km.name(x)==='Header name')[1].getAttribute('aria-invalid')==='true'`), 'the header name isn\'t marked');
+      await t.shot('rename-key', { full: true });
+
+      // a run: Retry and Cancel run in its drawer
+      const r1 = await exec(t, 'automations', 'run', { id: a.id, example: null, until: null, watching: false });
+      t.expect(r1.status === 'ok', 'setup: run: ' + JSON.stringify(r1).slice(0, 200));
+      await t.until(async () => ((await runs(t)) || []).some((x) => x.status === 'ok'), 'the run finishes', 20000);
+      await t.intercept([{ cmd: 'automations.retry', action: 'fail', msg: 'KM retry failed' }]);
+      await fresh(t, '#runs/' + r1.data.id);
+      await t.click('button', 'Retry', { settle: 900 });
+      await inPlace('Retry', 'KM retry failed', '[role=dialog]');
+      await t.shot('run-retry', { full: true });
+      const slow = await save(t, { name: 'Sleepy', description: 'd', steps: [{ id: 's1', name: 'Wait', kind: 'script', params: { shell: '', script: 'sleep 25', cwd: '', env: {} } }] });
+      const r2 = await exec(t, 'automations', 'run', { id: slow.id, example: null, until: null, watching: false });
+      t.expect(r2.status === 'ok', 'setup: run: ' + JSON.stringify(r2).slice(0, 200));
+      await t.intercept([{ cmd: 'automations.cancel', action: 'fail', msg: 'KM cancel failed' }]);
+      await fresh(t, '#runs/' + r2.data.id);
+      await t.click('button', 'Cancel run', { settle: 900 });
+      await inPlace('Cancel run', 'KM cancel failed', '[role=dialog]');
+
+      // Connections: Connect and Sign in on a server's row
+      const SV = { status: 'ok', servers: [
+        { id: 'kmsrv1', name: 'KM server', transport: 'http', url: 'http://127.0.0.1:9/mcp', auth: { kind: 'none' }, status: { connected: false } },
+        { id: 'kmsrv2', name: 'KM oauth', transport: 'http', url: 'http://127.0.0.1:9/mcp2', auth: { kind: 'oauth' }, status: { connected: false, needs_sign_in: true } }] };
+      await t.intercept([{ cmd: 'automations.servers', action: 'fulfill', body: SV },
+        { cmd: 'automations.connect', action: 'fail', msg: 'KM connect failed' },
+        { cmd: 'automations.oauth_start', action: 'fail', msg: 'KM sign-in failed' }]);
+      await fresh(t, '#connections');
+      await t.find('row', /^KM server/);
+      await t.shot('servers', { full: true });
+      await t.eval(`[...[...document.querySelectorAll('[role=row]')].find(r=>/^KM server/.test(r.getAttribute('aria-label')||'')).querySelectorAll('button')].find(b=>b.textContent.trim()==='Connect').click()`);
+      await inPlace('Connect', 'KM connect failed', '[role=row][aria-label^="KM server"]');
+      await t.shot('server-connect', { full: true });
+      await t.eval(`[...[...document.querySelectorAll('[role=row]')].find(r=>/^KM oauth/.test(r.getAttribute('aria-label')||'')).querySelectorAll('button')].find(b=>b.textContent.trim()==='Sign in').click()`);
+      await inPlace('Sign in', 'KM sign-in failed', '[role=row][aria-label^="KM oauth"]');
+      await t.intercept([]);
+
+      // the catalog (triggers, steps, peers) didn't load: the editor says so
+      await t.intercept([{ cmd: 'automations.catalog', action: 'fail', msg: 'KM catalog failed' }]);
+      await fresh(t, '#new/full');
+      await inPlace('The catalog', 'Couldn’t load the triggers, steps and machines to pick from.', '');
+      await noToast('The catalog', /KM catalog failed/);
+      await t.shot('catalog', { full: true });
+      await t.intercept([]);
+
+      // a recipe's chat address that isn't one
+      await fresh(t, '#new');
+      await t.click('button', /^Back up a folder every night/, { settle: 1500 });
+      await t.click('option', 'This computer (/)', { settle: 1200 });
+      await t.click('option', 'tmp', { settle: 1200 });
+      await t.click('button', 'Use this folder', { settle: 1200 });
+      await t.find('button', 'tmp');
+      await t.click('option', 'This computer (/)', { settle: 1200 });
+      await t.click('button', 'Use this folder', { settle: 1200 });
+      await t.click('menuitem', /^Post to a chat if it fails/, { settle: 1000 });
+      await t.fill('textbox', 'The chat’s webhook address', 'ftp://not-a-chat');
+      await t.click('button', 'Use it', { settle: 900 });
+      await inPlace('The chat address', 'It starts with https://', '');
+      t.expect(await t.eval(`__km.all('textbox').find((x)=>__km.name(x)==='The chat’s webhook address').getAttribute('aria-invalid')==='true'`), 'the chat address isn\'t marked');
+      await t.shot('chat-address', { full: true });
     },
   },
   // the theme rules every app on the kit keeps (core's themes.mjs)
