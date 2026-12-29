@@ -15,10 +15,11 @@
 .au-old p { margin: 0 0 8px; max-width: 860px; font-size: 14px; line-height: 1.5; color: var(--text-dim); }
 .au-old a { color: var(--accent); }
 /* resets with no weight (:where), so every au- class still wins */
-:where(.au-page) button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
+/* ...but not in the shared header (.au-hdr): its parts keep the kit's look (You's font and color) */
+:where(.au-page) button:where(:not(.au-hdr *)) { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
 :where(.au-page) input, :where(.au-page) select, :where(.au-page) textarea { font: inherit; color: inherit; margin: 0; }
 :where(.au-page) :is(h2, p, ul, ol, dl, dd, pre) { margin: 0; padding: 0; }
-:where(.au-page) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:where(.au-page) :where(:not(.au-hdr *)):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the same resets in the kit's popovers and drawers, which sit at the page's end, outside .au-page */
 :where(.au-dlgwrap, .au-rdwrap, .au-hupop) button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
 :where(.au-dlgwrap, .au-rdwrap, .au-hupop) :is(p, ul, ol, dl, dd, pre) { margin: 0; padding: 0; }
