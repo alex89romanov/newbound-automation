@@ -7,6 +7,13 @@
 .au-page { height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden;
   background: var(--ground); color: var(--text); font: 14px/1.5 var(--sans); }
 .au-page *, .au-page *::before, .au-page *::after { box-sizing: border-box; }
+/* an older app.ui has no global [hidden] rule, and .au-page's display beats the browser's own */
+.au-page[hidden] { display: none !important; }
+/* on an older Newbound (no kit, kit v1 "Older peers"): one honest line, Peers and All apps */
+.au-old { min-height: 100vh; padding: 24px; box-sizing: border-box; background: var(--ground); color: var(--text); font-family: var(--sans); }
+.au-old h1 { margin: 0 0 8px; font-size: 20px; font-weight: 500; }
+.au-old p { margin: 0 0 8px; max-width: 860px; font-size: 14px; line-height: 1.5; color: var(--text-dim); }
+.au-old a { color: var(--accent); }
 /* resets with no weight (:where), so every au- class still wins */
 :where(.au-page) button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
 :where(.au-page) input, :where(.au-page) select, :where(.au-page) textarea { font: inherit; color: inherit; margin: 0; }

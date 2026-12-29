@@ -494,6 +494,43 @@ export const tasks = [
     },
   },
 
+  // ---------------------------------------------------------------- an older Newbound
+  // The moved page on a device whose Newbound is older than the kit (kit v1
+  // "Older peers"): it must say so clearly, never stay empty or bare. Faked in
+  // the page: app.ui's version is hidden (an app.ui before ui.version), or
+  // app.ui never calls uiReady (older still). Before the move the page doesn't
+  // need the kit, so it simply works. (On a real core bc0ee1ad, checked by
+  // hand, the moved page shows the same message.)
+  {
+    id: 'old-newbound', group: 'main', features: [],
+    title: 'On an older Newbound (no ui.version), Automations says it needs a newer one, with Peers and All apps',
+    run: async (t) => {
+      await t.beforeLoad(`(()=>{Object.defineProperty(HTMLBodyElement.prototype,'ui',{configurable:true,get(){return this.__kmui},set(v){Object.defineProperty(v,'version',{configurable:true,get(){return undefined},set(){}});this.__kmui=v;}});})()`);
+      await t.open(PAGE, { settle: 2500 });
+      const st = await t.until(async () => (await t.eval(`/needs a newer Newbound/.test(document.body.innerText)`)) ? 'message'
+        : ((await t.has('tab', 'Automations')) || (await t.has('button', 'All')) || (await t.has('button', 'Not now')) ? 'works' : null), 'the page draws', 15000);
+      t.ctx.note = st === 'message' ? 'says it needs a newer Newbound' : 'works (not on the kit)';
+      if (st === 'message') {
+        await t.find('heading', 'Automations'); await t.find('link', 'Open Peers'); await t.find('link', 'All apps');
+        if (await t.eval(`!!document.querySelector('.au-page') && getComputedStyle(document.querySelector('.au-page')).display !== 'none'`)) throw new Error('the page shows through under the message');
+      }
+      await t.shot('old-newbound');
+    },
+  },
+  {
+    id: 'no-ui-ready', group: 'main', features: [],
+    title: 'If app.ui never calls uiReady, Automations says it needs a newer Newbound within 10 seconds, never an empty page',
+    run: async (t) => {
+      await t.beforeLoad(`(()=>{Object.defineProperty(HTMLBodyElement.prototype,'ui',{configurable:true,get(){return this.__kmui},set(v){Object.defineProperty(v,'ready',{configurable:true,get(){return function(){}},set(){}});this.__kmui=v;}});})()`);
+      await t.open(PAGE, { settle: 1500 });
+      const st = await t.until(async () => (await t.eval(`/needs a newer Newbound/.test(document.body.innerText)`)) ? 'message'
+        : ((await t.has('tab', 'Automations')) || (await t.has('button', 'Not now')) ? 'works' : null), 'something on the page', 12000);
+      t.ctx.note = st;
+      if (st === 'message') { await t.find('link', 'Open Peers'); await t.find('link', 'All apps'); }
+      await t.shot('no-ui-ready');
+    },
+  },
+
   // ---------------------------------------------------------------- the nine
   {
     id: 'trigger-problem', group: 'slots', features: ['AUTO-06'], timeout: 180,

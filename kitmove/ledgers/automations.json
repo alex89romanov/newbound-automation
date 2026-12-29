@@ -1726,7 +1726,10 @@
   "automations.automations message Canceling after the current step.": [
    "AUTO-39",
    "AUTO-L03"
-  ]
+  ],
+  "automations.automations link ../peer/index.html": "internal: on a Newbound older than the kit, the message's way to Peers, where Newbound is updated (kit v1 \"Older peers\"); tasks old-newbound, no-ui-ready",
+  "automations.automations link ../app/index.html": "internal: on a Newbound older than the kit, the message's way back to All apps (kit v1 \"Older peers\"); tasks old-newbound, no-ui-ready",
+  "automations.automations timer setTimeout 8000 in ready": "internal: on a Newbound whose app.ui never calls uiReady, the page says it needs a newer Newbound after 8 s; tasks old-newbound, no-ui-ready"
  },
  "parity_answers": {
   "all rows": "the Half-Light list for Automations is written as bullets per screen (59 rows); they are recorded here but not yet mapped to AUTO-ids one by one. It already includes the AUT-1 words (Run, Run…, examples), which come with the move as expected changes."

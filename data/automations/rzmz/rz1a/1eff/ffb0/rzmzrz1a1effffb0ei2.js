@@ -3930,10 +3930,29 @@ function onGlobalKey(e) {
 
 // ---------------------------------------------------------------- start
 
+// kit v1 "Older peers": on a Newbound older than the kit the page says so
+// plainly. Its own styles stay, and Peers (where Newbound is updated) and All
+// apps are one click away.
+function tooOld() {
+  if (ME.querySelector('.au-old')) return;
+  ROOT.hidden = true;
+  var d = document.createElement('div');
+  d.className = 'au-old';
+  d.setAttribute('role', 'alert');
+  d.innerHTML = '<h1>Automations</h1><p>This app needs a newer Newbound on this device. Update Newbound in Peers.</p>'
+    + '<p><a href="../peer/index.html">Open Peers</a> · <a href="../app/index.html">All apps</a></p>';
+  ME.appendChild(d);
+}
+// A Newbound so old that its app.ui never calls uiReady: say so after 8 s
+// rather than leave the page empty (and start anyway if it comes later).
+me.ready = function() { setTimeout(function() { if (!UI) tooOld(); }, 8000); };
 me.uiReady = function(ui) {
   // kit v1: an older Newbound's app.ui lacks the parts this page uses
-  if (!(ui.version >= 4)) { ME.textContent = 'This app needs a newer Newbound on this device. Update Newbound in Peers.'; return; }
+  if (!(ui.version >= 4)) { tooOld(); return; }
+  if (UI) return;
   UI = ui;
+  var old = ME.querySelector('.au-old'); if (old) old.remove();
+  ROOT.hidden = false;
   ROOT.style.display = 'flex';
   try { window.localStorage.removeItem(OLD_DETAILS_KEY); } catch (e) {}
   hookHeader();

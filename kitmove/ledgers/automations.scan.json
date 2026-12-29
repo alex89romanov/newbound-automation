@@ -102,6 +102,24 @@
    "near": "route",
    "shared": false
   },
+  "automations.automations link ../peer/index.html": {
+   "kind": "link",
+   "key": "../peer/index.html",
+   "where": "automations.automations",
+   "line": 3943,
+   "file": "js",
+   "near": "tooOld",
+   "shared": false
+  },
+  "automations.automations link ../app/index.html": {
+   "kind": "link",
+   "key": "../app/index.html",
+   "where": "automations.automations",
+   "line": 3943,
+   "file": "js",
+   "near": "tooOld",
+   "shared": false
+  },
   "automations.automations link ../app/asset/app/icons/ui/dark/add.svg": {
    "kind": "link",
    "key": "../app/asset/app/icons/ui/dark/add.svg",
@@ -454,7 +472,7 @@
    "kind": "handler",
    "key": "nb-refresh (document)",
    "where": "automations.automations",
-   "line": 3942,
+   "line": 3961,
    "file": "js",
    "near": "uiReady",
    "event": "nb-refresh",
@@ -465,7 +483,7 @@
    "kind": "handler",
    "key": "hashchange (window)",
    "where": "automations.automations",
-   "line": 3943,
+   "line": 3962,
    "file": "js",
    "near": "uiReady",
    "event": "hashchange",
@@ -476,7 +494,7 @@
    "kind": "handler",
    "key": "beforeunload (window)",
    "where": "automations.automations",
-   "line": 3944,
+   "line": 3963,
    "file": "js",
    "near": "uiReady",
    "event": "beforeunload",
@@ -487,7 +505,7 @@
    "kind": "handler",
    "key": "keydown (document)",
    "where": "automations.automations",
-   "line": 3945,
+   "line": 3964,
    "file": "js",
    "near": "uiReady",
    "event": "keydown",
@@ -742,6 +760,16 @@
    "delay": "ms",
    "shared": false
   },
+  "automations.automations timer setTimeout 8000 in ready": {
+   "kind": "timer",
+   "key": "setTimeout 8000 in ready",
+   "where": "automations.automations",
+   "line": 3948,
+   "file": "js",
+   "near": "ready",
+   "delay": "8000",
+   "shared": false
+  },
   "automations.automations route #hash": {
    "kind": "route",
    "key": "#hash",
@@ -761,7 +789,7 @@
     444,
     449,
     968,
-    3943
+    3962
    ]
   },
   "automations.automations message Duplicated as ": {
