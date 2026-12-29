@@ -1549,19 +1549,7 @@
    "AUTO-18",
    "AUTO-32"
   ],
-  "automations.automations handler keydown [data-step=\"": [
-   "AUTO-L02"
-  ],
-  "automations.automations handler mouseenter (cell)": [
-   "AUTO-L04"
-  ],
-  "automations.automations handler mouseleave (cell)": [
-   "AUTO-L04"
-  ],
   "automations.automations handler focus (chip)": [
-   "AUTO-L04"
-  ],
-  "automations.automations handler focusout (cell)": [
    "AUTO-L04"
   ],
   "automations.automations handler keydown (chip)": [
@@ -1577,13 +1565,6 @@
    "AUTO-07",
    "AUTO-14",
    "AUTO-L02"
-  ],
-  "automations.automations handler change .titlebar .au-details-in": [
-   "AUTO-19",
-   "AUTO-L07"
-  ],
-  "automations.automations handler click .navbar-tab": [
-   "AUTO-L01"
   ],
   "automations.automations handler hashchange (window)": [
    "AUTO-L01"
@@ -1643,10 +1624,6 @@
   "automations.automations timer setTimeout 120 in hide": [
    "AUTO-L04"
   ],
-  "automations.automations timer setTimeout 350 in doDelete": [
-   "AUTO-42",
-   "AUTO-43"
-  ],
   "automations.automations timer setTimeout 400 in pollTry": [
    "AUTO-31"
   ],
@@ -1659,19 +1636,11 @@
    "AUTO-04",
    "AUTO-L03"
   ],
-  "automations.automations message Deleted ": [
-   "AUTO-05",
-   "AUTO-L03"
-  ],
   "automations.automations message Fill in the blanks first.": [
    "AUTO-08"
   ],
   "automations.automations message Couldn’t save the failure message: ": [
    "AUTO-09"
-  ],
-  "automations.automations message Saved.": [
-   "AUTO-17",
-   "AUTO-L03"
   ],
   "automations.automations message Copied.": [
    "AUTO-22",
@@ -1679,14 +1648,6 @@
   ],
   "automations.automations message There is already a ": [
    "AUTO-L06"
-  ],
-  "automations.automations message Cancelling after the current step.": [
-   "AUTO-39",
-   "AUTO-L03"
-  ],
-  "automations.automations message Retrying ": [
-   "AUTO-40",
-   "AUTO-L03"
   ],
   "automations.automations message Fix the problems, then run it again.": [
    "AUTO-32",
@@ -1704,16 +1665,8 @@
   "automations.automations message Finish signing in on the page that opened, then come back here.": [
    "AUTO-44"
   ],
-  "automations.automations message Removed ": [
-   "AUTO-44",
-   "AUTO-L03"
-  ],
   "automations.automations message Paste the address your chat gave you. It starts with https://": [
    "AUTO-08"
-  ],
-  "automations.automations message Fix the problems, then try again.": [
-   "AUTO-31",
-   "AUTO-17"
   ],
   "automations.automations message Copied. Paste it into a later step, or pick “": [
    "AUTO-38",
@@ -1723,89 +1676,6 @@
    "AUTO-22",
    "AUTO-L03"
   ],
-  "automations.automations message confirm(dynamic text)": "internal: the scanner reads UI.confirm({...}) as confirm(); the page has no browser confirm(). It is Leave without saving? (AUTO-18) and the delete confirmations (AUTO-05, AUTO-42)",
-  "automations.automations element input.au-details-in “Show details”": [
-   "AUTO-19",
-   "AUTO-L07"
-  ],
-  "automations.automations element a.navbar-tab “Automations”": [
-   "AUTO-01",
-   "AUTO-L01"
-  ],
-  "automations.automations element a.navbar-tab “Runs”": [
-   "AUTO-37",
-   "AUTO-L01"
-  ],
-  "automations.automations element a.navbar-tab “Credentials”": [
-   "AUTO-42",
-   "AUTO-L01"
-  ],
-  "automations.automations element a.navbar-tab “Connections”": [
-   "AUTO-44",
-   "AUTO-L01"
-  ],
-  "app.home command app.newlib(lib,readers,writers)": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "app.home link ../app/login.html": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "app.home link ../app/index.html": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "app.home element a.nb-home “All apps”": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "app.alerts command app.exec(lib,id,args)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts command app.read(lib,id)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts link ../app/asset/app/alerts-sw.js": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts link ../app/asset/app/icons/": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts command app.exec()": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts server_event window.NBAlerts": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler statechange (w)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler message (navigator.serviceWorker)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler pointerdown (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler keydown (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler click (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler storage (window)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler nb-socket (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler visibilitychange (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler click (btn)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler scroll .nba-chips": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler pagehide (window)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler click [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler keydown [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler input [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler change [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler focusin [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler focusout [data-k=\"p:close\"]": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler mousedown (SCRIM)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler resize (window)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler change (PHONE)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts handler nb-ui-ready (document)": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts storage_event storage event nb.alerts.opened": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut Tab": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut Enter": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut  ": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut Delete": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut Backspace": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut ArrowDown": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut ArrowUp": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut Home": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut End": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut shift+Escape": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts shortcut shift+Tab": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setTimeout FADE_MS in toast": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setTimeout 2000 in fade": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setTimeout FADE_MS in test": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setInterval POLL_MS in start": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setInterval PRESENCE_MS in start": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setTimeout 150 in list": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setTimeout 6000 in removeRows": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setInterval 30000 in openPanel": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts timer setTimeout 400 in closePanel": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.alerts storage localStorage nb.alerts.": "kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
-  "app.https command app.secure_url(host)": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.https server_event window.NBSecure": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.https handler click (document)": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.https timer setTimeout 5000 in reachable": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.https timer setTimeout 1400 in go": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.https storage localStorage nbs.": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.https route #hash": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
-  "app.home command app.read(lib,id)": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "app.home storage runtime record tasklists": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
   "automations.automations link ../app/asset/app/icons/ui/dark/": [
    "AUTO-L01"
   ],
@@ -2242,6 +2112,68 @@
   "automations.automations message Retrying ": "kit move: the toast says \"<name> started again.\" (AUTO-40, AUTO-L03)",
   "automations.automations message Saved.": "kit move: the toast says \"<name> saved.\" (DESIGN.md §X.21; AUTO-17, AUTO-L03)",
   "automations.automations message confirm(dynamic text)": "kit move: deletes are the kit's inline type-the-name confirm (ui.confirmDelete, DESIGN.md §X.12; AUTO-05, AUTO-43, AUTO-44)",
-  "automations.automations timer setTimeout 350 in doDelete": "kit move: the second pop-up for a credential in use is gone; the inline confirm names what uses it (AUTO-43)"
+  "automations.automations timer setTimeout 350 in doDelete": "kit move: the second pop-up for a credential in use is gone; the inline confirm names what uses it (AUTO-43)",
+  "app.home command app.newlib(lib,readers,writers)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home link ../app/login.html": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home link ../app/index.html": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home element a.nb-home “All apps”": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.alerts command app.exec(lib,id,args)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts command app.read(lib,id)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts link ../app/asset/app/alerts-sw.js": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts link ../app/asset/app/icons/": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts command app.exec()": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts server_event window.NBAlerts": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler statechange (w)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler message (navigator.serviceWorker)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler pointerdown (document)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler keydown (document)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler click (document)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler storage (window)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler nb-socket (document)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler visibilitychange (document)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler click (btn)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler scroll .nba-chips": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler pagehide (window)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler click [data-k=\"p:close\"]": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler keydown [data-k=\"p:close\"]": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler input [data-k=\"p:close\"]": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler change [data-k=\"p:close\"]": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler focusin [data-k=\"p:close\"]": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler focusout [data-k=\"p:close\"]": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler mousedown (SCRIM)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler resize (window)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler change (PHONE)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts handler nb-ui-ready (document)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts storage_event storage event nb.alerts.opened": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Tab": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Enter": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut  ": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Delete": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Backspace": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut ArrowDown": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut ArrowUp": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut Home": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut End": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut shift+Escape": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts shortcut shift+Tab": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout FADE_MS in toast": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 2000 in fade": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout FADE_MS in test": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setInterval POLL_MS in start": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setInterval PRESENCE_MS in start": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 150 in list": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 6000 in removeRows": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setInterval 30000 in openPanel": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts timer setTimeout 400 in closePanel": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.alerts storage localStorage nb.alerts.": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.alerts (the alerts bell, banner and panel); held by Applications' ledger (APPS-27..APPS-31, APPS-40). AUTO-35's alert arrives here",
+  "app.https command app.secure_url(host)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https server_event window.NBSecure": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https handler click (document)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https timer setTimeout 5000 in reachable": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https timer setTimeout 1400 in go": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https storage localStorage nbs.": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.https route #hash": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
+  "app.home command app.read(lib,id)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "app.home storage runtime record tasklists": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)"
  }
 }
