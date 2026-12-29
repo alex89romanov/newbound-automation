@@ -234,6 +234,8 @@ export const tasks = [
       await t.click('button', 'More: Say hello', { settle: 600 });
       await t.shot('menu');
       await t.click('menuitem', /^Run( now)?$/, { settle: 1500 });
+      // on the kit a command step is listed first (AUT-1 R3's heads-up): Run there
+      if (await t.has('dialog', 'Before it runs')) await t.eval(`[...document.querySelectorAll('[role=dialog] .nb-foot button')].find((b)=>b.textContent==='Run').click()`);
       await t.until(async () => ((await runs(t)) || []).length >= 1, 'a run starts', 20000);
       await t.shot('after-run', { full: true });
       // AUTO-04: Duplicate
