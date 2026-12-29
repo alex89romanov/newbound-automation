@@ -1793,7 +1793,7 @@ function scriptForm(s, i) {
   out.push(field('Script', 'script', tplWrap(codeArea(p.script, 'au-sc-' + s.id, function(t) { p.script = t; changed(); }, { rows: 3, wrap: false, placeholder: 'echo "hello"' }), sourcesFor(i)), 'au-sc-' + s.id));
   out.push(h('div', { class: 'au-grid2' },
     field('Working folder', 'cwd', textField(p, 'cwd', 'au-wd-' + s.id, { sources: sourcesFor(i), mono: true }), 'au-wd-' + s.id, 'Empty: runtime/automations/work on that machine.', 'optional'),
-    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-to-' + s.id, 1, 86400), 'au-to-' + s.id, 'The script is stopped, with everything it started, after this.')));
+    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-to-' + s.id, 1, 86400), 'au-to-' + s.id, 'The script is stopped, with everything it started, after this.', null, '1 to 86400 (a day).')));
   out.push(h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Environment', key('env')),
     kvRows(p.env, { keyLabel: 'Variable name', valueLabel: 'value', addLabel: 'Add variable', newKey: 'NAME', prefix: 'env-' + s.id, sources: sourcesFor(i) })));
   out.push(h('div', { class: 'au-note' }, ic('lock'), h('span', null,
@@ -1836,7 +1836,7 @@ function httpForm(s, i) {
     } } });
   out.push(h('div', { class: 'au-grid2' },
     field('Expected status codes', 'expect', exp, 'au-ex-' + s.id, 'Any other status fails the step.', null, 'Codes separated by commas. Empty means 200–299.'),
-    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-ht-' + s.id, 1, 600), 'au-ht-' + s.id)));
+    field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-ht-' + s.id, 1, 600), 'au-ht-' + s.id, null, null, '1 to 600.')));
   if (s.peer) out.push(peerNote(s.peer));
   return out;
 }

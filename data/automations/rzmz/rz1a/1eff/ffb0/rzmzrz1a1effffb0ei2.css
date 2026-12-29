@@ -473,7 +473,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
    (.au-k, mono 11px, 8px after their label) and the ⓘ buttons; popovers and
    drawers follow it. Rules, errors, warnings, safety notes and status never
    carry .au-hint. */
-body:not(.nb-details) .au-hint { display: none; }
+html body:not(.nb-details) .au-hint { display: none; } /* outweighs each help block's own display */
 .au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-dim); white-space: nowrap; }
 body.nb-details .au-k { display: inline; }
 /* flex rows already space their items; inline text gets the 8px margin */
