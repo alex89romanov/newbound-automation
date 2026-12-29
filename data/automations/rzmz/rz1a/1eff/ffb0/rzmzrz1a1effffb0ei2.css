@@ -69,7 +69,6 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 .au-tplbtn:hover, .au-tplbtn[aria-expanded="true"] { background: var(--panel-2); color: var(--accent); }
 .au-hastpl { font-family: var(--mono); font-size: 13px; }
 /* a checkbox (the kit's nb-check-l) with its technical name */
-.au-ck .au-k { margin-left: 8px; }
 
 /* the page heading (the kit's nb-ph in an nb-pagetop row, its count badge, the page's own search at its right) */
 .au-head { margin-bottom: 24px; }
@@ -152,7 +151,6 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 .au-ename:focus { outline: 2px solid var(--accent); outline-offset: 2px; background: var(--ground); } /* design-ok: a field keeps the ring on click (§X.11) */
 .au-ename::placeholder { color: var(--text-dim); }
 .au-ebar-r { display: flex; align-items: center; gap: 8px; flex: none; }
-.au-ebar-r > .au-k { margin: 0 8px 0 -8px; }
 @media (max-width: 759px) {
   .au-ebar-r { width: 100%; justify-content: space-between; }
 }
@@ -184,7 +182,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
   border-top: 1px solid var(--line-soft); font: 13px/18px var(--mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .au-next .au-nl { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
 .au-next .au-v { color: var(--text); }
-.au-next .au-sep { color: var(--text-faint); }
+.au-next .au-sep { color: var(--text-dim); }
 
 /* steps and the rule that joins them */
 .au-steps { position: relative; }
@@ -470,18 +468,12 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 .au-ex-real .nb-mlabel { margin-bottom: 8px; }
 
 /* ── Show details (DESIGN.md §X.13): the header's one switch, body.nb-details.
-   With it on the page shows its help lines (.au-hint), the technical names
-   (.au-k, mono 11px, 8px after their label) and the ⓘ buttons; popovers and
+   With it on the page shows its help lines (.au-hint) and the ⓘ buttons, which
+   hold every technical name (Alex's pick, Dec 29: none inline); popovers and
    drawers follow it. Rules, errors, warnings, safety notes and status never
    carry .au-hint. */
 html body:not(.nb-details) .au-hint { display: none; } /* outweighs each help block's own display */
-.au-k { display: none; margin-left: 8px; font: 400 11px/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--text-dim); white-space: nowrap; }
-body.nb-details .au-k { display: inline; }
 /* flex rows already space their items; inline text gets the 8px margin */
-.au-lbl > .au-k, .au-step-head > .au-k { margin-left: 0; }
-.au-step-head > .au-k { flex: none; margin-left: -4px; } /* the head's 10px gap → the labels' 8px */
-.au-name .au-k, .au-rd-sub .au-k, .au-tln .au-k { overflow: hidden; text-overflow: ellipsis; }
-.au-ebar .au-eid { margin: 0 8px; }
 .au-trig-hint { margin-top: 8px; }
 .au-callout-note { margin-top: 8px; font-size: 13px; line-height: 16px; color: var(--text-dim); }
 .au-callout-note code { font: 13px var(--mono); color: var(--text); }
@@ -559,7 +551,6 @@ body.nb-details .au-k { display: inline; }
 .au-nk { display: flex; align-items: baseline; min-width: 0; }
 .au-nk > .au-ntext { flex: 0 1000 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the name gives way first; only when it is down to 3em does the key ellipsize instead of spilling into the next column */
-.au-nk > .au-k { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the raw text behind an MCP error: only with the details switch on, one line, whole on hover */
 .au-errdetail { margin-top: 4px; min-width: 0; font: 11px/16px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -599,7 +590,6 @@ body:not(.nb-details) .au-errdetail { display: none; }
 .au-own { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; margin-top: 4px; border-top: 1px solid var(--line); }
 .au-own-lbl { margin-right: 4px; font-size: 13px; line-height: 28px; color: var(--text-dim); }
 .au-ownbtn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-.au-ownbtn .au-k { margin-left: 0; }
 .au-recipes { margin-top: 12px; }
 .au-recipe-d { font-size: 13px; line-height: 17px; color: var(--text-dim); }
 .au-recipe[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
@@ -661,8 +651,6 @@ body:not(.nb-details) .au-errdetail { display: none; }
 .au-try-row > span { min-width: 0; padding: 8px 12px; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 18px; }
 .au-try-row:first-child > span { border-top: 0; }
 .au-try-k { color: var(--text-dim); }
-.au-try-k .au-k { display: none; }
-body.nb-details .au-try-k .au-k { display: block; margin-left: 0; }
 .au-try-row > .au-try-v { font: 13px/18px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-use { display: inline-flex; align-items: baseline; gap: 4px; color: var(--accent); font-size: 13px; line-height: 18px; white-space: nowrap; }
 .au-use .au-i { width: 12px; height: 12px; align-self: center; }
@@ -675,8 +663,6 @@ body.nb-details .au-try-k .au-k { display: block; margin-left: 0; }
 .au-tplrow > span.au-tplname { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; max-width: none; font: 13px/18px var(--sans); color: var(--text); }
 .au-tplrow span.au-tplname-t { display: block; flex: none; max-width: 100%; font: 13px/18px var(--sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-tplrow.au-hl span.au-tplname-t { color: var(--accent); }
-.au-tplrow span.au-tplname > .au-k { display: none; max-width: 100%; }
-body.nb-details .au-tplrow span.au-tplname > .au-k { display: block; margin-left: 0; font: 11px/15px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; }
 .au-tplrow > .au-tplval { flex: none; max-width: 45%; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--ground);
   font: 11px/18px var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .au-tplrow > .au-tplval:empty { display: none; }
@@ -720,7 +706,6 @@ body.nb-details .au-tplrow span.au-tplname > .au-k { display: block; margin-left
 .au-step-sum.au-step-sum-plain { font: 13px/18px var(--sans); }
 .au-browsecard { margin-top: 8px; padding: 12px; background: var(--panel-2); }
 .au-in.au-numin { width: 120px; }
-body.nb-details .au-try-k .au-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Newbound Mono sits 1px higher than the sans labels at these sizes: the value cell moves down 1px, same height. */
 .au-try-row > span.au-try-v { padding-top: 8px; padding-bottom: 8px; }
 @media (max-width: 759px) { .au-try-row > span.au-try-v { padding-top: 4px; padding-bottom: 8px; } }

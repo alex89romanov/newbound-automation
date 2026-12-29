@@ -141,7 +141,7 @@ With the keyboard:
 
 ### Show details
 
-**Show details** in the header is Newbound's one switch for every app. It adds ⓘ buttons next to the automation, its steps, a run and the example (each holds a short explanation and the IDs, with Copy), a short explanation under each field, and the technical names used in `{{…}}` references. Under each step field it shows **Why**, **Last run** (the value the last run used) and **Saved as**. Rules a value must follow are always shown. This browser remembers the switch, and popovers and drawers follow it. On a phone it's in the You menu.
+**Show details** in the header is Newbound's one switch for every app. It adds ⓘ buttons next to the automation, its steps, its fields, the list's names, a run and the example, and a short explanation under each field. The technical names (IDs, `enabled`, `trigger`, `steps`, the names used in `{{…}}` references) are in the ⓘ buttons, each with Copy, not next to the words on the page. Under each step field it shows **Why**, **Last run** (the value the last run used) and **Saved as**. Rules a value must follow are always shown. This browser remembers the switch, and popovers and drawers follow it. On a phone it's in the You menu.
 
 ## Features
 
@@ -171,7 +171,7 @@ The editor
 - `AUTO-16` The **{ }** picker inserts a reference to trigger data, an earlier step's output, the run or a credential, and shows the last value of each.
 - `AUTO-17` **Save** checks the whole automation. Problems appear in a box at the top and on each step, with a link to the step.
 - `AUTO-18` Leaving an editor with unsaved changes shows a banner under the header, "*name* has unsaved changes.", with **Keep editing** and **Discard changes**.
-- `AUTO-19` **Show details** adds ⓘ buttons, explanations and technical names, and **Why**, **Last run** and **Saved as** under each step field. Credentials appear there as `••••(name)`.
+- `AUTO-19` **Show details** adds ⓘ buttons (which hold the technical names) and explanations, and **Why**, **Last run** and **Saved as** under each step field. Credentials appear there as `••••(name)`.
 - `AUTO-50` In a code box, such as **Script** or a JSON field, Tab types two spaces, and the box grows with its text, up to 20 lines.
 - `AUTO-51` A list of names and values refuses to rename an entry to a name that's already there.
 

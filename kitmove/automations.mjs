@@ -72,6 +72,21 @@ async function saveReady(t) {
 // an automation's on/off switch in the list
 async function onSwitch(t, name) { return (await t.has('checkbox', name + ' is on')) ? ['checkbox', name + ' is on'] : ['switch', name]; }
 
+// Alex's picks (Dec 29): a schedule automation, and what counts as a technical
+// name shown inline: a visible mono word on the page that is an ID or a saved
+// key, outside an ⓘ, a field, a code block and the Saved-as lines.
+const NIGHTLY = { name: 'Nightly check', description: 'd', enabled: true, trigger: { kind: 'schedule', every: { n: 1, unit: 'days' }, at: '02:00' },
+  steps: [{ id: 's1', name: 'Device id', kind: 'command', params: { lib: 'app', ctl: 'app', cmd: 'deviceid' } }] };
+const MON = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+function inlineNames(id) {
+  return `(()=>{const bad=[]; const skip='.nb-info-pop,.au-det,pre,input,textarea,select,option,code,.au-code,.nb-hdr';
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length || el.closest(skip)) continue;
+      const tx=(el.textContent||'').trim(); if (!tx || !el.getClientRects().length) continue;
+      const cs=getComputedStyle(el); if (cs.visibility==='hidden' || !/mono/i.test(cs.fontFamily)) continue;
+      if (tx===${JSON.stringify(id)} || /^(enabled|trigger|steps|cron|match|env|headers|query|body|transport|url|command|args|cwd|kind|value|note|s\\d+)$/.test(tx) || /^(steps|trigger|auth|args)\\./.test(tx) || /^[a-z0-9]{20}$/.test(tx)) bad.push(tx);
+    } return [...new Set(bad)];})()`;
+}
 async function home(t, hash = '', opts = {}) {
   await t.open(PAGE + hash, { settle: 2000, ...opts });
   if (await t.has('button', 'Not now')) await t.click('button', 'Not now');
@@ -524,6 +539,72 @@ export const tasks = [
       await t.click('button', 'Saving…', { settle: 600, force: true });
       t.expect(await t.eval(busy), 'a second press ended "Saving…"');
       await t.intercept([]);
+    },
+  },
+
+  // ---------------------------------------------------------------- Alex's picks (Dec 29)
+  {
+    id: 'details-names', group: 'names', features: ['AUTO-19'], timeout: 180,
+    title: 'With Show details on, technical names are only in the ⓘ buttons, never inline next to the words',
+    run: async (t) => {
+      await home(t);
+      const a = await save(t, NIGHTLY);
+      const r = await exec(t, 'automations', 'run', { id: a.id, example: null, until: null, watching: false });
+      t.expect(r.status === 'ok', 'setup: run: ' + JSON.stringify(r).slice(0, 200));
+      await t.until(async () => ((await runs(t)) || []).some((x) => x.status !== 'running'), 'the run finishes', 20000);
+      await fresh(t, '#edit/' + a.id);
+      const dr = await detailsRole(t);
+      if (!(await t.state(dr, 'Show details')).checked) await t.click(dr, 'Show details', { settle: 800 });
+      const bad = [], TIMES = [];
+      for (const hash of ['#edit/' + a.id, '', '#runs', '#runs/' + r.data.id, '#connections']) {
+        const t0 = Date.now();
+        await fresh(t, hash);
+        const t1 = Date.now();
+        await t.sleep(800);
+        const found = await t.eval(inlineNames(a.id));
+        TIMES.push((hash || '#') + ' open ' + (t1 - t0) + ' scan ' + (Date.now() - t1 - 800));
+        t.ctx.note = TIMES.join('; ');
+        if (found.length) bad.push((hash || '#') + ': ' + found.join(', '));
+        if (hash === '#edit/' + a.id) {
+          await t.shot('names-editor', { full: true });
+          // the automation's ID is in its ⓘ, with Copy
+          const n = await t.eval(`[...document.querySelectorAll('button.nb-info')].filter(b=>b.getAttribute('aria-label')==='About Nightly check' && b.getClientRects().length).length`);
+          if (n < 1) bad.push('the editor: no ⓘ for the automation');
+          else {
+            await t.eval(`[...document.querySelectorAll('button.nb-info')].find(b=>b.getAttribute('aria-label')==='About Nightly check' && b.getClientRects().length).click()`);
+            const pop = await t.until(async () => t.eval(`(()=>{const p=document.querySelector('.nb-info-pop'); return p && p.getClientRects().length ? p.innerText : null;})()`), 'the ⓘ opens', 5000);
+            if (pop.indexOf(a.id) === -1) bad.push('the automation\'s ⓘ doesn\'t hold its ID: ' + pop.slice(0, 200));
+            await t.shot('names-info');
+            await t.press('Escape');
+          }
+        }
+      }
+      t.expect(!bad.length, 'technical names shown inline with Show details on: ' + bad.join(' | '));
+    },
+  },
+  {
+    id: 'us-dates', group: 'dates', features: ['AUTO-12', 'AUTO-37'], timeout: 180,
+    title: 'Dates read in US order, "Wed, Dec 30, 02:00": the next runs, the runs, a run and their hover times; never the day before the month',
+    run: async (t) => {
+      await home(t);
+      const a = await save(t, NIGHTLY);
+      const r = await exec(t, 'automations', 'run', { id: a.id, example: null, until: null, watching: false });
+      t.expect(r.status === 'ok', 'setup: run: ' + JSON.stringify(r).slice(0, 200));
+      await t.until(async () => ((await runs(t)) || []).some((x) => x.status !== 'running'), 'the run finishes', 20000);
+      await fresh(t, '#edit/' + a.id);
+      const line = await t.until(async () => t.eval(`(()=>{const m=document.body.innerText.match(/\\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun),? ?[^\\n]{0,14}\\d\\d:\\d\\d/); return m ? m[0] : null;})()`), 'the next runs show', 10000);
+      t.ctx.note = 'next runs: ' + line;
+      t.expect(new RegExp('^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), ' + MON + ' \\d{1,2}, \\d\\d:\\d\\d$').test(line), 'the next runs read "' + line + '", not "Wed, Dec 30, 02:00"');
+      await t.shot('dates-editor');
+      const bad = [], TIMES = [];
+      for (const hash of ['#edit/' + a.id, '', '#runs', '#runs/' + r.data.id]) {
+        await fresh(t, hash);
+        await t.sleep(800);
+        const found = await t.eval(`(()=>{const re=new RegExp('\\\\b\\\\d{1,2} ${MON}\\\\b','g'); const txt=[document.body.innerText].concat([...document.querySelectorAll('[title]')].map(e=>e.getAttribute('title'))).join('\\n'); return [...new Set(txt.match(re)||[])];})()`);
+        if (found.length) bad.push((hash || '#') + ': ' + found.join(', '));
+      }
+      t.expect(!bad.length, 'day before month: ' + bad.join(' | '));
+      await t.shot('dates-run');
     },
   },
 
