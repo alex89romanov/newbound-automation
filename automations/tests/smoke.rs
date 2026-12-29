@@ -32,7 +32,10 @@ fn the_app_page_is_served() {
     assert_eq!(r.status, 200);
     let t = r.text();
     assert!(t.contains("\"lib\":\"automations\""), "{}", t);
-    assert!(t.contains("\"require_groups\": [\"admin\"]"), "{}", t);
+    // On the kit the page names who may use it with "needs" (app.ui sends
+    // anyone signed out to sign in and shows No access to the rest); the
+    // server still checks every command (anonymous_is_refused).
+    assert!(t.contains("\"needs\": [\"admin\"]"), "{}", t);
     let icon = admin.get("/app/asset/automations/icons/automations.svg");
     assert_eq!(icon.status, 200);
     assert!(icon.text().starts_with("<svg"), "{}", icon.text());

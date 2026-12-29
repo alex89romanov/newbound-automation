@@ -548,7 +548,8 @@ function renderList() {
       h('div', { class: 'au-thead', role: 'row' },
         h('span', { role: 'columnheader' }, 'Name'), h('span', { role: 'columnheader' }, 'Trigger'),
         h('span', { role: 'columnheader' }, 'Last run'), h('span', { role: 'columnheader', class: 'au-c-next' }, 'Next run'),
-        h('span', { role: 'columnheader', class: 'au-c-on' }, 'Active'), h('span', { role: 'columnheader', 'aria-label': 'More' })));
+        h('span', { role: 'columnheader', class: 'au-c-on' }, 'Active', info({ name: 'Active', text: 'While it’s active, its trigger starts it. Run works either way.', details: [{ title: 'Saved as', value: 'enabled' }] })),
+        h('span', { role: 'columnheader', 'aria-label': 'More' })));
     var now = Date.now();
     shown.slice().sort(function(a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; })
       .forEach(function(a) { add(table, listRow(a, now)); });
@@ -859,7 +860,7 @@ function changed() {
   if (save && STATE.route.view === 'edit') {
     var d = EDIT.dirty();
     save.classList.toggle('au-dirty', d);
-    save.title = d ? 'Save: unsaved changes' : 'Save';
+    save.title = save.disabled ? 'Fill in the blanks first' : d ? 'Save: unsaved changes' : 'Save';
   }
   if (EDIT.shownName !== EDIT.rec.name) { EDIT.shownName = EDIT.rec.name; debounce('hname', headerName, 150); }
 }
@@ -2084,7 +2085,8 @@ function renderRuns() {
     }
     var by = byOthers(rows);
     var table = h('div', { class: 'au-table au-rlist' + (by ? ' au-has-by' : ''), role: 'table', 'aria-label': 'Runs' },
-      h('div', { class: 'au-thead', role: 'row' }, h('span', { role: 'columnheader' }, 'Status'), h('span', { role: 'columnheader' }, 'Automation'), h('span', { role: 'columnheader', class: 'au-c-kind' }, 'Trigger'),
+      h('div', { class: 'au-thead', role: 'row' }, h('span', { role: 'columnheader' }, 'Status'), h('span', { role: 'columnheader' }, 'Automation'), h('span', { role: 'columnheader', class: 'au-c-kind' }, 'Trigger',
+          info({ name: 'Trigger', text: ['How the run started: run (a Run button), run · example, run up to N, or the trigger that started it.'], details: [{ title: 'Read from', value: 'runs.list label' }] })),
         h('span', { role: 'columnheader', class: 'au-c-start' }, 'Started'), h('span', { role: 'columnheader', class: 'au-c-dur' }, 'Duration'), by ? h('span', { role: 'columnheader', class: 'au-c-by' }, 'By') : null));
     var now = Date.now();
     var open = PANEL && PANEL.id;
