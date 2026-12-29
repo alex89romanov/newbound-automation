@@ -167,7 +167,7 @@
     "note": "N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05)"
    },
    "code": [
-    "automations.automations message Paste the address your chat gave you. It starts with https://"
+    "automations.automations handler input (url)"
    ],
    "parity": []
   },
@@ -186,9 +186,7 @@
     ],
     "note": "b05, N03; K `backup-recipe`"
    },
-   "code": [
-    "automations.automations message Couldn’t save the failure message: "
-   ],
+   "code": [],
    "parity": []
   },
   {
@@ -337,8 +335,7 @@
    },
    "code": [
     "automations.automations handler input input",
-    "automations.automations handler nb-header-action (host)",
-    "automations.automations message Fix the problems, then run it again."
+    "automations.automations handler nb-header-action (host)"
    ],
    "parity": []
   },
@@ -626,8 +623,7 @@
     "note": "u01, u06"
    },
    "code": [
-    "automations.automations handler click (el)",
-    "automations.automations message Fix the problems, then run it again."
+    "automations.automations handler click (el)"
    ],
    "parity": []
   },
@@ -860,10 +856,7 @@
     "automations.automations handler nb-header-action (host)",
     "automations.automations handler nb-header-tab (host)",
     "automations.automations link ../app/asset/app/icons/ui/dark/add.svg",
-    "automations.automations message Connected to ",
-    "automations.automations message Connecting to ",
-    "automations.automations message Finish signing in on the page that opened, then come back here.",
-    "automations.automations message The server gave no sign-in page."
+    "automations.automations message Connected to "
    ],
    "parity": []
   },
@@ -1024,8 +1017,7 @@
     "note": ""
    },
    "code": [
-    "automations.automations handler change (nameIn)",
-    "automations.automations message There is already a "
+    "automations.automations handler change (nameIn)"
    ],
    "parity": []
   },
@@ -1725,6 +1717,9 @@
   ],
   "automations.automations handler click (host)": [
    "AUTO-L01"
+  ],
+  "automations.automations handler input (url)": [
+   "AUTO-08"
   ]
  },
  "parity_answers": {
@@ -2174,6 +2169,13 @@
   "app.https route #hash": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
   "app.home command app.read(lib,id)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
   "app.home storage runtime record tasklists": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "automations.automations message Fill in the blanks first.": "kit v5 (DESIGN.md v1.15 §X.10): Save and Run never look disabled; with blanks left they mark each empty blank in red and say \"Fill in the 2 blanks first.\" (or \"Fill in this blank first.\") under the sentence, with the keyboard on the first one (AUTO-08; tasks backup-recipe, machine-offline)"
+  "automations.automations message Fill in the blanks first.": "kit v5 (DESIGN.md v1.15 §X.10): Save and Run never look disabled; with blanks left they mark each empty blank in red and say \"Fill in the 2 blanks first.\" (or \"Fill in this blank first.\") under the sentence, with the keyboard on the first one (AUTO-08; tasks backup-recipe, machine-offline)",
+  "automations.automations message Couldn’t save the failure message: ": "errors in place (follow-up): no longer a toast; the same words in the editor's problems box (AUTO-08, AUTO-09); task errors-in-place covers its sibling, a failed save from Run",
+  "automations.automations message There is already a ": "errors in place (follow-up): no longer a toast; the same words on the name field (ui.fieldError), the field marked (AUTO-L06); tasks rename-key, errors-in-place",
+  "automations.automations message Fix the problems, then run it again.": "errors in place (follow-up): no longer a toast; the problems box says it (\"…Fix it, then run it again.\"), and the blanks are marked on their fields (AUTO-32, AUTO-17); task errors-in-place",
+  "automations.automations message Connecting to ": "errors in place (follow-up): no longer a toast; the server's row says \"Connecting…\" on its status line (AUTO-44)",
+  "automations.automations message The server gave no sign-in page.": "errors in place (follow-up): no longer a toast; the same words on the server's row, in --danger-text (AUTO-44)",
+  "automations.automations message Finish signing in on the page that opened, then come back here.": "errors in place (follow-up): no longer a toast; the same words on the server's row until you come back (AUTO-44)",
+  "automations.automations message Paste the address your chat gave you. It starts with https://": "errors in place (follow-up): no longer a toast; the same words on the chat address field (ui.fieldError), the field marked (AUTO-08); task errors-in-place"
  }
 }

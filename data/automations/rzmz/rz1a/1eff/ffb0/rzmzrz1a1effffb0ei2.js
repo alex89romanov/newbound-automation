@@ -84,6 +84,19 @@ function esc(s) {
 // A confirmation at the bottom (the kit's toast, DESIGN.md §X.21): plain
 // text, so nothing needs escaping. o: {action, onAction} for one quiet button.
 function toast(text, o) { if (UI) UI.toast(String(text), o); }
+// Toasts only confirm something you did (DESIGN.md §X.21). An error shows
+// where it happened: on its field (§X.11), in the state (§X.19), or as one
+// line in --danger-text right next to what failed, read out as an alert. A
+// new one there replaces the old.
+function errAfter(el, text) {
+  if (!el || !el.parentNode) return null;
+  var next = el.nextElementSibling;
+  if (next && next.classList.contains('au-errafter')) next.remove();
+  if (!text) return null;
+  var p = h('p', { class: 'au-err au-errafter', role: 'alert' }, text);
+  el.insertAdjacentElement('afterend', p);
+  return p;
+}
 function btn(label, cls, onclick, icon) {
   return h('button', { type: 'button', class: 'au-btn' + (cls ? ' ' + cls : ''), on: { click: onclick } }, icon ? ic(icon) : null, label);
 }
@@ -284,7 +297,8 @@ var STATE = {
 function loadCatalog(cb) {
   call('automations', 'catalog', {}, function(r) {
     var e = fail(r);
-    if (e) toast(e); else STATE.catalog = r.data;
+    STATE.catalogErr = e || null;
+    if (!e) STATE.catalog = r.data;
     if (cb) cb();
   });
 }
@@ -557,6 +571,18 @@ function renderList() {
   fillList();
 }
 
+// A row's Run or Duplicate that failed says why on the row, under its name,
+// until it's tried again.
+var ROWERR = {};
+function rowFailed(a, anchor, text) {
+  ROWERR[a.id] = text;
+  var old = anchor && document.contains(anchor) ? anchor.closest('.au-row') : null;
+  if (!old) { showList(); return; }
+  var row = listRow(a, Date.now());
+  old.replaceWith(row);
+  var more = row.querySelector('.au-more');
+  if (more) more.focus();
+}
 function listRow(a, now) {
   var lr = a.last_run;
   var last;
@@ -576,7 +602,7 @@ function listRow(a, now) {
     openMenu(more, [
       { label: needsExample(a.trigger_kind) ? 'Run…' : 'Run', run: function() { runFromList(a, more); } },
       { label: 'Edit', run: function() { go('#edit/' + a.id); } },
-      { label: 'Duplicate', run: function() { duplicate(a.id); } },
+      { label: 'Duplicate', run: function() { duplicate(a.id, function(e) { rowFailed(a, more, 'Couldn’t duplicate it: ' + e); }); } },
       { label: 'Delete automation…', danger: true, run: function() { removeAutomation(a, null, row, more); } }
     ]);
   }, 'au-more');
@@ -587,7 +613,8 @@ function listRow(a, now) {
       nameKey('au-name', a.name || 'Untitled automation', a.id, null, 'Automation ID'),
       a.arm_error ? h('div', { class: 'au-sub au-ell au-errtext', title: a.arm_error }, a.arm_error)
         : a.sentence ? h('div', { class: 'au-sub au-ell au-say', title: a.sentence }, a.sentence)
-        : a.description ? h('div', { class: 'au-sub au-ell', title: a.description }, a.description) : null),
+        : a.description ? h('div', { class: 'au-sub au-ell', title: a.description }, a.description) : null,
+      ROWERR[a.id] ? h('p', { class: 'au-rowerr', role: 'alert' }, ROWERR[a.id]) : null),
     h('div', { class: 'au-cell au-c-trig au-trig au-ell', title: a.trigger }, a.trigger),
     last, next,
     h('div', { class: 'au-cell au-c-on' }, sw),
@@ -623,30 +650,34 @@ function needsExample(kind) { return kind === 'webhook' || kind === 'event'; }
 function runFromList(a, anchor) {
   var go_ = function(rec) {
     if (!needsExample(a.trigger_kind)) {
-      headsUp(anchor, rec, null, function() { runInBackground(a, null); });
+      headsUp(anchor, rec, null, function() { runInBackground(a, null, anchor); });
       return;
     }
     lastTrigger(a.id, a.trigger_kind, function(example, from) {
       exampleDrawer({ kind: a.trigger_kind, example: example, from: from, name: a.name || 'Untitled automation', rec: rec, anchor: anchor,
-        status: 'The steps run for real.', onRun: function(v) { runInBackground(a, v); } });
+        status: 'The steps run for real.', onRun: function(v) { runInBackground(a, v, anchor); } });
     });
   };
   call('automations', 'get', { id: a.id }, function(r) { go_(fail(r) ? null : r.data); });
 }
-function runInBackground(a, example) {
+function runInBackground(a, example, anchor) {
+  delete ROWERR[a.id];
   call('automations', 'run', { id: a.id, example: example, until: null, watching: false }, function(r) {
     var e = fail(r);
-    if (e) { toast(e); return; }
+    if (e) { rowFailed(a, anchor, 'Couldn’t start it: ' + e); return; }
     var run = r.data;
     toast((a.name || 'The automation') + ' started.', { action: 'View', onAction: function() { openRun(run.id); } });
     showList();
   });
 }
 
-function duplicate(id) {
+// onErr(e): where the failure shows (the row in the list, or the editor's
+// name row)
+function duplicate(id, onErr) {
+  delete ROWERR[id];
   call('automations', 'duplicate', { id: id }, function(r) {
     var e = fail(r);
-    if (e) { toast(e); return; }
+    if (e) { onErr(e); return; }
     toast('Duplicated as ' + ((r.data && r.data.name) || 'a copy') + '.');
     if (STATE.route.view === 'edit') go('#edit/' + r.data.id); else showList();
   });
@@ -821,6 +852,16 @@ function openEditor(r) {
   }
 }
 function ensureCatalog(cb) { if (STATE.catalog) cb(); else loadCatalog(cb); }
+// What the editor and the starters pick from (triggers, steps, machines)
+// didn't load: the error state where they are, with Try again (§X.19).
+function catalogNote(into, again) {
+  if (!STATE.catalogErr || STATE.catalog) return;
+  var box = h('div', { class: 'au-catalog-err' });
+  add(into, box);
+  UI.state(box, { kind: 'error', text: 'Couldn’t load the triggers, steps and machines to pick from.',
+    help: 'Their lists stay empty until they load.', retry: function() { loadCatalog(again); },
+    details: [{ title: 'Command', value: 'automations.catalog' }, { title: 'Answer', value: STATE.catalogErr }, { title: 'Time', value: UI.when(Date.now()) }] });
+}
 
 function startEditor(rec, id, prefilled, extra) {
   rec = Object.assign(blankAutomation(), rec);
@@ -863,6 +904,16 @@ function changed() {
   }
   if (EDIT.shownName !== EDIT.rec.name) { EDIT.shownName = EDIT.rec.name; debounce('hname', headerName, 150); }
 }
+// Duplicate or Run from the editor that failed: one line under the name row,
+// until the next try (null clears it).
+function editorError(text) {
+  if (!EDIT) return;
+  EDIT.actErr = text || null;
+  var old = ROOT.querySelector('.au-acterr');
+  if (old) old.remove();
+  var bar = ROOT.querySelector('.au-ebar');
+  if (text && bar) bar.insertAdjacentElement('afterend', h('p', { class: 'au-err au-acterr', role: 'alert' }, text));
+}
 function renderEditor() {
   if (!EDIT) return;
   var view = tabView('automations');
@@ -880,7 +931,7 @@ function renderEditor() {
   var more = iconBtn('more', 'More', function(e) {
     e.stopPropagation();
     openMenu(more, [
-      { label: 'Duplicate', disabled: !EDIT.routeId, run: function() { duplicate(EDIT.routeId); } },
+      { label: 'Duplicate', disabled: !EDIT.routeId, run: function() { editorError(null); duplicate(EDIT.routeId, function(e) { editorError('Couldn’t duplicate it: ' + e); }); } },
       { label: 'Delete automation…', danger: true, disabled: !EDIT.routeId, run: function() {
         removeAutomation({ id: EDIT.routeId, name: rec.name }, function() { EDIT = null; go('#'); }, nameRow, more);
       } }
@@ -897,6 +948,8 @@ function renderEditor() {
       key('enabled', 'Active'),
       btn(needsExample((rec.trigger || {}).kind) ? 'Run…' : 'Run', 'au-outline au-runbtn', function() { if (recipeState() && blanksLeft()) { markBlanks(true); return; } runFromEditor(this); }, 'play')));
   add(ed, nameRow);
+  if (EDIT.actErr) add(ed, h('p', { class: 'au-err au-acterr', role: 'alert' }, EDIT.actErr));
+  catalogNote(ed, function() { renderEditor(); });
   // problems from save
   if (EDIT.problems.length) add(ed, problemsBox());
   if (EDIT.mode === 'simple') renderSimple(ed);
@@ -920,14 +973,23 @@ function renderEditor() {
 
 // ---------------------------------------------------------------- save
 
-function saveAutomation(regen, cb) {
+// What went wrong saving, in the editor's problems box (focused); `then` is
+// what to do after fixing them: save (Save) or run it (Run saves first).
+function showProblems(list) {
+  EDIT.problems = list;
+  renderEditor();
+  var box = ROOT.querySelector('.au-problems');
+  if (box) { box.scrollIntoView({ block: 'nearest' }); box.focus(); }
+}
+function saveAutomation(regen, cb, then) {
+  if (EDIT) EDIT.then = then || 'save';
   var R = recipeState();
   if (R) {
     if (blanksLeft()) { markBlanks(true); if (cb) cb(false); return; }
     if (R.companion && !R.companionId) {
       call('automations', 'save', { automation: deep(R.companion), regenerate_token: false }, function(r) {
         var e = fail(r);
-        if (e) { toast('Couldn’t save the failure message: ' + e); if (cb) cb(false); return; }
+        if (e) { showProblems(['Couldn’t save the failure message: ' + e]); if (cb) cb(false); return; }
         R.companionId = r.data.id;
         EDIT.rec.on_failure = r.data.id;
         saveAutomation(regen, cb);
@@ -945,15 +1007,13 @@ function saveAutomation(regen, cb) {
     if (api) api.setBusy(false);
     var e = fail(r);
     if (e) {
-      EDIT.problems = (r && (r.problems || (r.data && r.data.problems))) || [e];
-      renderEditor();
-      var box = ROOT.querySelector('.au-problems');
-      if (box) { box.scrollIntoView({ block: 'nearest' }); box.focus(); }
+      showProblems((r && (r.problems || (r.data && r.data.problems))) || [e]);
       if (cb) cb(false);
       return;
     }
     var wasNew = !EDIT.routeId;
     EDIT.problems = [];
+    EDIT.actErr = null;
     EDIT.rec = Object.assign(blankAutomation(), r.data);
     EDIT.saved = canon(EDIT.rec);
     EDIT.savedRec = deep(EDIT.rec);
@@ -996,7 +1056,7 @@ function problemsBox() {
   });
   var n = EDIT.problems.length;
   return h('div', { class: 'au-problems', role: 'alert', tabindex: '-1' },
-    h('div', { class: 'au-problems-t' }, n === 1 ? '1 problem. Fix it, then save again.' : n + ' problems. Fix them, then save again.'), list);
+    h('div', { class: 'au-problems-t' }, (n === 1 ? '1 problem. Fix it, then ' : n + ' problems. Fix them, then ') + (EDIT.then === 'run' ? 'run it again.' : 'save again.')), list);
 }
 
 // ---------------------------------------------------------------- trigger
@@ -1213,8 +1273,9 @@ function kvRows(obj, o) {
     var nameIn = h('input', { class: 'au-in au-mono', value: k, 'aria-label': o.keyLabel, dataset: { f: o.prefix + '-k-' + i } });
     nameIn.addEventListener('change', function() {
       var nk = nameIn.value.trim();
+      UI.clearFieldError(nameIn);
       if (!nk || nk === k) { nameIn.value = k; return; }
-      if (obj.hasOwnProperty(nk)) { toast('There is already a ' + nk + '.'); nameIn.value = k; return; }
+      if (obj.hasOwnProperty(nk)) { nameIn.value = k; UI.fieldError(nameIn, 'There is already a ' + nk + '.', { after: nameIn.parentNode, focus: false }); return; }
       var copy = {}; Object.keys(obj).forEach(function(x) { copy[x === k ? nk : x] = obj[x]; });
       Object.keys(obj).forEach(function(x) { delete obj[x]; }); Object.assign(obj, copy);
       changed(); redraw();
@@ -2102,7 +2163,8 @@ function renderRuns() {
     add(body, table);
     if (RUNS.next) add(body, h('div', { class: 'au-more-row' }, btn('Load more', 'au-outline', function() {
       var b = this; b.disabled = true;
-      loadRuns(true, function(e) { if (e) { b.disabled = false; toast(e); return; } renderRuns(); });
+      errAfter(b.parentNode, null);
+      loadRuns(true, function(e) { if (e) { b.disabled = false; errAfter(b.parentNode, 'Couldn’t load more runs: ' + e); return; } renderRuns(); });
     })));
   }
   fillRuns();
@@ -2166,25 +2228,33 @@ function runHead(run) {
   var acts = h('div', { class: 'au-rd-acts' });
   if (run && (run.status === 'running' || run.status === 'queued')) add(acts, btn('Cancel run', 'au-outline', function() {
     var b = this; b.disabled = true;
-    call('engine', 'cancel', { run: run.id }, function(r) { b.disabled = false; var e = fail(r); if (e) toast(e); else toast('Canceling after the current step.'); fetchRun(); });
+    if (PANEL) PANEL.actErr = null;
+    call('engine', 'cancel', { run: run.id }, function(r) {
+      b.disabled = false; var e = fail(r);
+      if (e) { if (PANEL) { PANEL.actErr = 'Couldn’t cancel it: ' + e; renderRun(); } return; }
+      toast('Canceling after the current step.'); fetchRun();
+    });
   }, 'stop'));
   else if (run) add(acts, btn('Retry', 'au-outline', function() {
     var b = this; b.disabled = true;
+    if (PANEL) PANEL.actErr = null;
     call('runs', 'retry', { run: run.id }, function(r) {
       b.disabled = false;
-      var e = fail(r); if (e) { toast(e); return; }
+      var e = fail(r); if (e) { if (PANEL) { PANEL.actErr = 'Couldn’t run it again: ' + e; renderRun(); } return; }
       toast((run.name || 'The run') + ' started again.');
       if (r.data && r.data.id) openRun(r.data.id, STATE.route.tab !== 'runs' ? true : false);
     });
   }, 'refresh'));
   var tk = run ? labelText(run) : '';
   var who = run ? (run.by_me ? 'you' : run.by_name || '') : '';
-  return h('div', { class: 'au-rd-head' },
+  var head = h('div', { class: 'au-rd-head' },
     h('div', { class: 'au-rd-title' },
       run ? h('div', { class: 'au-rd-sub' }, tk + (who ? ' · by ' + who : ''),
         info({ name: 'This run', text: 'How it started and who started it.', details: [{ title: 'Run ID', value: run.id }]
           .concat(run.by ? [{ title: 'Started by (login)', value: run.by }] : []).concat(run.label ? [{ title: 'Label', value: run.label }] : []) })) : null),
     acts);
+  // Cancel run or Retry that failed: why, under them (until the next try)
+  return PANEL && PANEL.actErr ? [head, h('p', { class: 'au-err au-rd-err', role: 'alert' }, PANEL.actErr)] : head;
 }
 // How a run started (AUT-1 D4), from runs.get's label: "Run",
 // "Run · example", "Run up to step 2"; runs nobody pressed keep their kind.
@@ -2343,7 +2413,8 @@ setInterval(function() {
 function saveThen(f) {
   if (!EDIT) return;
   if (EDIT.dirty() || !EDIT.routeId) {
-    saveAutomation(false, function(ok) { if (ok) f(EDIT.routeId); else toast('Fix the problems, then run it again.'); });
+    // what to fix shows in place: the blanks, or the problems box ("…then run it again.")
+    saveAutomation(false, function(ok) { if (ok) f(EDIT.routeId); }, 'run');
     return;
   }
   f(EDIT.routeId);
@@ -2546,9 +2617,10 @@ function exampleDrawer(o) {
       } }] });
 }
 function startWatched(id, example) {
+  editorError(null);
   call('automations', 'run', { id: id, example: example, until: null, watching: true }, function(r) {
     var e = fail(r);
-    if (e) { toast(e); return; }
+    if (e) { editorError('Couldn’t start it: ' + e); return; }
     if (EDIT) loadLastRunSoon(id);
     openRun(r.data.id, true);
   });
@@ -2732,7 +2804,7 @@ function deleteCred(c, row, back) {
 
 // ---------------------------------------------------------------- Connections tab (U5)
 
-var CONN = { open: {}, all: {} };
+var CONN = { open: {}, all: {}, note: {} };
 function reloadServers(cb) {
   call('mcp', 'servers', {}, function(r) {
     var e = fail(r);
@@ -2750,7 +2822,7 @@ function showConnections() {
   });
 }
 // After an OAuth sign-in in another tab, coming back refreshes the list.
-window.addEventListener('focus', function() { if (STATE.route.tab === 'connections' && CONN.signing) { CONN.signing = false; showConnections(); } });
+window.addEventListener('focus', function() { if (STATE.route.tab === 'connections' && CONN.signing) { CONN.signing = false; CONN.note = {}; showConnections(); } });
 
 function renderConnections() {
   var view = clear(tabView('connections'));
@@ -2775,7 +2847,9 @@ function serverRow(sv) {
   var open = !!CONN.open[sv.id];
   var dot = st.connected ? 'on' : st.state === 'error' ? 'err' : 'off';
   var line;
-  if (st.needs_sign_in) line = h('div', { class: 'au-statusline' }, h('span', null, 'Needs sign-in (OAuth)'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); signIn(sv); } } }, 'Sign in'));
+  var note = CONN.note[sv.id];
+  if (note) { line = h('div', { class: 'au-statusline' + (note.bad ? ' au-bad' : ''), role: note.bad ? 'alert' : 'status' }, h('span', null, note.text)); if (note.bad) dot = 'err'; }
+  else if (st.needs_sign_in) line = h('div', { class: 'au-statusline' }, h('span', null, 'Needs sign-in (OAuth)'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); signIn(sv); } } }, 'Sign in'));
   else if (st.connected) line = h('div', { class: 'au-statusline' }, 'Connected' + (st.server_name ? ' · ' + st.server_name + (st.server_version ? ' ' + st.server_version : '') : ''));
   else if (st.state === 'error' || st.last_error) line = [h('div', { class: 'au-statusline au-bad' }, h('span', null, st.last_error || 'Could not connect.'),
     h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Reconnect')), errDetail(st.last_error_detail)];
@@ -2838,24 +2912,32 @@ function toolsBlock(sv) {
   } } }, all ? 'Show fewer' : 'Show all ' + T.tools.length + ' tools')));
   return box;
 }
+// Connect and Sign in say how they're going on the server's own row (its
+// status line), and why when they fail: CONN.note[id] = {text, bad}.
+function serverNote(sv, text, bad) {
+  if (text) CONN.note[sv.id] = { text: text, bad: !!bad }; else delete CONN.note[sv.id];
+  if (STATE.route.tab === 'connections') renderConnections();
+}
 function reconnect(sv) {
-  toast('Connecting to ' + sv.name + '…');
+  serverNote(sv, 'Connecting…');
   call('mcp', 'connect', { id: sv.id }, function(r) {
     var e = fail(r);
     delete TOOLS[sv.id];
-    if (e) toast(e); else toast('Connected to ' + sv.name + '.');
+    if (e) CONN.note[sv.id] = { text: 'Couldn’t connect: ' + e, bad: true };
+    else { delete CONN.note[sv.id]; toast('Connected to ' + sv.name + '.'); }
     reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
   });
 }
 function signIn(sv) {
+  serverNote(sv, null);
   call('mcp', 'oauth_start', { server: sv.id, origin: location.origin }, function(r) {
     var e = fail(r);
-    if (e) { toast(e); return; }
+    if (e) { serverNote(sv, 'Couldn’t start signing in: ' + e, true); return; }
     var url = r.url || (r.data && r.data.url);
-    if (!url || !/^https?:\/\//i.test(url)) { toast('The server gave no sign-in page.'); return; }
+    if (!url || !/^https?:\/\//i.test(url)) { serverNote(sv, 'The server gave no sign-in page.', true); return; }
     CONN.signing = true;
     window.open(url, '_blank', 'noopener');
-    toast('Finish signing in on the page that opened, then come back here.');
+    serverNote(sv, 'Finish signing in on the page that opened, then come back here.');
   });
 }
 function removeServer(sv, row, back) {
@@ -3171,6 +3253,7 @@ function renderStart(view, empty) {
   add(page, h('div', { class: 'nb-ph au-start-top' },
     h('h2', null, 'What should happen?'),
     h('p', null, (empty ? 'No automations yet. ' : '') + 'Pick a moment and something to do. You can add more steps after.')));
+  catalogNote(page, function() { renderStart(view, empty); });
   var mom = START.moment ? MOMENTS.filter(function(m) { return m.kind === START.moment; })[0] : null;
   var goal = START.goal ? GOALS.filter(function(g) { return g.id === START.goal; })[0] : null;
   function blank(which, filled, icon, empty, label) {
@@ -3536,10 +3619,12 @@ function blankPanel(b) {
       var cv = v.chat || {};
       var creds = ((STATE.vault && STATE.vault.entries) || []);
       var url = h('input', { class: 'au-in au-mono', value: cv.url || '', placeholder: 'https://hooks.slack.com/services/…', 'aria-label': 'The chat’s webhook address' });
-      add(panel, h('div', { class: 'au-lbl' }, 'The chat’s webhook address'), h('div', { class: 'au-blankrow' }, url, done('Use it', function() {
-        var s = url.value.trim(); if (!/^https?:\/\//i.test(s)) { url.focus(); toast('Paste the address your chat gave you. It starts with https://'); return undefined; }
+      var urlRow = h('div', { class: 'au-blankrow' }, url, done('Use it', function() {
+        var s = url.value.trim(); if (!/^https?:\/\//i.test(s)) { UI.fieldError(url, 'Paste the address your chat gave you. It starts with https://', { after: urlRow }); return undefined; }
         return { url: s };
-      })));
+      }));
+      url.addEventListener('input', function() { UI.clearFieldError(url); });
+      add(panel, h('div', { class: 'au-lbl' }, 'The chat’s webhook address'), urlRow);
       add(panel, h('div', { class: 'au-blankhint' }, 'In Slack, Discord or Teams, add an “incoming webhook” to a channel and paste its address here.'));
       if (creds.length) {
         var sel = h('select', { class: 'au-in', 'aria-label': 'Or a saved credential' }, h('option', { value: '' }, 'Choose a credential'),
