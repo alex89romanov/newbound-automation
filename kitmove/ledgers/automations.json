@@ -10,7 +10,7 @@
  "features": [
   {
    "id": "AUTO-01",
-   "text": "The **Automations** tab lists every automation with a sentence saying what it does, its **Trigger**, **Last run**, **Next run** and an **On** switch.",
+   "text": "The **All** tab lists every automation with a sentence saying what it does, its **Trigger**, **Last run**, **Next run** and an **Active** switch.",
    "sources": [
     "docs"
    ],
@@ -25,14 +25,14 @@
    },
    "code": [
     "automations.automations command app.read(lib,id)",
-    "automations.automations element a.navbar-tab “Automations”",
-    "automations.automations handler click (row)"
+    "automations.automations handler click (row)",
+    "automations.automations link ../app/asset/app/icons/ui/dark/add.svg"
    ],
    "parity": []
   },
   {
    "id": "AUTO-02",
-   "text": "The **On** switch turns an automation on or off at once. When it's off, its schedule, event and webhook don't start runs.",
+   "text": "The **Active** switch turns an automation on or off at once. When it's off, its schedule, event and webhook don't start runs. If that fails, it flips back and says why under it.",
    "sources": [
     "docs"
    ],
@@ -45,12 +45,14 @@
     ],
     "note": "r04, t11; K `list`"
    },
-   "code": [],
+   "code": [
+    "automations.automations handler click (b)"
+   ],
    "parity": []
   },
   {
    "id": "AUTO-03",
-   "text": "⋮ → **Run** starts a run at once, even when the automation is off, and offers **Open** to show it. For a webhook or event trigger, **Run…** asks for an example message first.",
+   "text": "⋯ → **Run** starts a run, even when the automation is off, and says so at the bottom with **View** to show it. Steps that do something real are listed first (`AUTO-53`). For a webhook or event trigger, **Run…** asks for an example message first (`AUTO-54`).",
    "sources": [
     "docs"
    ],
@@ -59,7 +61,8 @@
     "refs": [
      "automations/tests/triggers.rs::t01_run_now_is_manual_with_the_given_data",
      "automations/tests/beginner.rs::b01_run_up_to_here_runs_up_to_its_step_and_says_so",
-     "browser: automations.mjs › list"
+     "browser: automations.mjs › list",
+     "browser: automations.mjs › example-drawer"
     ],
     "note": "t01, b01; K `list`"
    },
@@ -87,7 +90,7 @@
   },
   {
    "id": "AUTO-05",
-   "text": "**Delete…** asks first, then deletes the automation and its run history.",
+   "text": "**Delete automation…** opens a box under the row (or the name, in the editor): type the automation's name, then **Delete automation** deletes it and its run history. Escape or **Cancel** puts it away.",
    "sources": [
     "docs"
    ],
@@ -95,13 +98,13 @@
     "status": "tested",
     "refs": [
      "automations/tests/records.rs::r06_delete_keeps_runs_unless_asked",
-     "browser: automations.mjs › list"
+     "browser: automations.mjs › list",
+     "browser: automations.mjs › delete-inline"
     ],
     "note": "r06; K `list` (stops at the question)"
    },
    "code": [
-    "automations.automations handler click (el)",
-    "automations.automations message Deleted "
+    "automations.automations handler click (el)"
    ],
    "parity": []
   },
@@ -142,7 +145,8 @@
     "note": "N01, N02; K `start`, `sentence`"
    },
    "code": [
-    "automations.automations handler keydown (body)"
+    "automations.automations handler keydown (body)",
+    "automations.automations handler nb-header-action .nb-hdr-action"
    ],
    "parity": []
   },
@@ -334,15 +338,14 @@
    },
    "code": [
     "automations.automations handler input input",
-    "automations.automations message Fix the problems, then run it again.",
-    "automations.automations message Fix the problems, then try again.",
-    "automations.automations message Saved."
+    "automations.automations handler nb-header-action .nb-hdr-action",
+    "automations.automations message Fix the problems, then run it again."
    ],
    "parity": []
   },
   {
    "id": "AUTO-18",
-   "text": "Leaving an editor with unsaved changes asks **Leave without saving?**",
+   "text": "Leaving an editor with unsaved changes shows a banner under the header, \"*name* has unsaved changes.\", with **Keep editing** and **Discard changes**.",
    "sources": [
     "docs"
    ],
@@ -355,13 +358,14 @@
    },
    "code": [
     "automations.automations handler beforeunload (window)",
-    "automations.automations handler click (el)"
+    "automations.automations handler click (el)",
+    "automations.automations handler nb-header-title .nb-hdr-action"
    ],
    "parity": []
   },
   {
    "id": "AUTO-19",
-   "text": "**Show details** adds explanations and technical names, and **Why**, **Last run** and **Saved as** under each step field. Credentials appear there as `••••(name)`.",
+   "text": "**Show details** adds ⓘ buttons, explanations and technical names, and **Why**, **Last run** and **Saved as** under each step field. Credentials appear there as `••••(name)`.",
    "sources": [
     "docs"
    ],
@@ -374,8 +378,6 @@
     "note": "N07; K `editor` (only that the switch stays on)"
    },
    "code": [
-    "automations.automations element input.au-details-in “Show details”",
-    "automations.automations handler change .titlebar .au-details-in",
     "automations.automations timer setTimeout 3000 in loadLastRunSoon"
    ],
    "parity": []
@@ -606,7 +608,6 @@
     "note": "b01, u02, N05"
    },
    "code": [
-    "automations.automations message Fix the problems, then try again.",
     "automations.automations timer setTimeout 400 in pollTry"
    ],
    "parity": []
@@ -714,8 +715,8 @@
     "note": "e09; K `tabs`, `list`, `run-detail`"
    },
    "code": [
-    "automations.automations element a.navbar-tab “Runs”",
     "automations.automations handler click (row)",
+    "automations.automations handler nb-header-tab .nb-hdr-action",
     "automations.automations timer setInterval 1000 in pumpSubs"
    ],
    "parity": []
@@ -757,7 +758,7 @@
     "note": "t09, i02"
    },
    "code": [
-    "automations.automations message Cancelling after the current step."
+    "automations.automations message Canceling after the current step."
    ],
    "parity": []
   },
@@ -774,9 +775,7 @@
     ],
     "note": "e10"
    },
-   "code": [
-    "automations.automations message Retrying "
-   ],
+   "code": [],
    "parity": []
   },
   {
@@ -813,15 +812,16 @@
     "note": "v01, v02, v05; K `tabs`, `credential`"
    },
    "code": [
-    "automations.automations element a.navbar-tab “Credentials”",
     "automations.automations handler input (nameIn)",
-    "automations.automations timer setTimeout 350 in doDelete"
+    "automations.automations handler nb-header-action .nb-hdr-action",
+    "automations.automations handler nb-header-tab .nb-hdr-action",
+    "automations.automations link ../app/asset/app/icons/ui/dark/add.svg"
    ],
    "parity": []
   },
   {
    "id": "AUTO-43",
-   "text": "A credential's value is masked as `••••(name)` in every run, log and live output, and **Used by** lists what uses it. Deleting one that is in use asks twice.",
+   "text": "A credential's value is masked as `••••(name)` in every run, log and live output, and **Used by** lists what uses it. Deleting one that is in use names what uses it, in the same box where you type its name.",
    "sources": [
     "docs"
    ],
@@ -835,9 +835,7 @@
     ],
     "note": "i01, s3, v06"
    },
-   "code": [
-    "automations.automations timer setTimeout 350 in doDelete"
-   ],
+   "code": [],
    "parity": []
   },
   {
@@ -858,20 +856,21 @@
     "note": "m01, m02, m12; K `tabs` (the empty tab only)"
    },
    "code": [
-    "automations.automations element a.navbar-tab “Connections”",
     "automations.automations handler focus (window)",
     "automations.automations handler keydown (s)",
+    "automations.automations handler nb-header-action .nb-hdr-action",
+    "automations.automations handler nb-header-tab .nb-hdr-action",
+    "automations.automations link ../app/asset/app/icons/ui/dark/add.svg",
     "automations.automations message Connected to ",
     "automations.automations message Connecting to ",
     "automations.automations message Finish signing in on the page that opened, then come back here.",
-    "automations.automations message Removed ",
     "automations.automations message The server gave no sign-in page."
    ],
    "parity": []
   },
   {
    "id": "AUTO-45",
-   "text": "Only admins can use Automations. Anyone else is sent to the sign-in page.",
+   "text": "Only admins can use Automations. Someone signed out is sent to the sign-in page; someone signed in without the `admin` group sees **No access**.",
    "sources": [
     "docs"
    ],
@@ -903,13 +902,13 @@
     "note": ""
    },
    "code": [
-    "automations.automations element a.navbar-tab “Automations”",
-    "automations.automations element a.navbar-tab “Connections”",
-    "automations.automations element a.navbar-tab “Credentials”",
-    "automations.automations element a.navbar-tab “Runs”",
-    "automations.automations handler click .navbar-tab",
+    "automations.automations handler click .nb-hdr-action",
     "automations.automations handler hashchange (window)",
-    "automations.automations route #hash"
+    "automations.automations handler nb-header-tab .nb-hdr-action",
+    "automations.automations handler nb-header-title .nb-hdr-action",
+    "automations.automations link ../app/asset/app/icons/ui/dark/",
+    "automations.automations route #hash",
+    "automations.automations timer setTimeout 0 in route"
    ],
    "parity": []
   },
@@ -934,7 +933,7 @@
     "automations.automations handler keydown (el)",
     "automations.automations handler keydown (input)",
     "automations.automations handler keydown (row)",
-    "automations.automations handler keydown [data-step=\"",
+    "automations.automations handler keydown (segEl)",
     "automations.automations shortcut  ",
     "automations.automations shortcut ArrowDown",
     "automations.automations shortcut ArrowLeft",
@@ -961,15 +960,11 @@
     "note": ""
    },
    "code": [
-    "automations.automations message Cancelling after the current step.",
+    "automations.automations message Canceling after the current step.",
     "automations.automations message Copied ",
     "automations.automations message Copied.",
     "automations.automations message Copied. Paste it into a later step, or pick “",
-    "automations.automations message Deleted ",
-    "automations.automations message Duplicated as ",
-    "automations.automations message Removed ",
-    "automations.automations message Retrying ",
-    "automations.automations message Saved."
+    "automations.automations message Duplicated as "
    ],
    "parity": []
   },
@@ -988,10 +983,10 @@
    },
    "code": [
     "automations.automations handler focus (chip)",
-    "automations.automations handler focusout (cell)",
+    "automations.automations handler focusout .nb-sw-err",
     "automations.automations handler keydown (chip)",
-    "automations.automations handler mouseenter (cell)",
-    "automations.automations handler mouseleave (cell)",
+    "automations.automations handler mouseenter .nb-sw-err",
+    "automations.automations handler mouseleave .nb-sw-err",
     "automations.automations timer setTimeout 120 in hide"
    ],
    "parity": []
@@ -1048,10 +1043,74 @@
     ],
     "note": ""
    },
-   "code": [
-    "automations.automations element input.au-details-in “Show details”",
-    "automations.automations handler change .titlebar .au-details-in"
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-53",
+   "text": "Before **Run** or **Run up to here** runs steps that can change something or reach someone, a heads-up lists them. Steps that only look or fetch aren't listed. **Don't ask again for this automation** holds until one of the listed steps changes; then it asks again and marks that step \"changed\".",
+   "sources": [
+    "docs"
    ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › heads-up"
+    ],
+    "note": "K `heads-up`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-54",
+   "text": "**Run…** opens **Run with an example** on the right: the example as fields or as JSON (**Fields** · **JSON**), filled in from the last real one, and **Then, for real**, the steps that will do something real.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › example-drawer"
+    ],
+    "note": "K `example-drawer`"
+   },
+   "code": [
+    "automations.automations handler keydown (segEl)"
+   ],
+   "parity": []
+  },
+  {
+   "id": "AUTO-55",
+   "text": "**Search automations** (on **All**) and **Search runs** (on **Runs**) look by name. `/` goes there, and the address `#q=…` fills it in.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "tested",
+    "refs": [
+     "browser: automations.mjs › page-search"
+    ],
+    "note": "K `page-search`"
+   },
+   "code": [],
+   "parity": []
+  },
+  {
+   "id": "AUTO-56",
+   "text": "**Runs** has a **By** column once someone else has run one: \"you\", a person's name or a device's name.",
+   "sources": [
+    "docs"
+   ],
+   "test": {
+    "status": "partly",
+    "refs": [
+     "automations/tests/aut1.rs::u04",
+     "automations/tests/aut1.rs::u05"
+    ],
+    "note": "u04, u05 (the column itself by hand)"
+   },
+   "code": [],
    "parity": []
   }
  ],
@@ -1746,7 +1805,58 @@
   "app.https storage localStorage nbs.": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
   "app.https route #hash": "kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
   "app.home command app.read(lib,id)": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "app.home storage runtime record tasklists": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)"
+  "app.home storage runtime record tasklists": "kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "automations.automations link ../app/asset/app/icons/ui/dark/": [
+   "AUTO-L01"
+  ],
+  "automations.automations link ../app/asset/app/icons/ui/dark/add.svg": [
+   "AUTO-01",
+   "AUTO-42",
+   "AUTO-44"
+  ],
+  "automations.automations handler click (b)": [
+   "AUTO-02"
+  ],
+  "automations.automations handler nb-header-tab .nb-hdr-action": [
+   "AUTO-37",
+   "AUTO-42",
+   "AUTO-44",
+   "AUTO-L01"
+  ],
+  "automations.automations handler nb-header-title .nb-hdr-action": [
+   "AUTO-L01",
+   "AUTO-18"
+  ],
+  "automations.automations handler nb-header-action .nb-hdr-action": [
+   "AUTO-07",
+   "AUTO-17",
+   "AUTO-42",
+   "AUTO-44"
+  ],
+  "automations.automations handler click .nb-hdr-action": [
+   "AUTO-L01"
+  ],
+  "automations.automations handler keydown (segEl)": [
+   "AUTO-54",
+   "AUTO-L02"
+  ],
+  "automations.automations handler mouseenter .nb-sw-err": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler mouseleave .nb-sw-err": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler focusout .nb-sw-err": [
+   "AUTO-L04"
+  ],
+  "automations.automations handler nb-refresh (document)": "kit: after the connection bar's \"Back online.\" (app:header, DESIGN.md §X.19) the page loads again, unless there are unsaved changes",
+  "automations.automations timer setTimeout 0 in route": [
+   "AUTO-L01"
+  ],
+  "automations.automations message Canceling after the current step.": [
+   "AUTO-39",
+   "AUTO-L03"
+  ]
  },
  "parity_answers": {
   "all rows": "the Half-Light list for Automations is written as bullets per screen (59 rows); they are recorded here but not yet mapped to AUTO-ids one by one. It already includes the AUT-1 words (Run, Run…, examples), which come with the move as expected changes."
@@ -2112,5 +2222,26 @@
     "anonymous": "ok"
    }
   }
- ]
+ ],
+ "moved": {
+  "automations.automations element a.navbar-tab “Automations”": "kit move: the tab row became app:header's tabs; \"Automations\" is now \"All\" (DESIGN.md §X.3). Same feature: AUTO-01, AUTO-L01",
+  "automations.automations element a.navbar-tab “Connections”": "kit move: now app:header's Connections tab (AUTO-44, AUTO-L01)",
+  "automations.automations element a.navbar-tab “Credentials”": "kit move: now app:header's Credentials tab (AUTO-42, AUTO-L01)",
+  "automations.automations element a.navbar-tab “Runs”": "kit move: now app:header's Runs tab (AUTO-37, AUTO-L01)",
+  "automations.automations element input.au-details-in “Show details”": "kit move: the page's own switch became the header's Show details, Newbound's one setting (DESIGN.md §X.13; AUTO-19, AUTO-52/L07)",
+  "automations.automations handler change .titlebar .au-details-in": "kit move: Show details is app.ui's (body.nb-details); the page follows it (AUTO-19, AUTO-L07)",
+  "automations.automations handler click .navbar-tab": "kit move: replaced by nb-header-tab from app:header (AUTO-L01)",
+  "automations.automations handler focusout (cell)": "kit move: the scanner now names this Used by handler after a nearer selector (.nb-sw-err); same handler (AUTO-L04)",
+  "automations.automations handler keydown [data-step=\"": "kit move: the scanner now names this handler (segEl); the step keys are unchanged (AUTO-L02)",
+  "automations.automations handler mouseenter (cell)": "kit move: the scanner now names this Used by handler after a nearer selector (.nb-sw-err); same handler (AUTO-L04)",
+  "automations.automations handler mouseleave (cell)": "kit move: the scanner now names this Used by handler after a nearer selector (.nb-sw-err); same handler (AUTO-L04)",
+  "automations.automations message Cancelling after the current step.": "kit move: American English, \"Canceling after the current step.\" (AUTO-39, AUTO-L03)",
+  "automations.automations message Deleted ": "kit move: the toast says \"<name> deleted.\" (DESIGN.md §X.21; AUTO-05, AUTO-L03)",
+  "automations.automations message Fix the problems, then try again.": "kit move: Run up to here saves through the same path as Run: \"Fix the problems, then run it again.\" (AUTO-31)",
+  "automations.automations message Removed ": "kit move: the toast says \"<name> removed.\" (AUTO-44, AUTO-L03)",
+  "automations.automations message Retrying ": "kit move: the toast says \"<name> started again.\" (AUTO-40, AUTO-L03)",
+  "automations.automations message Saved.": "kit move: the toast says \"<name> saved.\" (DESIGN.md §X.21; AUTO-17, AUTO-L03)",
+  "automations.automations message confirm(dynamic text)": "kit move: deletes are the kit's inline type-the-name confirm (ui.confirmDelete, DESIGN.md §X.12; AUTO-05, AUTO-43, AUTO-44)",
+  "automations.automations timer setTimeout 350 in doDelete": "kit move: the second pop-up for a credential in use is gone; the inline confirm names what uses it (AUTO-43)"
+ }
 }

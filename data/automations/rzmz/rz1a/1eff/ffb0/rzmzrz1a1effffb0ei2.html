@@ -1,3 +1,4 @@
+<div class='data-control' data-control='app:tokens' hidden></div>
 <div class='data-control' data-control='app:ui:{}'></div>
 <div class='background'></div>
 <div class='wrap au-page' style='display:none;'>
@@ -42,28 +43,21 @@
   <symbol id="au-i-disk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12V3a9 9 0 0 1 9 9Z"/></symbol>
   <symbol id="au-i-zip" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6Z"/><path d="M14 3v5h5M11 3v2m0 2v2m0 2v2"/><rect x="9.5" y="13" width="3" height="4" rx="1"/></symbol>
 </svg>
-  <div class='titlebar'>
-    <div class='data-control' data-control='app:home:{}' style='display:contents'></div>
-    <span class='nb-title'>Automations</span>
-    <div class='au-tbsw'>
-      <!-- the details switch: hints and technical names, remembered per browser -->
-      <label class='au-helpsw' title='Show short explanations and the technical names used in {{…}} templates'>Show details <span class='au-tg'><input type='checkbox' class='au-details-in' aria-label='Show details'><span></span></span></label>
-    </div>
-  </div>
-  <div class='navbar' role='tablist' aria-label='Automations'>
-    <a class='navbar-tab' role='tab' href='#' data-id='au-tab-automations' data-tab='automations'>Automations</a>
-    <a class='navbar-tab' role='tab' href='#runs' data-id='au-tab-runs' data-tab='runs'>Runs</a>
-    <a class='navbar-tab' role='tab' href='#credentials' data-id='au-tab-credentials' data-tab='credentials'>Credentials</a>
-    <a class='navbar-tab' role='tab' href='#connections' data-id='au-tab-connections' data-tab='connections'>Connections</a>
-  </div>
-  <div class='au-scroll'>
-    <main class='au-main'>
-      <section class='tab-content au-tab-automations' role='tabpanel' aria-label='Automations'><div class='au-view'></div></section>
-      <section class='tab-content au-tab-runs' role='tabpanel' aria-label='Runs'><div class='au-view'></div></section>
-      <section class='tab-content au-tab-credentials' role='tabpanel' aria-label='Credentials'><div class='au-view'></div></section>
-      <section class='tab-content au-tab-connections' role='tabpanel' aria-label='Connections'><div class='au-view'></div>
+  <!-- The shared header (DESIGN.md §X.2): ⌂ Automations ▸ All Runs Credentials
+       Connections, the page action (it changes with the tab: New automation, Add
+       credential, Add server; Save in the editor, where the path replaces the
+       tabs), Newbound search, Show details, ?, the bell and You. -->
+  <div class='data-control au-hdr' data-control='app:header:{"title":"Automations","help":"#help","tabs":[{"id":"all","label":"All"},{"id":"runs","label":"Runs"},{"id":"credentials","label":"Credentials"},{"id":"connections","label":"Connections"}],"active":"all","action":{"label":"New automation","icon":"../app/asset/app/icons/ui/dark/add.svg"}}'></div>
+  <!-- banners sit here, under the header, and push the page down (§X.12) -->
+  <div class='au-banners'></div>
+  <div class='nb-frame'><main data-region='center' class='au-scroll'>
+    <div class='au-main'>
+      <section class='tab-content au-tab-automations' role='region' aria-label='All'><div class='au-view'></div></section>
+      <section class='tab-content au-tab-runs' role='region' aria-label='Runs'><div class='au-view'></div></section>
+      <section class='tab-content au-tab-credentials' role='region' aria-label='Credentials'><div class='au-view'></div></section>
+      <section class='tab-content au-tab-connections' role='region' aria-label='Connections'><div class='au-view'></div>
         <div class='au-connector-slot'></div>
       </section>
-    </main>
-  </div>
+    </div>
+  </main></div>
 </div>

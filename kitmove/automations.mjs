@@ -30,16 +30,41 @@ export const groups = {
   views: { A: { apps: CORE } },
   picker: { A: { apps: CORE } },
   usedby: { A: { apps: CORE } },
+  // the kit move's own (AUT-1 R3–R4, the audit's search and inline delete)
+  headsup: { A: { apps: CORE } },
+  example: { A: { apps: CORE } },
+  search: { A: { apps: CORE } },
+  remove: { A: { apps: CORE } },
   ...themeRules,
 };
 
 const PAGE = '/automations/index.html';
 const SAY_HELLO = { name: 'Say hello', description: 'd', steps: [{ id: 's1', name: 'Device id', kind: 'command', params: { lib: 'app', ctl: 'app', cmd: 'deviceid' } }] };
 
+// The kit move renames a few things; tasks accept both names, so the same task
+// runs before and after. Before: the page's own tab row (role tab, "Automations"
+// first), a Show details checkbox, "On" switches named "<name> is on", the
+// "Leave without saving?" pop-up. On the kit: app:header's tabs (buttons in
+// its "Sections" nav, "All" first), its Show details switch, an Active switch
+// named by its row, the unsaved-changes banner.
+const TAB_OLD = { All: 'Automations' };
+async function tab(t, name) {
+  if (await t.has('tab', TAB_OLD[name] || name)) return ['tab', TAB_OLD[name] || name];
+  return ['button', name];
+}
+async function clickTab(t, name, opts) { const [r, n] = await tab(t, name); await t.click(r, n, opts); }
+async function onPage(t) {
+  await t.until(async () => (await t.has('tab', 'Automations')) || (await t.has('button', 'All')) || (await t.has('link', 'Automations')), 'the page is up', 10000);
+}
+// Show details: the page's checkbox before, the header's switch on the kit
+async function detailsRole(t) { return (await t.has('checkbox', 'Show details')) ? 'checkbox' : 'switch'; }
+// an automation's on/off switch in the list
+async function onSwitch(t, name) { return (await t.has('checkbox', name + ' is on')) ? ['checkbox', name + ' is on'] : ['switch', name]; }
+
 async function home(t, hash = '', opts = {}) {
   await t.open(PAGE + hash, { settle: 2000, ...opts });
   if (await t.has('button', 'Not now')) await t.click('button', 'Not now');
-  await t.find('tab', 'Automations');
+  await onPage(t);
 }
 
 // Call an automations command from the page, as the page's own call() does
@@ -104,8 +129,8 @@ export const tasks = [
         await t.find('button', new RegExp('^' + r));
       }
       await t.find('button', 'Open the full editor');
-      for (const tab of ['Automations', 'Runs', 'Credentials', 'Connections']) await t.find('tab', tab);
-      await t.find('checkbox', 'Show details');
+      for (const name of ['All', 'Runs', 'Credentials', 'Connections']) { const [r, n] = await tab(t, name); await t.find(r, n); }
+      await t.find(await detailsRole(t), 'Show details');
       await t.shot('start', { full: true });
     },
   },
@@ -114,17 +139,17 @@ export const tasks = [
     title: 'Each tab opens from a click and from its address; Back goes to the last one',
     run: async (t) => {
       await home(t);
-      await t.click('tab', 'Runs', { settle: 1200 });
+      await clickTab(t, 'Runs', { settle: 1200 });
       await t.until(() => t.eval(`location.hash === '#runs'`), 'Runs is at #runs');
       await t.find('heading', 'Runs');
       await t.find('combobox', 'Automation');
       await t.find('combobox', 'Status');
       await t.shot('runs-empty', { full: true });
-      await t.click('tab', 'Credentials', { settle: 1200 });
+      await clickTab(t, 'Credentials', { settle: 1200 });
       await t.until(() => t.eval(`location.hash === '#credentials'`), 'Credentials is at #credentials');
       await t.find('button', 'Add credential');
       await t.shot('credentials-empty', { full: true });
-      await t.click('tab', 'Connections', { settle: 1200 });
+      await clickTab(t, 'Connections', { settle: 1200 });
       await t.find('button', 'Add server');
       await t.shot('connections-empty', { full: true });
       await t.eval('history.back()');
@@ -138,7 +163,8 @@ export const tasks = [
     title: 'New automation: When offers the four moments, its button closes them; Then offers the goals',
     run: async (t) => {
       await home(t, '#new');
-      await t.find('button', 'Back to Automations');
+      // the way back: its own ← before, "Automations" in the header's path on the kit
+      if (!(await t.has('button', 'Back to Automations'))) await t.find('link', 'Automations');
       await t.click('button', 'When: choose a moment', { settle: 700 });
       for (const m of ['At a time I choose', 'When I press a button', 'When something happens in Newbound', 'When another program calls a web address']) {
         await t.see(m);
@@ -194,14 +220,15 @@ export const tasks = [
       await home(t);
       const a = await save(t, SAY_HELLO);
       await home(t);
-      await t.find('heading', 'Automations');
+      await t.find('heading', /^(All )?automations$/i);
       await t.find('table', 'Automations');
-      for (const c of ['Name', 'Trigger', 'Last run', 'Next run', 'On']) await t.find('columnheader', c);
+      for (const c of ['Name', 'Trigger', 'Last run', 'Next run', /^(On|Active)$/]) await t.find('columnheader', c);
       await t.find('row', /^Say hello/);
-      t.expect((await t.state('checkbox', 'Say hello is on')).checked, 'a new automation is off');
+      const sw = await onSwitch(t, 'Say hello');
+      t.expect((await t.state(sw[0], sw[1])).checked, 'a new automation is off');
       await t.shot('one', { full: true });
       // AUTO-02: off at once
-      await t.click('checkbox', 'Say hello is on', { settle: 1200 });
+      await t.click(sw[0], sw[1], { settle: 1200 });
       await t.until(async () => (await list(t)).some((x) => x.id === a.id && x.enabled === false), 'the switch turns it off');
       // AUTO-03: Run from ⋮, even when off
       await t.click('button', 'More: Say hello', { settle: 600 });
@@ -232,19 +259,30 @@ export const tasks = [
       await home(t, '#edit/' + a.id);
       await t.see('Device id');
       await t.shot('editor', { full: true });
-      await t.click('checkbox', 'Show details', { settle: 800 });
+      const dr = await detailsRole(t);
+      await t.click(dr, 'Show details', { settle: 800 });
       await t.shot('editor-details', { full: true });
       await home(t, '#edit/' + a.id);
-      t.expect((await t.state('checkbox', 'Show details')).checked, 'Show details is not remembered');
+      t.expect((await t.state(dr, 'Show details')).checked, 'Show details is not remembered');
       // change the name, then leave: Leave without saving?
       const box = await t.eval(`(()=>{const i=__km.all('textbox').find(x=>x.value==='Say hello'); if(!i) return null; i.focus(); i.select(); return __km.name(i);})()`);
       t.expect(box !== null, 'no box holds the name');
       await t.page.type('Say hello again');
-      await t.click('tab', 'Runs', { settle: 900 });
-      await t.find('alertdialog', 'Leave without saving?');
-      await t.shot('leave-ask');
-      await t.click('button', 'Stay', { settle: 600 });
-      await t.gone('alertdialog', 'Leave without saving?');
+      // leave for the list: "Automations" in the header's path on the kit (it has no tabs while editing)
+      if (await t.has('tab', 'Runs')) await t.click('tab', 'Runs', { settle: 900 });
+      else await t.click('link', 'Automations', { settle: 900 });
+      if (await t.has('alertdialog', 'Leave without saving?')) {
+        await t.shot('leave-ask');
+        await t.click('button', 'Stay', { settle: 600 });
+        await t.gone('alertdialog', 'Leave without saving?');
+      } else {
+        // on the kit: a banner under the header (Alex's answer 6 A)
+        await t.see('Say hello again has unsaved changes.');
+        await t.find('button', 'Discard changes');
+        await t.shot('leave-ask');
+        await t.click('button', 'Keep editing', { settle: 600 });
+        await t.notSee('has unsaved changes.');
+      }
       t.expect(await t.eval(`location.hash.startsWith('#edit/')`), 'Stay left the editor');
       t.ctx.note = 'name box: ' + box;
     },
@@ -307,6 +345,128 @@ export const tasks = [
       await t.see('kmsecret');
       t.expect(!(await t.eval(`document.body.innerText.includes('kitmove-secret-value')`)), 'the value is on the page');
       await t.shot('credentials-one', { full: true });
+    },
+  },
+
+  // ---------------------------------------------------------------- the move (kit only)
+  // These check what the move brings: they fail before it, by design.
+  {
+    id: 'heads-up', group: 'headsup', features: ['AUTO-53'], timeout: 180,
+    title: 'Run asks first when a step does something real; Cancel sends nothing; "Don\u2019t ask again" holds until that step changes',
+    run: async (t) => {
+      await home(t);
+      const a = await save(t, { name: 'Write a file', description: 'd', steps: [
+        { id: 's1', name: 'Look it up', kind: 'http', params: { method: 'GET', url: 'http://127.0.0.1:9/', headers: {}, query: {} } },
+        { id: 's2', name: 'Write it', kind: 'script', params: { shell: '', script: 'echo hi', cwd: '', env: {} } }] });
+      await fresh(t, '#edit/' + a.id);
+      await t.click('button', 'Run', { settle: 900 });
+      await t.find('dialog', 'Before it runs');
+      await t.see('This step does something real:');
+      await t.see('Runs a script on this machine');
+      t.expect(!(await t.eval(`document.querySelector('[role=dialog]').innerText.includes('Look it up')`)), 'a GET step is listed');
+      await t.shot('heads-up', { full: true });
+      await t.click('button', 'Cancel', { settle: 600 });
+      await t.gone('dialog', 'Before it runs');
+      t.expect(!((await runs(t)) || []).length, 'Cancel started a run');
+      // Escape closes it too, and sends nothing
+      await t.click('button', 'Run', { settle: 900 });
+      await t.find('dialog', 'Before it runs');
+      await t.press('Escape');
+      await t.gone('dialog', 'Before it runs');
+      t.expect(!((await runs(t)) || []).length, 'Escape started a run');
+      // Don't ask again, then Run
+      await t.click('button', 'Run', { settle: 900 });
+      await t.click('checkbox', 'Don\u2019t ask again for this automation', { settle: 300 });
+      await t.eval(`[...document.querySelectorAll('[role=dialog] .nb-foot button')].find((b)=>b.textContent==='Run').click()`);
+      await t.until(async () => ((await runs(t)) || []).length === 1, 'Run in the heads-up starts one run', 15000);
+      await t.find('dialog', 'Write a file');   // the run opens in its drawer
+      // the next Run doesn't ask
+      await fresh(t, '#edit/' + a.id);
+      await t.click('button', 'Run', { settle: 1500 });
+      t.expect(!(await t.has('dialog', 'Before it runs')), 'it asked again with nothing changed');
+      await t.until(async () => ((await runs(t)) || []).length === 2, 'the second Run starts at once', 15000);
+      // a listed step that changes asks again, marked "changed"
+      await save(t, { id: a.id, name: 'Write a file', description: 'd', steps: [
+        { id: 's1', name: 'Look it up', kind: 'http', params: { method: 'GET', url: 'http://127.0.0.1:9/', headers: {}, query: {} } },
+        { id: 's2', name: 'Write it', kind: 'script', params: { shell: '', script: 'echo changed', cwd: '', env: {} } }] });
+      await fresh(t, '#edit/' + a.id);
+      await t.click('button', 'Run', { settle: 900 });
+      await t.find('dialog', 'Before it runs');
+      await t.see('Step 2 changed since you checked \u201cDon\u2019t ask again\u201d.');
+      await t.see('changed');
+      await t.shot('heads-up-changed', { full: true });
+    },
+  },
+  {
+    id: 'example-drawer', group: 'example', features: ['AUTO-03', 'AUTO-32', 'AUTO-54'], timeout: 180,
+    title: 'Run\u2026 on a webhook automation: the example as fields or JSON, the real steps listed, then a run marked "example"',
+    run: async (t) => {
+      await home(t);
+      await save(t, { name: 'Release notes', description: 'd', trigger: { kind: 'webhook' }, steps: [
+        { id: 's1', name: 'Post it', kind: 'http', params: { method: 'POST', url: 'http://127.0.0.1:9/', headers: {}, query: {} } }] });
+      await fresh(t);
+      await t.click('button', 'More: Release notes', { settle: 600 });
+      await t.click('menuitem', 'Run\u2026', { settle: 1500 });
+      await t.find('dialog', 'Run with an example');
+      await t.see('Then, for real');
+      await t.see('Sends POST to 127.0.0.1:9');
+      await t.click('radio', 'JSON', { settle: 400 });
+      await t.fill('textbox', 'Example message as JSON', '{"method":"POST","body":{"title":"Release 2.4.1"},"query":{},"headers":{}}');
+      await t.click('radio', 'Fields', { settle: 400 });
+      t.expect((await t.state('textbox', 'title')).value === 'Release 2.4.1', 'the field doesn\u2019t show the JSON\u2019s value');
+      await t.shot('example-drawer', { full: true });
+      await t.eval(`[...document.querySelectorAll('[role=dialog] .nb-foot button')].find((b)=>b.textContent==='Run').click()`);
+      const r = await t.until(async () => ((await runs(t)) || [])[0], 'a run starts', 15000);
+      t.expect(r.label === 'run · example', 'the run is labeled ' + r.label);
+      await t.see('Release notes started.');
+    },
+  },
+  {
+    id: 'page-search', group: 'search', features: ['AUTO-55'], timeout: 180,
+    title: 'Search automations: / goes to it, it filters by name, and says when nothing matches',
+    run: async (t) => {
+      await home(t);
+      await save(t, SAY_HELLO);
+      await save(t, { ...SAY_HELLO, name: 'Daily backup' });
+      await fresh(t);
+      await t.find('row', /^Daily backup/);
+      await t.press('/');
+      t.expect(await t.eval(`__km.name(document.activeElement)`) === 'Search automations', '/ didn\u2019t go to the search');
+      await t.page.type('back');
+      await t.until(async () => !(await t.has('row', /^Say hello/)), 'the search hides what doesn\u2019t match', 3000);
+      await t.find('row', /^Daily backup/);
+      await t.page.type('zz');
+      await t.see('No automations match \u201cbackzz\u201d.');
+      await t.shot('search-none', { full: true });
+      await t.click('button', 'Clear search', { settle: 600 });
+      await t.find('row', /^Say hello/);
+      // the address fills it in (#q=, for Newbound search's "Search in\u2026")
+      await fresh(t, '#q=hello');
+      await t.find('row', /^Say hello/);
+      t.expect(!(await t.has('row', /^Daily backup/)), '#q= didn\u2019t filter');
+    },
+  },
+  {
+    id: 'delete-inline', group: 'remove', features: ['AUTO-05'], timeout: 180,
+    title: 'Delete automation\u2026 opens a type-the-name confirm under the row; Escape puts it away; the name deletes it',
+    run: async (t) => {
+      await home(t);
+      await save(t, SAY_HELLO);
+      await fresh(t);
+      await t.click('button', 'More: Say hello', { settle: 600 });
+      await t.click('menuitem', 'Delete automation\u2026', { settle: 800 });
+      await t.see('Type \u201cSay hello\u201d to delete it.');
+      t.expect((await t.state('button', 'Delete automation')).disabled, 'Delete works before the name is typed');
+      await t.shot('delete-inline', { full: true });
+      await t.press('Escape');
+      await t.notSee('Type \u201cSay hello\u201d to delete it.');
+      t.expect((await list(t)).length === 1, 'Escape deleted it');
+      await t.click('button', 'More: Say hello', { settle: 600 });
+      await t.click('menuitem', 'Delete automation\u2026', { settle: 800 });
+      await t.page.type('Say hello');
+      await t.press('Enter');
+      await t.until(async () => (await list(t)).length === 0, 'the name deletes it', 10000);
+      await t.see('Say hello deleted.');
     },
   },
 

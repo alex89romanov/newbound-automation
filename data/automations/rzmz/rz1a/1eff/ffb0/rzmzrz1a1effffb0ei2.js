@@ -17,7 +17,7 @@ function h(tag, props) {
   if (props) for (var k in props) {
     var v = props[k];
     if (v == null || v === false) continue;
-    if (k === 'class') e.className = v;
+    if (k === 'class') e.className = kitClass(v);
     else if (k === 'text') e.textContent = v;
     else if (k === 'on') { for (var ev in v) e.addEventListener(ev, v[ev]); }
     else if (k === 'value') e.value = v;
@@ -28,6 +28,20 @@ function h(tag, props) {
   }
   for (var i = 2; i < arguments.length; i++) add(e, arguments[i]);
   return e;
+}
+// The kit's parts (docs/kit.md) under the page's own names: a field is the
+// kit's nb-input, a field label nb-label, a button nb-btn (main, secondary,
+// quiet, danger) or nb-ib, so a theme reaches every one of them.
+function kitClass(v) {
+  var c = ' ' + v + ' ';
+  var out = v;
+  if (/ au-(in|ta) /.test(c)) out += ' nb-input';
+  if (/ au-lbl /.test(c)) out += ' nb-label';
+  if (/ au-btn /.test(c) && !/ nb-(btn|ib) /.test(c)) {
+    if (/ au-iconbtn /.test(c)) out += ' nb-ib';
+    else out += ' nb-btn ' + (/ au-primary /.test(c) ? 'main' : / au-danger-btn /.test(c) ? 'danger' : / au-outline /.test(c) ? 'secondary' : 'quiet');
+  }
+  return out;
 }
 // add(parent, …children): arrays flatten, null/false skip, strings are text.
 function add(e) {
@@ -62,17 +76,43 @@ function esc(s) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
 }
-function toast(text) { if (UI) UI.snackbarMsg(esc(text)); }
+// A confirmation at the bottom (the kit's toast, DESIGN.md §X.21): plain
+// text, so nothing needs escaping. o: {action, onAction} for one quiet button.
+function toast(text, o) { if (UI) UI.toast(String(text), o); }
 function btn(label, cls, onclick, icon) {
   return h('button', { type: 'button', class: 'au-btn' + (cls ? ' ' + cls : ''), on: { click: onclick } }, icon ? ic(icon) : null, label);
 }
 function iconBtn(icon, label, onclick, cls) {
   return h('button', { type: 'button', class: 'au-btn au-iconbtn' + (cls ? ' ' + cls : ''), 'aria-label': label, title: label, on: { click: onclick } }, ic(icon));
 }
-function tgSwitch(checked, label, onchange, cls) {
-  var input = h('input', { type: 'checkbox', checked: checked, 'aria-label': label, class: cls || null, on: { change: onchange } });
-  return h('label', { class: 'au-tg', on: { click: function(e) { e.stopPropagation(); } } }, input, h('span'));
+// The kit's switch (DESIGN.md §X.11): a <button role="switch">, with
+// .checked and .disabled like the checkbox it replaces, so handlers read
+// this.checked as before. words: shown after the switch (its name), or
+// none (a table cell) and label names it. dataset keeps focus across redraws.
+function swButton(checked, label, onchange, o) {
+  o = o || {};
+  var b = h('button', { type: 'button', class: 'nb-sw' + (o.cls ? ' ' + o.cls : ''), role: 'switch', 'aria-checked': checked ? 'true' : 'false',
+    'aria-label': o.words ? null : label, dataset: o.dataset || null }, h('i', { 'aria-hidden': 'true' }), o.words ? h('span', null, o.words) : null);
+  Object.defineProperty(b, 'checked', {
+    get: function() { return b.getAttribute('aria-checked') === 'true'; },
+    set: function(v) { b.setAttribute('aria-checked', v ? 'true' : 'false'); }
+  });
+  b.addEventListener('click', function(e) {
+    e.stopPropagation();
+    if (b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+    b.checked = !b.checked;
+    if (onchange) onchange.call(b, e);
+  });
+  return b;
 }
+// The kit's checkbox row (DESIGN.md §X.11): a choice that waits for Save.
+// The technical name (k) follows its words with Show details.
+function ckBox(label, checked, onchange, o) {
+  o = o || {};
+  var c = h('input', { type: 'checkbox', class: 'nb-check', checked: checked, dataset: o.dataset || null, on: { change: onchange } });
+  return h('label', { class: 'nb-check-l au-ck' }, c, h('span', null, label, o.k ? key(o.k) : null));
+}
+function tgSwitch(checked, label, onchange, cls) { return swButton(checked, label, onchange, { cls: cls }); }
 function deep(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
 
 // ---------------------------------------------------------------- commands
@@ -199,38 +239,30 @@ function duration(ms) {
 
 // ---------------------------------------------------------------- status chips
 
-// Status is always icon + word (never colour alone).
+// Status is a pill with one of the five dots and its word, never colour
+// alone (DESIGN.md §X.14). The stored value stays "cancelled"; the page says
+// "Canceled" (American English).
 var STATUS = {
-  ok: ['OK', 'check'], failed: ['Failed', 'close'], running: ['Running', null], queued: ['Queued', 'more'],
-  skipped: ['Skipped', 'chevr'], cancelled: ['Cancelled', 'stop'], pending: ['Pending', 'more']
+  ok: ['OK', 'ok'], failed: ['Failed', 'bad'], running: ['Running', 'run'], queued: ['Queued', 'wait'],
+  skipped: ['Skipped', 'off'], cancelled: ['Canceled', 'off'], pending: ['Pending', 'wait']
 };
 function chip(status) {
-  var s = STATUS[status] || [status || '?', 'info'];
-  return h('span', { class: 'au-st au-st-' + (STATUS[status] ? status : 'queued') },
-    s[1] ? ic(s[1]) : h('span', { class: 'au-spin', 'aria-hidden': 'true' }), s[0]);
+  var s = STATUS[status] || [status || '?', 'wait'];
+  return h('span', { class: 'nb-pill au-st au-st-' + (STATUS[status] ? status : 'queued') },
+    h('span', { class: 'nb-dot ' + s[1], 'aria-hidden': 'true' }), s[0]);
 }
 
 // ---------------------------------------------------------------- the details switch
 
-// One switch shows hints (.au-hint) and technical names (.au-k). The titlebar
-// one is the page's, remembered per browser; a dialog's own switch starts in
-// the page's state and governs only that dialog (forgotten on close).
-var DETAILS_KEY = 'automations-showdetails';
-function readDetails() { try { return window.localStorage.getItem(DETAILS_KEY) === '1'; } catch (e) { return false; } }
-function writeDetails(on) { try { window.localStorage.setItem(DETAILS_KEY, on ? '1' : '0'); } catch (e) {} }
-function setDetails(on) {
-  ROOT.classList.toggle('au-details', on);
-  ROOT.querySelector('.titlebar .au-details-in').checked = on;
-}
-function detailsSwitch(scope) {
-  // a dialog's switch, for its .au-dlg-head
-  var on = ROOT.classList.contains('au-details');
-  scope.classList.toggle('au-details', on);
-  var input = h('input', { type: 'checkbox', class: 'au-details-in', checked: on, 'aria-label': 'Show details',
-    on: { change: function() { scope.classList.toggle('au-details', input.checked); } } });
-  return h('label', { class: 'au-helpsw', title: 'Show short explanations and the technical names used in {{…}} templates' },
-    'Show details ', h('span', { class: 'au-tg' }, input, h('span')));
-}
+// Show details (DESIGN.md §X.13) is the header's one switch for all of
+// Newbound (app.ui keeps it, per browser, as body.nb-details). With it on the
+// page shows its hints (.au-hint), technical names (.au-k) and ⓘ buttons;
+// popovers and drawers follow it, with no switch of their own. The page's old
+// key goes, like the kit's old per-app keys.
+var OLD_DETAILS_KEY = 'automations-showdetails';
+function detailsOn() { return document.body.classList.contains('nb-details'); }
+// an ⓘ (the kit's): {name, text, details: [{title, value}]}; null before app.ui
+function info(o) { return UI && UI.infoButton ? UI.infoButton(o) : null; }
 
 // ---------------------------------------------------------------- shared state
 
@@ -254,8 +286,21 @@ function loadCatalog(cb) {
 // #  #new (start screen)  #new/<draft|full|r-recipe|starter>  #edit/<id>  #runs  #runs/<run id>  #credentials  #connections
 var TABS = ['automations', 'runs', 'credentials', 'connections'];
 function parseHash() {
-  var p = location.hash.replace(/^#/, '').split('/');
+  var raw = location.hash.replace(/^#/, '');
   var r = { tab: 'automations' };
+  // the kit's addresses (DESIGN.md §X.15): #tab=runs, #q=backup (the page's
+  // own search, filled in), #automation=<id>, #help
+  if (/=/.test(raw) || raw === 'help') {
+    var q = {};
+    raw.split('&').forEach(function(kv) { var i = kv.indexOf('='); if (i < 0) q[decodeURIComponent(kv)] = true; else q[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); });
+    if (q.tab === 'all') q.tab = 'automations';
+    if (TABS.indexOf(q.tab) !== -1) r.tab = q.tab;
+    if (q.automation) { r.tab = 'automations'; r.view = 'edit'; r.id = q.automation; }
+    if (typeof q.q === 'string') r.q = q.q;
+    if (q.help) r.help = true;
+    return r;
+  }
+  var p = raw.split('/');
   if (p[0] === 'new') { if (p[1]) { r.view = 'edit'; r.starter = p[1]; } else r.view = 'start'; }
   else if (p[0] === 'edit' && p[1]) { r.view = 'edit'; r.id = p[1]; }
   else if (TABS.indexOf(p[0]) !== -1) { r.tab = p[0]; if (p[0] === 'runs' && p[1]) r.run = p[1]; }
@@ -263,31 +308,47 @@ function parseHash() {
 }
 function go(hash) { if (location.hash !== hash) location.hash = hash; else route(); }
 var lastHash = null, ignoreHash = false;
+// Leaving an editor with unsaved changes: a banner under the header (DESIGN.md
+// §X.12, Alex's answer 6 A), never a pop-up. "Discard changes" is a danger
+// button: it throws work away.
+var LEAVE = null;
+function closeLeave() { if (LEAVE) { LEAVE.close(); LEAVE = null; } }
+function askLeave(target) {
+  closeLeave();
+  var slot = ROOT.querySelector('.au-banners');
+  LEAVE = UI.banner(slot, { text: (EDIT.rec.name || 'This automation') + ' has unsaved changes.', actions: [
+    { label: 'Keep editing', kind: 'quiet', onClick: function() { closeLeave(); var n = ROOT.querySelector('.au-ename'); if (n) n.focus(); } },
+    { label: 'Discard changes', kind: 'danger', onClick: function() { closeLeave(); if (EDIT) EDIT.discard(); go(target || '#'); } }] });
+  var k = LEAVE.el.querySelector('button');
+  if (k) k.focus();
+}
 function onHash() {
   if (ignoreHash) { ignoreHash = false; return; }
   var next = parseHash();
-  // Leaving an editor with unsaved changes asks first.
+  if (next.help && !next.view && !next.id) { openHelp(); return; }
   if (EDIT && EDIT.dirty() && !(next.view === 'edit' && (next.id || null) === (EDIT.routeId || null))) {
     var back = lastHash;
     var target = location.hash;
     ignoreHash = true;
     location.hash = back || '';
-    UI.confirm({ title: 'Leave without saving?', text: esc('Your changes to ' + (EDIT.rec.name || 'this automation') + ' are not saved.'),
-      ok: 'Leave', cancel: 'Stay', cb: function(yes) { if (yes) { EDIT.discard(); go(target || '#'); } } });
+    headerFor(STATE.route);
+    askLeave(target);
     return;
   }
   route();
 }
 function route() {
   lastHash = location.hash;
+  closeLeave();
   var r = STATE.route = parseHash();
-  ROOT.querySelectorAll('.navbar-tab').forEach(function(t) {
-    var on = t.dataset.tab === r.tab;
-    t.classList.toggle('selected', on);
-    t.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
+  if (r.help) {   // #help on load: the help panel over the All tab
+    r = STATE.route = { tab: 'automations' };
+    setTimeout(openHelp, 0);
+  }
   ROOT.querySelectorAll('.tab-content').forEach(function(t) { t.classList.toggle('selected', t.classList.contains('au-tab-' + r.tab)); });
   closeRunPanel(true);
+  headerFor(r);
+  if (r.q != null) FIND[r.tab === 'runs' ? 'runs' : 'automations'] = r.q;
   if (r.tab === 'automations') {
     if (r.view === 'edit') openEditor(r);
     else if (r.view === 'start') { EDIT = null; ensureCatalog(function() { ensureVault(function() { ensureServers(function() { if (STATE.route.view === 'start') renderStart(tabView('automations'), false); }); }); }); }
@@ -298,17 +359,118 @@ function route() {
   if (r.tab === 'credentials') showCredentials();
   if (r.tab === 'connections') showConnections();
 }
+
+// ---------------------------------------------------------------- the header
+
+// app:header (DESIGN.md §X.2). The tabs are All · Runs · Credentials ·
+// Connections; an opened automation replaces them with its name
+// (⌂ Automations ▸ Daily backup), and "Automations" leads back. The one page
+// action changes with the view: New automation (All), Add credential, Add
+// server, none on Runs, Save in the editor.
+var ICONS = '../app/asset/app/icons/ui/dark/';
+var TAB_ID = { automations: 'all', runs: 'runs', credentials: 'credentials', connections: 'connections' };
+function hdrEl() { return ROOT.querySelector('.au-hdr'); }
+function hdrApi() { var e = hdrEl(); return e && e.api && e.api.setPath ? e.api : null; }
+var ACTION = null;  // {label, icon, run}
+// The kit's header takes its action once, from its data: until it can change
+// it (a kit gap), this sets the same button's words and icon in place.
+function setAction(o) {
+  ACTION = o;
+  var host = hdrEl(), b = host && host.querySelector('.nb-hdr-action');
+  if (!b) return;
+  if (!o) { b.hidden = true; return; }
+  if (host.DATA) host.DATA.action = { label: o.label, icon: ICONS + o.icon + '.svg' };
+  b.hidden = false;
+  b.disabled = !!o.disabled;
+  b.classList.remove('au-dirty');
+  b.removeAttribute('title');
+  b.querySelector('.nb-hdr-action-label').textContent = o.label;
+  b.setAttribute('aria-label', o.label);
+  var icb = b.querySelector('.nb-hdr-action-ic');
+  if (icb.dataset.icon !== o.icon) {
+    icb.dataset.icon = o.icon;
+    clear(icb);
+    add(icb, h('img', { src: ICONS + o.icon + '.svg', alt: '' }));
+  }
+  b.classList.add('nb-hdr-has-ic');
+}
+function headerFor(r) {
+  var api = hdrApi();
+  if (!api) return;
+  if (r.tab === 'automations' && (r.view === 'edit' || r.view === 'start')) {
+    var name = r.view === 'start' ? 'New automation' : EDIT && EDIT.routeId === (r.id || null) ? EDIT.rec.name || 'Untitled automation' : r.id ? 'Automation' : 'New automation';
+    setAction(r.view === 'edit' ? { label: 'Save', icon: 'save', run: function() { saveAutomation(false); } } : null);
+    api.setPath([{ label: name }]);
+    return;
+  }
+  setAction(r.tab === 'automations' ? { label: 'New automation', icon: 'add', run: function() { go('#new'); } }
+    : r.tab === 'credentials' ? { label: 'Add credential', icon: 'add', run: function(b) { credDialog(null, null, b); } }
+    : r.tab === 'connections' ? { label: 'Add server', icon: 'add', run: function() { serverDialog(null); } } : null);
+  api.setPath([]);
+  api.setActive(TAB_ID[r.tab]);
+}
+// the editor's name, as the header's last step, while it's typed
+function headerName() {
+  var api = hdrApi();
+  if (api && EDIT && STATE.route.view === 'edit') api.setPath([{ label: EDIT.rec.name || 'Untitled automation' }]);
+}
+function hookHeader() {
+  var host = hdrEl();
+  host.addEventListener('nb-header-tab', function(e) {
+    var id = e.detail && e.detail.id;
+    go(id === 'all' ? '#' : '#' + id);
+  });
+  host.addEventListener('nb-header-title', function() { go('#'); });
+  host.addEventListener('nb-header-action', function() {
+    var b = host.querySelector('.nb-hdr-action');
+    if (ACTION && ACTION.run && !(b && b.disabled)) ACTION.run(b);
+  });
+  // ? opens Automations' help on the right (#help), like Applications'
+  host.addEventListener('click', function(e) {
+    var a = e.target.closest && e.target.closest('.nb-hdr a[aria-label="Help"]');
+    if (!a) return;
+    e.preventDefault();
+    if (HELP) HELP.close(); else openHelp();
+  });
+}
+// Help (?): the guide will show here, inside Newbound and offline (§X.13).
+// Until each app's guide ships with its library, the panel says so.
+var HELP = null;
+function openHelp() {
+  if (HELP || !UI) return;
+  var body = h('p', null, 'Product and technical documentation will show here. It’s a work in progress.');
+  var d = UI.drawer({ title: 'Automations help', body: body, from: ROOT.querySelector('.nb-hdr a[aria-label="Help"]'), onClose: function() {
+    if (HELP === d) HELP = null;
+    if (location.hash === '#help') { history.replaceState(null, '', location.pathname + location.search); lastHash = ''; }
+  } });
+  if (!d) return;
+  PANEL = null;
+  HELP = d;
+  if (location.hash !== '#help' && !STATE.route.view) { history.replaceState(null, '', location.pathname + location.search + '#help'); }
+}
 function tabView(tab) { return ROOT.querySelector('.au-tab-' + tab + ' .au-view'); }
 
-// A section heading: 19px title + mono count + one dim line (Security's).
-function sectionHead(title, count, desc, actions, extra) {
-  return h('div', { class: 'au-head' },
-    h('div', { class: 'au-head-left' },
-      h('div', { class: 'au-head-title' }, h('h2', { class: 'au-h2' }, title),
-        count == null ? null : h('span', { class: 'au-count' }, String(count)), extra || null),
-      desc ? h('p', { class: 'au-desc au-hint' }, desc) : null),
-    actions ? h('div', { class: 'au-head-actions' }, actions) : null);
+// A page heading (DESIGN.md §X.5): 20/500 with its count badge, then one
+// line saying what the page is for, always shown. find: the page's own name
+// search at the heading's right (Alex's answer 7 B, `/` goes there).
+// extra sits after the count (the Credentials key store).
+var FIND = { automations: '', runs: '' };
+function sectionHead(title, count, desc, find, extra) {
+  var ph = h('div', { class: 'nb-ph au-ph' },
+    h('div', { class: 'au-ph-t' }, h('h2', null, title),
+      count == null ? null : h('span', { class: 'nb-count au-count', 'aria-label': count + ' ' + title.toLowerCase() }, String(count)), extra || null),
+    desc ? h('p', null, desc) : null);
+  var top = h('div', { class: 'nb-pagetop au-head' }, ph);
+  if (find && UI && UI.pagefind) {
+    var pf = UI.pagefind(top, { placeholder: find.placeholder, value: FIND[find.key] || '', onInput: function(v) {
+      FIND[find.key] = v;
+      find.onInput(v);
+    } });
+    top.pagefind = pf;
+  }
+  return top;
 }
+function matches(name, q) { q = String(q || '').trim().toLowerCase(); return !q || String(name || '').toLowerCase().indexOf(q) !== -1; }
 
 // Row keyboard: Enter or Space opens, like Security's rows.
 function rowKeys(row, open) {
@@ -321,44 +483,15 @@ function rowKeys(row, open) {
 
 // ---------------------------------------------------------------- menus
 
-// A ⋮ menu through the kit's ui.popup (non-modal), right-aligned under its
-// button, keyboard-driven: ↑ ↓ move, Enter picks, Esc closes.
+// A row's ⋯ menu: the kit's (ui.rowMenu, DESIGN.md §X.12): at the button's
+// end, a sheet on phones, ↑ ↓ move, Enter picks, Escape closes and goes back
+// to the button. Items: {label, run, danger, disabled}; a disabled one isn't
+// shown, '-' separators are the kit's spacing.
 var MENU = null;
-function closeMenu(refocus) {
-  if (!MENU) return;
-  var m = MENU; MENU = null;
-  try { UI.closePopup(m.data); } catch (x) { m.el.style.display = 'none'; }
-  m.el.remove();
-  if (refocus && m.button) m.button.focus();
-}
+function closeMenu() {}
 function openMenu(button, items) {
-  closeMenu();
-  var el = h('div', { class: 'au-menu', role: 'menu' });
-  items.forEach(function(it) {
-    if (it === '-') { add(el, h('div', { class: 'au-msep', role: 'separator' })); return; }
-    add(el, h('button', { type: 'button', role: 'menuitem', class: 'au-mi' + (it.danger ? ' au-mi-danger' : ''), disabled: it.disabled,
-      on: { click: function(e) { e.stopPropagation(); closeMenu(); it.run(); } } }, ic(it.icon), it.label));
-  });
-  el.style.display = 'none';
-  ROOT.appendChild(el);
-  var r = button.getBoundingClientRect();
-  el.style.display = 'block'; el.style.visibility = 'hidden';
-  var w = el.offsetWidth;
-  el.style.display = 'none'; el.style.visibility = '';
-  var data = { selector: el, clientX: Math.max(8, r.right - w), clientY: r.bottom + 4, close: function() { if (MENU && MENU.el === el) MENU = null; el.remove(); } };
-  MENU = { el: el, data: data, button: button };
-  button.setAttribute('aria-expanded', 'true');
-  data.close = (function(c) { return function() { button.setAttribute('aria-expanded', 'false'); c(); }; })(data.close);
-  UI.popup(data);
-  var first = el.querySelector('.au-mi:not([disabled])');
-  if (first) first.focus();
-  el.addEventListener('keydown', function(e) {
-    var list = [].slice.call(el.querySelectorAll('.au-mi:not([disabled])'));
-    var i = list.indexOf(document.activeElement);
-    if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length].focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
-    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(true); }
-  });
+  UI.rowMenu(button, items.filter(function(it) { return it !== '-' && !it.disabled; })
+    .map(function(it) { return { label: it.label, danger: !!it.danger, onClick: it.run }; }));
 }
 
 // ---------------------------------------------------------------- Automations tab
@@ -379,10 +512,17 @@ function loadList(cb) {
 
 function showList() {
   var view = tabView('automations');
-  if (!STATE.list) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  var wait = null;
+  if (!STATE.list) { clear(view); wait = UI.loading(view, 'Loading automations…', { retry: showList }); }
   loadList(function(err) {
+    if (wait) wait.done();
     if (STATE.route.tab !== 'automations' || STATE.route.view) return;
-    if (err && !STATE.list) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, err)); return; }
+    if (err && !STATE.list) {
+      clear(view);
+      UI.state(view, { kind: 'error', text: 'Couldn’t load your automations.', help: 'Something went wrong on this device. Try again; if it keeps happening, the details help.',
+        retry: showList, details: [{ title: 'Command', value: 'automations.list' }, { title: 'Answer', value: err }, { title: 'Time', value: UI.when(Date.now()) }] });
+      return;
+    }
     renderList();
   });
 }
@@ -391,17 +531,30 @@ function renderList() {
   var view = clear(tabView('automations'));
   var list = STATE.list || [];
   if (!list.length) { renderEmpty(view); return; }
-  add(view, sectionHead('Automations', list.length, 'Steps that run on this machine or your other machines when something happens.',
-    btn('New automation', 'au-primary', function() { go('#new'); }, 'add')));
-  var table = h('div', { class: 'au-table au-alist', role: 'table', 'aria-label': 'Automations' },
-    h('div', { class: 'au-thead', role: 'row' },
-      h('span', { role: 'columnheader' }, 'Name'), h('span', { role: 'columnheader' }, 'Trigger'),
-      h('span', { role: 'columnheader' }, 'Last run'), h('span', { role: 'columnheader', class: 'au-c-next' }, 'Next run'),
-      h('span', { role: 'columnheader' }, 'On'), h('span')));
-  var now = Date.now();
-  list.slice().sort(function(a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; })
-    .forEach(function(a) { add(table, listRow(a, now)); });
-  add(view, table);
+  var head = sectionHead('All automations', list.length, 'Steps that run on this machine or your other machines when something happens.',
+    { key: 'automations', placeholder: 'Search automations', onInput: function() { fillList(); } });
+  add(view, head);
+  var body = h('div', { class: 'au-listbody' });
+  add(view, body);
+  function fillList() {
+    clear(body);
+    var q = FIND.automations;
+    var shown = list.filter(function(a) { return matches(a.name || 'Untitled automation', q); });
+    if (!shown.length) {
+      UI.state(body, { kind: 'nomatch', text: 'No automations match “' + q.trim() + '”.', action: { label: 'Clear search', onClick: function() { if (head.pagefind) head.pagefind.clear(true); } } });
+      return;
+    }
+    var table = h('div', { class: 'au-table au-alist', role: 'table', 'aria-label': 'Automations' },
+      h('div', { class: 'au-thead', role: 'row' },
+        h('span', { role: 'columnheader' }, 'Name'), h('span', { role: 'columnheader' }, 'Trigger'),
+        h('span', { role: 'columnheader' }, 'Last run'), h('span', { role: 'columnheader', class: 'au-c-next' }, 'Next run'),
+        h('span', { role: 'columnheader', class: 'au-c-on' }, 'Active'), h('span', { role: 'columnheader', 'aria-label': 'More' })));
+    var now = Date.now();
+    shown.slice().sort(function(a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; })
+      .forEach(function(a) { add(table, listRow(a, now)); });
+    add(body, table);
+  }
+  fillList();
 }
 
 function listRow(a, now) {
@@ -417,20 +570,19 @@ function listRow(a, now) {
   if (!a.enabled) next = h('div', { class: 'au-cell au-c-next au-none' }, 'Off');
   else if (a.next_run) next = h('div', { class: 'au-cell au-c-next au-dim', title: absTime(a.next_run) }, nextTime(a.next_run, now));
   else next = h('div', { class: 'au-cell au-c-next au-none' }, '—');
-  var dot = a.arm_error ? 'err' : a.enabled ? 'on' : 'off';
+  var row;
   var more = iconBtn('more', 'More: ' + a.name, function(e) {
     e.stopPropagation();
     openMenu(more, [
-      { label: needsExample(a.trigger_kind) ? 'Run…' : 'Run', icon: 'play', run: function() { runFromList(a); } },
-      { label: 'Edit', icon: 'edit', run: function() { go('#edit/' + a.id); } },
-      { label: 'Duplicate', icon: 'dup', run: function() { duplicate(a.id); } },
-      '-',
-      { label: 'Delete…', icon: 'delete', danger: true, run: function() { removeAutomation(a); } }
+      { label: needsExample(a.trigger_kind) ? 'Run…' : 'Run', run: function() { runFromList(a, more); } },
+      { label: 'Edit', run: function() { go('#edit/' + a.id); } },
+      { label: 'Duplicate', run: function() { duplicate(a.id); } },
+      { label: 'Delete automation…', danger: true, run: function() { removeAutomation(a, null, row, more); } }
     ]);
   }, 'au-more');
   more.setAttribute('aria-haspopup', 'menu');
-  var row = h('div', { class: 'au-row', role: 'row', tabindex: '0', 'aria-label': a.name },
-    h('span', { class: 'au-dot au-dot-' + dot, title: a.arm_error ? a.arm_error : a.enabled ? 'On' : 'Off' }),
+  var sw = tgSwitch(a.enabled, a.name || 'Untitled automation', function() { setEnabled(a, this); }, 'au-onsw');
+  row = h('div', { class: 'au-row', role: 'row', tabindex: '0', 'aria-label': a.name },
     h('div', { class: 'au-cell au-c-name' },
       nameKey('au-name', a.name || 'Untitled automation', a.id),
       a.arm_error ? h('div', { class: 'au-sub au-ell au-errtext', title: a.arm_error }, a.arm_error)
@@ -438,40 +590,55 @@ function listRow(a, now) {
         : a.description ? h('div', { class: 'au-sub au-ell', title: a.description }, a.description) : null),
     h('div', { class: 'au-cell au-c-trig au-trig au-ell', title: a.trigger }, a.trigger),
     last, next,
-    tgSwitch(a.enabled, (a.name || 'Automation') + (a.enabled ? ' is on' : ' is off'), function() { setEnabled(a, this); }),
+    h('div', { class: 'au-cell au-c-on' }, sw),
     more);
   rowKeys(row, function() { go('#edit/' + a.id); });
   return row;
 }
 
+// The Active switch acts at once (§X.11): if saving fails it flips back and
+// says why under it.
 function setEnabled(a, input) {
   var on = input.checked;
   input.disabled = true;
+  var cell = input.parentNode, old = cell && cell.querySelector('.nb-sw-err');
+  if (old) old.remove();
   call('automations', 'set_enabled', { id: a.id, enabled: on }, function(r) {
     input.disabled = false;
     var e = fail(r);
-    if (e) { input.checked = !on; toast(e); return; }
-    input.setAttribute('aria-label', (a.name || 'Automation') + (on ? ' is on' : ' is off'));
+    if (e) {
+      input.checked = !on;
+      if (cell) add(cell, h('p', { class: 'nb-sw-err', role: 'alert' }, e));
+      return;
+    }
     showList();
   });
 }
 
 // Run from the list (AUT-1 D1, D2): webhook and event automations ask for
-// an example message first, filled in from the last run with that trigger.
-// The run starts in the background and alerts if it fails.
+// an example message first, filled in from the last run with that trigger;
+// steps that change something get the heads-up first (R3). The run starts in
+// the background and alerts if it fails.
 function needsExample(kind) { return kind === 'webhook' || kind === 'event'; }
-function runFromList(a) {
-  if (!needsExample(a.trigger_kind)) { runInBackground(a, null); return; }
-  lastTrigger(a.id, a.trigger_kind, function(example) {
-    exampleDialog(a.trigger_kind, example, a.name || 'Untitled automation', 'The steps run for real.', function(v) { runInBackground(a, v); });
-  });
+function runFromList(a, anchor) {
+  var go_ = function(rec) {
+    if (!needsExample(a.trigger_kind)) {
+      headsUp(anchor, rec, null, function() { runInBackground(a, null); });
+      return;
+    }
+    lastTrigger(a.id, a.trigger_kind, function(example, from) {
+      exampleDrawer({ kind: a.trigger_kind, example: example, from: from, name: a.name || 'Untitled automation', rec: rec, anchor: anchor,
+        status: 'The steps run for real.', onRun: function(v) { runInBackground(a, v); } });
+    });
+  };
+  call('automations', 'get', { id: a.id }, function(r) { go_(fail(r) ? null : r.data); });
 }
 function runInBackground(a, example) {
   call('automations', 'run', { id: a.id, example: example, until: null, watching: false }, function(r) {
     var e = fail(r);
     if (e) { toast(e); return; }
     var run = r.data;
-    UI.snackbar({ message: esc('Started ' + (a.name || 'the automation') + '.'), actionText: 'Open', actionHandler: function() { openRun(run.id); } });
+    toast((a.name || 'The automation') + ' started.', { action: 'View', onAction: function() { openRun(run.id); } });
     showList();
   });
 }
@@ -485,31 +652,35 @@ function duplicate(id) {
   });
 }
 
-// A confirm whose OK deletes something: the kit's confirm, with OK as the
-// danger kind (red outline and label, DESIGN.md X.10), never the amber main
-// button. Cancel stays the safe default: the kit focuses it, and Escape
-// means Cancel.
-function confirmDanger(d) {
-  UI.confirm(d);
-  var ok = d.selector && d.selector.querySelector('.continuebutton');
-  if (!ok) return;
-  // The kit animates its buttons; swap with that off, or OK flashes amber first.
-  ok.style.transition = 'none';
-  ok.classList.remove('coloredbutton');
-  ok.classList.add('regularbutton', 'au-danger-btn');
-  void ok.offsetWidth;
-  ok.style.transition = '';
+// An inline type-the-name confirm (DESIGN.md §X.12, bench §5.6), right after
+// `after` (the row, or the editor's name row): what goes, then the kit's
+// confirm. Cancel or Escape takes it away and puts focus back on `back`.
+function inlineDelete(after, o) {
+  var old = ROOT.querySelector('.au-cdel');
+  if (old) old.remove();
+  var b = h('button', { type: 'button', class: 'nb-btn danger' }, o.label);
+  var box = h('div', { class: 'au-cdel', role: 'group', 'aria-label': o.label }, o.text ? h('p', { class: 'au-cdel-what' }, o.text) : null, b);
+  after.insertAdjacentElement('afterend', box);
+  UI.confirmDelete(b, { name: o.name, label: o.label, onDelete: function(done) { o.onDelete(done); } });
+  new MutationObserver(function(m, obs) {
+    if (b.nbConfirm) return;
+    obs.disconnect();
+    box.remove();
+    if (o.back && document.contains(o.back)) o.back.focus();
+  }).observe(box, { childList: true });
+  return box;
 }
 
-function removeAutomation(a, after) {
-  confirmDanger({ title: 'Delete automation?',
-    text: '<b>' + esc(a.name || 'Untitled automation') + '</b> and its run history are deleted. This can’t be undone.',
-    ok: 'Delete', cancel: 'Cancel', cb: function(yes) {
-      if (!yes) return;
+function removeAutomation(a, after, anchor, back) {
+  var name = a.name || 'Untitled automation';
+  inlineDelete(anchor, { name: name, label: 'Delete automation', back: back,
+    text: name + ' and its run history are deleted. This can’t be undone.',
+    onDelete: function(done) {
       call('automations', 'delete', { id: a.id, delete_runs: true }, function(r) {
         var e = fail(r);
-        if (e) { toast(e); return; }
-        toast('Deleted ' + (a.name || 'the automation') + '.');
+        if (e) { done(e); return; }
+        done();
+        toast(name + ' deleted.');
         if (after) after(); else showList();
       });
     } });
@@ -517,22 +688,8 @@ function removeAutomation(a, after) {
 
 // ---------------------------------------------------------------- empty state
 
-var APPICON = '<svg class="au-empty-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x=".5" y=".5" width="63" height="63" rx="15.5" fill="#1f242a" stroke="#3b4550"/><g transform="translate(8 8) scale(1.5)" fill="none" stroke="#d96ba0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12a11 11 0 0 1 20-4m0-5v5h-5M26 20A11 11 0 0 1 6 24m0 5v-5h5m6-18-7 12h6l-1 8 8-13h-7Z"/></g></svg>';
 function renderEmpty(view) {
   renderStart(view, true);
-}
-function renderEmptyOld(view) {
-  var icon = h('div'); icon.innerHTML = APPICON; // our own constant, not data
-  add(view, h('div', { class: 'au-empty' },
-    icon.firstChild,
-    h('h2', { class: 'au-h2' }, 'No automations yet'),
-    h('p', { class: 'au-desc' }, 'An automation runs steps on this machine or your other machines when something happens.'),
-    btn('New automation', 'au-primary', function() { go('#new'); }, 'add'),
-    h('div', { class: 'au-starters-lbl' }, 'Or start from'),
-    h('div', { class: 'au-starters' }, STARTERS.map(function(s) {
-      return h('button', { type: 'button', class: 'au-starter', on: { click: function() { go('#new/' + s.id); } } },
-        h('span', { class: 'au-starter-ic' }, ic(s.icon)), h('span', { class: 'au-starter-t' }, s.title), h('span', { class: 'au-starter-m' }, s.meta));
-    }))));
 }
 
 // Starters open the editor prefilled (nothing is saved until Save).
@@ -625,13 +782,19 @@ function openEditor(r) {
   var view = tabView('automations');
   if (EDIT && r.id && EDIT.routeId === r.id) { renderEditor(); return; }
   clear(view);
-  add(view, h('p', { class: 'au-desc' }, 'Loading…'));
+  var wait = UI.loading(view, 'Loading the automation…');
   var left = 3;
   var rec = null, err = null, extra = null;
   function done() {
     if (--left) return;
+    wait.done();
     if (STATE.route.view !== 'edit') return;
-    if (err) { clear(view); add(view, h('div', { class: 'au-editor' }, h('div', { class: 'au-ebar' }, iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back')), h('p', { class: 'au-err', role: 'alert' }, err))); return; }
+    if (err) {
+      clear(view);
+      UI.state(view, { kind: 'error', text: 'Couldn’t open this automation.', help: 'It may have been deleted. "Automations" in the header goes back to the list.',
+        retry: function() { openEditor(r); }, details: [{ title: 'Command', value: 'automations.get' }, { title: 'Answer', value: err }, { title: 'Automation ID', value: r.id || '' }] });
+      return;
+    }
     startEditor(rec, r.id || null, !r.id && !!r.starter, extra);
   }
   ensureVault(function() { ensureServers(function() { ensureList(done); }); });
@@ -688,15 +851,17 @@ function loadLastRun(id) {
 }
 
 // Inputs write straight into EDIT.rec; only structural changes re-render.
+// Save is the header's page action: a dot on it while there are changes.
 function changed() {
   if (!EDIT) return;
   refreshSentence();
-  var save = ROOT.querySelector('.au-save');
-  if (save) {
+  var host = hdrEl(), save = host && host.querySelector('.nb-hdr-action');
+  if (save && STATE.route.view === 'edit') {
     var d = EDIT.dirty();
     save.classList.toggle('au-dirty', d);
-    save.title = d ? 'Unsaved changes' : 'Saved';
+    save.title = d ? 'Save: unsaved changes' : 'Save';
   }
+  if (EDIT.shownName !== EDIT.rec.name) { EDIT.shownName = EDIT.rec.name; debounce('hname', headerName, 150); }
 }
 function renderEditor() {
   if (!EDIT) return;
@@ -706,45 +871,47 @@ function renderEditor() {
   clear(view);
   var rec = EDIT.rec;
   var ed = h('div', { class: 'au-editor' });
-  // top bar
+  // the name row: the name (the page's heading), its ⓘ, and ⋯ with
+  // Duplicate and Delete (Alex's answer 3 B); then Active and Run. Save is
+  // the header's page action; "Automations" in the header leads back.
   var name = h('input', { class: 'au-ename', value: rec.name, placeholder: 'Untitled automation', 'aria-label': 'Automation name', dataset: { f: 'name' },
     on: { input: function() { rec.name = name.value; changed(); } } });
+  var nameRow;
   var more = iconBtn('more', 'More', function(e) {
     e.stopPropagation();
     openMenu(more, [
-      { label: 'Duplicate', icon: 'dup', disabled: !EDIT.routeId, run: function() { duplicate(EDIT.routeId); } },
-      '-',
-      { label: 'Delete…', icon: 'delete', danger: true, disabled: !EDIT.routeId, run: function() {
-        removeAutomation({ id: EDIT.routeId, name: rec.name }, function() { EDIT = null; go('#'); });
+      { label: 'Duplicate', disabled: !EDIT.routeId, run: function() { duplicate(EDIT.routeId); } },
+      { label: 'Delete automation…', danger: true, disabled: !EDIT.routeId, run: function() {
+        removeAutomation({ id: EDIT.routeId, name: rec.name }, function() { EDIT = null; go('#'); }, nameRow, more);
       } }
     ]);
   }, 'au-emore');
   more.setAttribute('aria-haspopup', 'menu');
-  var saveBtn = btn('Save', 'au-primary au-save', function() { saveAutomation(false); });
-  add(ed, h('div', { class: 'au-ebar' },
-    iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back'),
-    name,
-    rec.id ? h('span', { class: 'au-k au-eid' }, rec.id) : null,
+  var idInfo = rec.id ? info({ name: rec.name || 'This automation', text: 'Its ID names it in the store, in webhook addresses and in the runs.',
+    details: [{ title: 'Automation ID', value: rec.id }].concat(rec.owner ? [{ title: 'Owner', value: rec.owner }] : []) }) : null;
+  var blanks = recipeState() && blanksLeft();
+  setAction({ label: 'Save', icon: 'save', disabled: !!blanks, run: function() { saveAutomation(false); } });
+  var sb = hdrEl() && hdrEl().querySelector('.nb-hdr-action');
+  if (sb) sb.title = blanks ? 'Fill in the blanks first' : 'Save';
+  nameRow = h('div', { class: 'au-ebar' },
+    h('div', { class: 'au-ebar-name' }, name, idInfo, rec.id ? h('span', { class: 'au-k au-eid' }, rec.id) : null, more),
     h('div', { class: 'au-ebar-r' },
-      h('label', { class: 'au-tglabel' }, 'On', key('enabled'), ' ',
-        h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: rec.enabled, 'aria-label': 'On', dataset: { f: 'enabled' },
-          on: { change: function() { rec.enabled = this.checked; changed(); } } }), h('span'))),
-      btn(needsExample((rec.trigger || {}).kind) ? 'Run…' : 'Run', 'au-outline', function() { if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; } runFromEditor(); }, 'play'),
-      saveBtn),
-    more));
+      swButton(rec.enabled, 'Active', function() { rec.enabled = this.checked; changed(); }, { words: 'Active', dataset: { f: 'enabled' } }),
+      key('enabled'),
+      btn(needsExample((rec.trigger || {}).kind) ? 'Run…' : 'Run', 'au-outline au-runbtn', function() { if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; } runFromEditor(this); }, 'play')));
+  add(ed, nameRow);
   // problems from save
   if (EDIT.problems.length) add(ed, problemsBox());
   if (EDIT.mode === 'simple') renderSimple(ed);
   else {
     add(ed, sentenceCard());
     // When
-    add(ed, h('div', { class: 'au-sec-lbl' }, 'When', key('trigger')), triggerCard());
+    add(ed, h('div', { class: 'au-sec-lbl nb-mlabel' }, 'When', info({ name: 'When', text: 'What starts it.', details: [{ title: 'Saved as', value: 'trigger.kind = ' + ((rec.trigger || {}).kind || 'manual') }] }), key('trigger')), triggerCard());
     // Then
-    add(ed, h('div', { class: 'au-sec-lbl au-then' }, 'Then', key('steps')), stepsBlock());
+    add(ed, h('div', { class: 'au-sec-lbl nb-mlabel au-then' }, 'Then', info({ name: 'Steps', text: 'They run in order. A failed step stops the rest, unless it may fail.', details: [{ title: 'Saved as', value: 'steps (' + (rec.steps || []).length + ')' }] }), key('steps')), stepsBlock());
     add(ed, automationOptions());
     add(ed, h('div', { class: 'au-viewlink' }, h('button', { type: 'button', class: 'au-link', on: { click: function() { setMode('simple'); } } }, 'Simple view')));
   }
-  if (recipeState() && blanksLeft()) { saveBtn.disabled = true; saveBtn.title = 'Fill in the blanks first'; }
   add(view, ed);
   var rn = view.querySelector('.au-recipe-card .au-next');
   if (rn) fillPreview(rn);
@@ -774,7 +941,7 @@ function saveAutomation(regen, cb) {
   if (EDIT.newFp) EDIT.rec.steps.forEach(function(s) { if (s.kind === 'mcp' && EDIT.newFp[s.id]) s.params.fingerprint = EDIT.newFp[s.id]; });
   EDIT.newFp = null;
   var rec = deep(EDIT.rec);
-  var btnEl = ROOT.querySelector('.au-save');
+  var btnEl = hdrEl() && hdrEl().querySelector('.nb-hdr-action');
   if (btnEl) btnEl.disabled = true;
   call('automations', 'save', { automation: rec, regenerate_token: !!regen }, function(r) {
     if (btnEl) btnEl.disabled = false;
@@ -801,7 +968,7 @@ function saveAutomation(regen, cb) {
     renderEditor();
     previewSchedule();
     refreshSentence();
-    toast('Saved.');
+    toast((EDIT.rec.name || 'The automation') + ' saved.');
     if (cb) cb(true);
   });
 }
@@ -897,12 +1064,14 @@ function scheduleForm(body, t) {
         h('input', { class: 'au-in au-t', value: t.at || '', placeholder: 'HH:MM', 'aria-label': 'At (local time, HH:MM)', dataset: { f: 'at' },
           on: { input: function() { t.at = this.value; changed(); previewSchedule(); } } })) : null);
   }
-  add(row, h('label', { class: 'au-tglabel' }, 'Use cron', key('cron'), ' ',
-    h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: useCron, 'aria-label': 'Use cron', dataset: { f: 'usecron' }, on: { change: function() {
+  add(row, ckBox('Use cron', useCron, function() {
       if (this.checked) { t.cron = t.cron || '0 2 * * *'; } else { delete t.cron; if (!t.every) t.every = { n: 1, unit: 'days' }; }
       changed(); renderEditor(); previewSchedule();
-    } } }), h('span'))));
+    }, { k: 'cron', dataset: { f: 'usecron' } }));
   add(body, row);
+  // the format's rule, always shown (DESIGN.md §X.11), not only in the placeholder
+  if (useCron) add(body, h('p', { class: 'nb-help au-rule' }, 'Five fields: minute hour day month weekday.'));
+  else if (t.every.unit === 'days' || t.every.unit === 'weeks') add(body, h('p', { class: 'nb-help au-rule' }, '24-hour time, like 02:30.'));
   var next = h('div', { class: 'au-next', 'aria-live': 'polite' });
   fillPreview(next);
   add(body, next);
@@ -964,7 +1133,7 @@ function eventForm(body, t) {
   add(body, grid);
   if (STATE.catalog && STATE.catalog.events_note) add(body, h('div', { class: 'au-hint' }, STATE.catalog.events_note));
   if (!t.match) t.match = {};
-  var f = h('div', { class: 'au-field', style: 'margin-top:14px' }, h('div', { class: 'au-lbl' }, 'Only when', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('match')));
+  var f = h('div', { class: 'au-field', style: 'margin-top:16px' }, h('div', { class: 'au-lbl' }, 'Only when', h('span', { class: 'au-lbl-opt' }, 'optional'), key('match')));
   add(f, kvRows(t.match, { keyLabel: 'Data field', valueLabel: 'equals', addLabel: 'Add a condition', typed: true, prefix: 'match' }));
   add(f, h('div', { class: 'au-hint' }, 'Runs only when every field of the event data equals its value.'));
   add(body, f);
@@ -987,12 +1156,11 @@ function webhookForm(body, t) {
     add(body, h('div', { class: 'au-hint' }, 'The token was shown once when it was made. Regenerate makes a new one; callers using the old one stop working.'));
   }
   add(body, h('div', { class: 'au-whrow' },
-    h('label', { class: 'au-tglabel' }, 'Also accept GET', key('allow_get'), ' ',
-      h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: !!t.allow_get, 'aria-label': 'Also accept GET', dataset: { f: 'allowget' },
-        on: { change: function() { t.allow_get = this.checked; changed(); } } }), h('span'))),
+    ckBox('Also accept GET', !!t.allow_get, function() { t.allow_get = this.checked; changed(); }, { k: 'allow_get', dataset: { f: 'allowget' } }),
     id ? btn('Regenerate token', 'au-outline', function() {
-      UI.confirm({ title: 'Regenerate the token?', text: 'Callers using the current token stop working until they use the new one.', ok: 'Regenerate', cancel: 'Cancel',
-        cb: function(yes) { if (yes) saveAutomation(true); } });
+      var b = this;
+      UI.pop(b, { title: 'Regenerate the token?', body: 'Callers using the current token stop working until they use the new one.',
+        foot: [{ label: 'Cancel', kind: 'secondary' }, { label: 'Regenerate token', kind: 'danger', onClick: function(close) { close(); saveAutomation(true); } }] });
     }, 'refresh') : null));
   add(body, h('div', { class: 'au-hint' }, 'GET is for services that can only open a URL; the token then travels in the URL.'));
   var host = location.hostname;
@@ -1018,14 +1186,23 @@ function fallbackCopy(text) {
 }
 
 // A labelled field: label text + its key (details switch) above the control.
-function field(label, k, control, id, hintText, opt) {
+// field(label, key, control, id, why, opt, rule): rule is a rule the value
+// must follow, always shown under it and linked (DESIGN.md §X.11); why is
+// help, shown with Show details.
+function field(label, k, control, id, hintText, opt, rule) {
   // the label points at the form control itself, even inside a wrapper
   var first = Array.isArray(control) ? control[0] : control;
   var target = first && /^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName) ? first : first && first.querySelector ? first.querySelector('input, select, textarea') : null;
   if (target && id && !target.id) target.id = id;
   return h('div', { class: 'au-field' },
-    h('label', { class: 'au-lbl', for: target && target.id ? target.id : null }, label, opt ? h('span', { class: 'au-lbl-opt au-hint' }, opt) : null),
-    control, detBlock(k, hintText));
+    h('label', { class: 'au-lbl', for: target && target.id ? target.id : null }, label, opt ? h('span', { class: 'au-lbl-opt' }, opt) : null),
+    control, rule ? ruleLine(target, rule) : null, detBlock(k, hintText));
+}
+var RULESEQ = 0;
+function ruleLine(target, text) {
+  var p = h('p', { class: 'nb-help au-rule', id: 'au-rule-' + (++RULESEQ) }, text);
+  if (target) target.setAttribute('aria-describedby', ((target.getAttribute('aria-describedby') || '') + ' ' + p.id).trim());
+  return p;
 }
 
 // Rows of name → value (env, headers, query, match). Values may hold templates.
@@ -1108,7 +1285,7 @@ function stepsBlock() {
     on: { click: function(e) { e.stopPropagation(); openAddMenu(addWrap, addBtn, steps.length); } } }, ic('add'), 'Add step');
   add(addWrap, addBtn);
   add(wrap, addWrap);
-  if (!steps.length) add(wrap, h('p', { class: 'au-hint', style: 'margin-top:10px' }, 'Steps run in order. A failed step stops the run unless it may fail.'));
+  if (!steps.length) add(wrap, h('p', { class: 'nb-help au-rule au-steps-empty' }, 'Steps run in order. A failed step stops the run unless it may fail.'));
   return wrap;
 }
 function joinRow(i) {
@@ -1197,7 +1374,7 @@ function stepCard(s, i) {
         steps.splice(i + 1, 0, c); EDIT.open[c.id] = true; changed(); renderEditor();
       } },
       '-',
-      { label: 'Delete', icon: 'delete', danger: true, run: function() { steps.splice(i, 1); changed(); renderEditor(); } }
+      { label: 'Delete step', icon: 'delete', danger: true, run: function() { steps.splice(i, 1); changed(); renderEditor(); } }
     ]);
   });
   more.setAttribute('aria-haspopup', 'menu');
@@ -1207,7 +1384,7 @@ function stepCard(s, i) {
   var card = h('div', { class: 'au-card au-step' + (open ? '' : ' au-collapsed') + (probs.length ? ' au-card-bad' : ''), dataset: { step: s.id } },
     h('div', { class: 'au-step-head' },
       h('span', { class: 'au-num', 'aria-hidden': 'true' }, String(i + 1)),
-      ic(KIND[s.kind].icon, 'au-kind'), name, key(s.id), chips,
+      ic(KIND[s.kind].icon, 'au-kind'), name, info({ name: s.name || KIND[s.kind].label, text: 'A later step can use what this one gave back.', details: [{ title: 'Step ID', value: s.id }, { title: 'Kind', value: s.kind }, { title: 'Refer to its result as', value: '{{steps.' + s.id + '.output}}' }] }), key(s.id), chips,
       h('span', { class: 'au-step-tools' }, recipeState() ? null : [tryButton(s), caret, more])));
   var sum = EDIT.mode === 'simple' ? plainSummary(s) : stepSummary(s);
   if (!open) add(card, h('div', { class: 'au-step-sum' + (EDIT.mode === 'simple' ? ' au-step-sum-plain' : ''), title: sum }, sum));
@@ -1242,14 +1419,12 @@ function stepOptions(s, i) {
   if (s.kind !== 'script') add(row, field('Machine', 'peer', machineSelect(s, 'au-m-' + s.id), 'au-m-' + s.id));
   add(row, field('Retries', 'retries', h('select', { class: 'au-in', id: 'au-r-' + s.id, dataset: { f: 'retries-' + s.id }, on: { change: function() { s.retries = +this.value; changed(); } } },
     [0, 1, 2, 3, 4, 5].map(function(n) { return h('option', { value: String(n), selected: (s.retries || 0) === n }, n ? String(n) : 'None'); })), 'au-r-' + s.id, 'Waits 2, 4, 8… seconds between tries.'));
-  if (s.kind !== 'script') add(row, field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-t-' + s.id, 1, 3600), 'au-t-' + s.id));
+  if (s.kind !== 'script') add(row, field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-t-' + s.id, 1, 3600), 'au-t-' + s.id, null, null, '1 to 3600.'));
   add(body, row);
   add(body, field('Only if', 'when', tplWrap(h('input', { class: 'au-in' + (/\{\{/.test(s.when || '') ? ' au-hastpl' : ''), id: 'au-w-' + s.id, value: s.when || '', placeholder: 'Always', dataset: { f: 'when-' + s.id },
     on: { input: function() { s.when = this.value || null; this.classList.toggle('au-hastpl', /\{\{/.test(this.value)); changed(); } } }), sourcesFor(i)), null,
-    'Skipped unless this is true. False is false, 0, null, empty or "false".', 'optional'));
-  add(body, h('label', { class: 'au-tglabel' }, 'May fail without stopping the run', key('continue_on_error'), ' ',
-    h('span', { class: 'au-tg' }, h('input', { type: 'checkbox', checked: !!s.continue_on_error, 'aria-label': 'May fail without stopping the run', dataset: { f: 'coe-' + s.id },
-      on: { change: function() { s.continue_on_error = this.checked; changed(); } } }), h('span'))));
+    'Skipped unless this is true. False is false, 0, null, empty or "false".', 'optional', 'A value from an earlier step; false, 0 and empty stop here.'));
+  add(body, ckBox('May fail without stopping the run', !!s.continue_on_error, function() { s.continue_on_error = this.checked; changed(); }, { k: 'continue_on_error', dataset: { f: 'coe-' + s.id } }));
   if (s.peer && s.kind !== 'script') add(body, peerNote(s.peer));
   return h('div', null, head, body);
 }
@@ -1659,7 +1834,7 @@ function httpForm(s, i) {
       changed();
     } } });
   out.push(h('div', { class: 'au-grid2' },
-    field('Expected status codes', 'expect', exp, 'au-ex-' + s.id, 'Any other status fails the step. Empty: 200–299.'),
+    field('Expected status codes', 'expect', exp, 'au-ex-' + s.id, 'Any other status fails the step.', null, 'Codes separated by commas. Empty means 200–299.'),
     field('Timeout, seconds', 'timeout_secs', numberInput(s, 'timeout_secs', 'au-ht-' + s.id, 1, 600), 'au-ht-' + s.id)));
   if (s.peer) out.push(peerNote(s.peer));
   return out;
@@ -1771,65 +1946,47 @@ function conditionForm(s, i) {
 
 // ---------------------------------------------------------------- dialogs
 
-// The ⚙ Settings dialog's anatomy (app.app .ss-*): head with an 18px title,
-// a mono sub, the dialog's own details switch and ✕; a scrolling body; a
-// ruled foot with status left and buttons right. Opened with the kit's
-// ui.popup; focus stays inside; Escape closes.
+// Forms open in the kit's popover or drawer (DESIGN.md §X.12): up to ~4
+// fields, a popover under the button you clicked (o.kind 'pop', o.anchor);
+// a longer form or a whole record, the 420 px drawer below the header,
+// non-modal. Both are a sheet on phones. Title in sentence case, ✕, Escape;
+// the footer is the kit's, with this form's error and status on its left and
+// Cancel then the main button on its right. Show details is the header's one
+// switch (Alex's answer 4 A): no switch of their own.
 var DIALOGS = [];
-var DLGSEQ = 0;
 function openDialog(o) {
-  var tid = 'au-dlg-t-' + (++DLGSEQ);
-  var card = h('div', { class: 'card modal au-dlg' + (o.cls ? ' ' + o.cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': tid });
-  var status = h('div', { class: 'au-dlg-status', 'aria-live': 'polite' }, o.status || '');
   var err = h('div', { class: 'au-dlg-err', role: 'alert', hidden: true });
+  var status = h('div', { class: 'au-dlg-status', 'aria-live': 'polite' }, o.status || '');
   var btns = h('div', { class: 'au-dlg-btns' });
-  var close = h('button', { type: 'button', class: 'au-dlg-close', 'aria-label': 'Close', title: 'Close' }, ic('close'));
-  var body = h('div', { class: 'au-dlg-body' }, o.body);
-  add(card, h('div', { class: 'au-dlg-frame' },
-    h('div', { class: 'au-dlg-head' },
-      h('div', { class: 'au-dlg-hl' }, h('div', { class: 'au-dlg-title', id: tid }, o.title), o.sub ? h('div', { class: 'au-dlg-sub', title: o.sub }, o.sub) : null),
-      h('div', { class: 'au-dlg-hr' }, o.noDetails ? null : detailsSwitch(card), close)),
-    body,
-    h('div', { class: 'au-dlg-foot' }, err, status, btns)));
-  var opener = document.activeElement;
+  var body = h('div', { class: 'au-dlg' + (o.cls ? ' ' + o.cls : '') }, o.sub ? h('p', { class: 'au-dlg-sub', title: o.sub }, o.sub) : null, o.body);
+  var handle = null;
   var d = {
-    card: card, body: body,
+    card: body, body: body, buttons: btns,
     setStatus: function(t) { status.textContent = t || ''; },
     setError: function(t) { err.textContent = t || ''; err.hidden = !t; },
-    close: function() { UI.closePopup(data); },
-    buttons: btns
+    close: function() { if (handle) handle.close(); }
   };
   (o.buttons || []).forEach(function(b) {
     var el = btn(b.label, b.cls, function() { b.run(d, el); });
     if (b.cancel) el.addEventListener('click', function() { d.close(); });
     add(btns, el);
   });
-  ROOT.appendChild(card);
-  var data = { modal: true, selector: card, closeselector: close, clientX: window.innerWidth / 2, clientY: window.innerHeight / 2,
-    close: function() {
-      DIALOGS = DIALOGS.filter(function(x) { return x !== d; });
-      card.remove();
-      if (o.onClose) o.onClose();
-      if (opener && opener.focus && document.contains(opener)) opener.focus();
-    } };
+  var active = document.activeElement;
+  var anchor = o.kind === 'pop' ? (o.anchor || (active && active.tagName === 'BUTTON' ? active : null)) : null;
+  var opts = { title: o.title, body: body, from: o.from || null, foot: [{ label: 'Close' }], onClose: function() {
+    DIALOGS = DIALOGS.filter(function(x) { return x !== d; });
+    if (o.onClose) o.onClose();
+  } };
+  handle = anchor ? UI.pop(anchor, opts) : UI.drawer(opts);
+  if (!handle) return d;   // its button again: the kit closed it
+  handle.el.classList.add('au-dlgwrap');
+  var foot = handle.el.querySelector('.nb-foot');
+  clear(foot);
+  foot.classList.add('au-dlg-foot');
+  add(foot, err, status, btns);
   DIALOGS.push(d);
-  card.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') {
-      if (POP && card.contains(POP.el)) return;   // the picker closes first
-      e.preventDefault(); e.stopPropagation(); d.close(); return;
-    }
-    if (e.key !== 'Tab') return;
-    var f = [].slice.call(card.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'))
-      .filter(function(x) { return !x.disabled && x.getClientRects().length; });
-    if (!f.length) return;
-    var first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  });
-  UI.popup(data, function() {
-    var first = o.focus ? card.querySelector(o.focus) : card.querySelector('.au-dlg-body input, .au-dlg-body select, .au-dlg-body textarea');
-    (first || close).focus();
-  });
+  var first = o.focus ? body.querySelector(o.focus) : body.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+  if (first) first.focus();
   return d;
 }
 
@@ -1839,7 +1996,7 @@ function openDialog(o) {
 function adminRightsDialog() {
   function p(t) { return h('p', { class: 'au-doc-p' }, t); }
   function code(t) { return h('pre', { class: 'au-code au-doc-code' }, t); }
-  openDialog({ title: 'Commands that need admin rights', sub: 'docs/scripts.md · Privileged commands, safely', noDetails: true,
+  openDialog({ title: 'Commands that need admin rights', sub: 'docs/scripts.md · Privileged commands, safely',
     body: h('div', { class: 'au-doc' },
       p('Allow one exact command, never a shell, an editor, a wildcard or a script the Newbound user can change: each of those gives full root.'),
       h('div', { class: 'au-dlg-sec-t' }, 'sudo (Linux, macOS, Pi)'),
@@ -1873,84 +2030,119 @@ function loadRuns(more, cb) {
 }
 function showRuns(r) {
   var view = tabView('runs');
-  if (!RUNS.rows.length) add(clear(view), h('p', { class: 'au-desc' }, 'Loading…'));
+  var wait = null;
+  if (!RUNS.rows.length) { clear(view); wait = UI.loading(view, 'Loading runs…', { retry: function() { showRuns(r); } }); }
   ensureList(function() {
     loadRuns(false, function(e) {
+      if (wait) wait.done();
       if (STATE.route.tab !== 'runs') return;
-      if (e) { clear(view); add(view, h('p', { class: 'au-err', role: 'alert' }, e)); return; }
+      if (e) {
+        clear(view);
+        UI.state(view, { kind: 'error', text: 'Couldn’t load the runs.', help: 'Something went wrong on this device. Try again; if it keeps happening, the details help.',
+          retry: function() { showRuns(r); }, details: [{ title: 'Command', value: 'automations.runs.list' }, { title: 'Answer', value: e }, { title: 'Time', value: UI.when(Date.now()) }] });
+        return;
+      }
       renderRuns();
       if (r && r.run) openRun(r.run, true);
     });
   });
 }
 function runName(row) { return row.name || ((STATE.list || []).filter(function(a) { return a.id === row.automation; })[0] || {}).name || row.automation; }
+// Who ran it (AUT-1 D7 a + c): "you", a person's name or a device's name; a
+// run nobody pressed (a schedule, an event) says "—". The column shows only
+// once someone else has run one.
+function byText(r) { return r.by_me ? 'you' : r.by_name || '—'; }
+function byOthers(rows) { return rows.some(function(r) { return !r.by_me && (r.by_kind === 'person' || r.by_kind === 'peer'); }); }
 function renderRuns() {
   var view = clear(tabView('runs'));
   var n = RUNS.rows.length;
-  add(view, sectionHead('Runs', n + (RUNS.next ? '+' : ''), 'Every run of every automation, newest first. The newest 200 of each automation are kept.'));
+  var head = sectionHead('Runs', n + (RUNS.next ? '+' : ''), 'Every run of every automation, newest first. The newest 200 of each automation are kept.',
+    { key: 'runs', placeholder: 'Search runs', onInput: function() { fillRuns(); } });
+  add(view, head);
   var autos = (STATE.list || []).slice().sort(function(a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; });
   add(view, h('div', { class: 'au-filters' },
     h('select', { class: 'au-in', 'aria-label': 'Automation', on: { change: function() { RUNS.filter.automation = this.value; showRuns(); } } },
       h('option', { value: '', selected: !RUNS.filter.automation }, 'All automations'),
       autos.map(function(a) { return h('option', { value: a.id, selected: a.id === RUNS.filter.automation }, a.name || a.id); })),
     h('select', { class: 'au-in au-f2', 'aria-label': 'Status', on: { change: function() { RUNS.filter.status = this.value; showRuns(); } } },
-      [['', 'Any status'], ['ok', 'OK'], ['failed', 'Failed'], ['running', 'Running'], ['queued', 'Queued'], ['skipped', 'Skipped'], ['cancelled', 'Cancelled']]
+      [['', 'Any status'], ['ok', 'OK'], ['failed', 'Failed'], ['running', 'Running'], ['queued', 'Queued'], ['skipped', 'Skipped'], ['cancelled', 'Canceled']]
         .map(function(o) { return h('option', { value: o[0], selected: o[0] === RUNS.filter.status }, o[1]); }))));
-  if (!n) {
-    add(view, h('div', { class: 'au-table au-rlist' }, h('div', { class: 'au-emptyrow' },
-      RUNS.filter.automation || RUNS.filter.status ? 'No runs match.' : 'No runs yet. They appear here when an automation runs.')));
-    return;
+  var body = h('div', { class: 'au-listbody' });
+  add(view, body);
+  function fillRuns() {
+    clear(body);
+    if (!n) {
+      if (RUNS.filter.automation || RUNS.filter.status) UI.state(body, { kind: 'nomatch', text: 'No runs match.', action: { label: 'Show every run', onClick: function() { RUNS.filter = { automation: '', status: '' }; showRuns(); } } });
+      else UI.state(body, { kind: 'empty', text: 'No runs yet.', help: 'They appear here when an automation runs.' });
+      return;
+    }
+    var q = FIND.runs;
+    var rows = RUNS.rows.filter(function(r) { return matches(runName(r), q); });
+    if (!rows.length) {
+      UI.state(body, { kind: 'nomatch', text: 'No runs match “' + q.trim() + '”.', action: { label: 'Clear search', onClick: function() { if (head.pagefind) head.pagefind.clear(true); } } });
+      return;
+    }
+    var by = byOthers(rows);
+    var table = h('div', { class: 'au-table au-rlist' + (by ? ' au-has-by' : ''), role: 'table', 'aria-label': 'Runs' },
+      h('div', { class: 'au-thead', role: 'row' }, h('span', { role: 'columnheader' }, 'Status'), h('span', { role: 'columnheader' }, 'Automation'), h('span', { role: 'columnheader', class: 'au-c-kind' }, 'Trigger'),
+        h('span', { role: 'columnheader', class: 'au-c-start' }, 'Started'), h('span', { role: 'columnheader', class: 'au-c-dur' }, 'Duration'), by ? h('span', { role: 'columnheader', class: 'au-c-by' }, 'By') : null));
+    var now = Date.now();
+    var open = PANEL && PANEL.id;
+    rows.forEach(function(r) {
+      var dur = r.finished ? r.finished - r.started : (r.status === 'running' ? now - r.started : null);
+      var row = h('div', { class: 'au-row' + (r.id === open ? ' au-sel' : ''), role: 'row', tabindex: '0', dataset: { run: r.id }, 'aria-label': runName(r) + ', ' + (STATUS[r.status] || [r.status])[0] },
+        h('div', { class: 'au-cell au-c-st' }, chip(r.status)),
+        nameKey('au-cell au-c-name au-name', runName(r), r.id),
+        h('div', { class: 'au-cell au-c-kind au-ell', title: r.label || r.trigger_kind || '' }, r.label || r.trigger_kind || ''),
+        h('div', { class: 'au-cell au-c-start', title: absTime(r.started) }, relTime(r.started, now)),
+        h('div', { class: 'au-cell au-c-dur' }, dur == null ? '—' : duration(dur)),
+        by ? h('div', { class: 'au-cell au-c-by au-ell', title: r.by || '' }, byText(r)) : null);
+      rowKeys(row, function() { go('#runs/' + r.id); });
+      add(table, row);
+    });
+    add(body, table);
+    if (RUNS.next) add(body, h('div', { class: 'au-more-row' }, btn('Load more', 'au-outline', function() {
+      var b = this; b.disabled = true;
+      loadRuns(true, function(e) { if (e) { b.disabled = false; toast(e); return; } renderRuns(); });
+    })));
   }
-  var table = h('div', { class: 'au-table au-rlist', role: 'table', 'aria-label': 'Runs' },
-    h('div', { class: 'au-thead', role: 'row' }, h('span', null, 'Status'), h('span', null, 'Automation'), h('span', { class: 'au-c-kind' }, 'Trigger'),
-      h('span', { class: 'au-c-start' }, 'Started'), h('span', { class: 'au-c-dur' }, 'Duration'), h('span', { class: 'au-c-by' }, 'By')));
-  var now = Date.now();
-  var open = PANEL && PANEL.id;
-  RUNS.rows.forEach(function(r) {
-    var dur = r.finished ? r.finished - r.started : (r.status === 'running' ? now - r.started : null);
-    var row = h('div', { class: 'au-row' + (r.id === open ? ' au-sel' : ''), role: 'row', tabindex: '0', dataset: { run: r.id }, 'aria-label': runName(r) + ', ' + (STATUS[r.status] || [r.status])[0] },
-      h('div', { class: 'au-cell au-c-st' }, chip(r.status)),
-      nameKey('au-cell au-c-name au-name', runName(r), r.id),
-      h('div', { class: 'au-cell au-c-kind au-ell', title: r.label || r.trigger_kind || '' }, r.label || r.trigger_kind || ''),
-      h('div', { class: 'au-cell au-c-start', title: absTime(r.started) }, relTime(r.started, now)),
-      h('div', { class: 'au-cell au-c-dur' }, dur == null ? '—' : duration(dur)),
-      h('div', { class: 'au-cell au-c-by au-ell', title: r.by || '' }, r.by || ''));
-    rowKeys(row, function() { go('#runs/' + r.id); });
-    add(table, row);
-  });
-  add(view, table);
-  if (RUNS.next) add(view, h('div', { class: 'au-more-row' }, btn('Load more', 'au-outline', function() {
-    var b = this; b.disabled = true;
-    loadRuns(true, function(e) { if (e) { b.disabled = false; toast(e); return; } renderRuns(); });
-  })));
+  fillRuns();
 }
 
 // ---------------------------------------------------------------- run detail
 
-// ≥ 1024: a side panel from the right, like the Peers panel; below that a
-// full view under the tabs, with ←.
+// A run opens in the kit's 420 px drawer below the header (DESIGN.md §X.12,
+// Alex's answer 5 A): non-modal, so the list beside it still works, and a
+// sheet on phones. The run you opened is marked in the list.
 var PANEL = null;
+function markRuns() { ROOT.querySelectorAll('.au-rlist .au-row').forEach(function(r) { r.classList.toggle('au-sel', !!PANEL && r.dataset.run === PANEL.id); }); }
 function openRun(id, fromRoute) {
   if (!fromRoute && STATE.route.tab === 'runs') { go('#runs/' + id); return; }
   closeRunPanel(true);
-  var scrim = h('div', { class: 'au-scrim', on: { click: function() { closeRunPanel(); } } });
-  var side = h('aside', { class: 'au-side', role: 'dialog', 'aria-modal': 'false', 'aria-label': 'Run' });
-  var nav = ROOT.querySelector('.navbar');
-  ROOT.style.setProperty('--au-top', nav.getBoundingClientRect().bottom + 'px');
-  ROOT.appendChild(scrim); ROOT.appendChild(side);
-  PANEL = { id: id, side: side, scrim: scrim, open: {}, run: null, opener: document.activeElement, tails: {} };
-  add(side, h('div', { class: 'au-rd-body' }, h('p', { class: 'au-desc' }, 'Loading…')));
-  ROOT.querySelectorAll('.au-rlist .au-row').forEach(function(r) { r.classList.toggle('au-sel', r.dataset.run === id); });
+  var side = h('div', { class: 'au-rd' }, h('div', { class: 'au-rd-body' }));
+  var p = PANEL = { id: id, side: side, open: {}, run: null, opener: document.activeElement, tails: {} };
+  var d = UI.drawer({ title: 'Run', body: side, from: p.opener, onClose: function() {
+    if (PANEL !== p) return;   // closed on purpose, or another run took its place
+    PANEL = null;
+    markRuns();
+    if (STATE.route.tab === 'runs' && STATE.route.run) go('#runs');
+  } });
+  if (!d) { PANEL = null; return; }
+  p.drawer = d;
+  p.title = d.el.querySelector('h2');
+  d.el.classList.add('au-rdwrap');
+  d.el.setAttribute('aria-label', 'Run');
+  UI.loading(side.firstChild, 'Loading the run…');
+  markRuns();
   fetchRun(true);
 }
 function closeRunPanel(quiet) {
   if (!PANEL) return;
   var p = PANEL; PANEL = null;
-  p.side.remove(); p.scrim.remove();
-  ROOT.querySelectorAll('.au-rlist .au-row.au-sel').forEach(function(r) { r.classList.remove('au-sel'); });
+  if (p.drawer) p.drawer.close();
+  markRuns();
   if (quiet) return;
   if (STATE.route.tab === 'runs' && STATE.route.run) { ignoreHash = false; go('#runs'); }
-  if (p.opener && document.contains(p.opener)) p.opener.focus();
 }
 function fetchRun(first) {
   if (!PANEL) return;
@@ -1958,36 +2150,43 @@ function fetchRun(first) {
   call('runs', 'get', { run: id }, function(r) {
     if (!PANEL || PANEL.id !== id) return;
     var e = fail(r);
-    if (e) { clear(PANEL.side); add(PANEL.side, runHead(null), h('div', { class: 'au-rd-body' }, h('p', { class: 'au-err', role: 'alert' }, e))); return; }
+    if (e) {
+      clear(PANEL.side);
+      var box = h('div', { class: 'au-rd-body' });
+      add(PANEL.side, box);
+      UI.state(box, { kind: 'error', text: 'Couldn’t load this run.', help: 'It may have been deleted, or something went wrong on this device.',
+        retry: function() { fetchRun(first); }, details: [{ title: 'Command', value: 'automations.runs.get' }, { title: 'Answer', value: e }, { title: 'Run ID', value: id }] });
+      return;
+    }
     var run = r.data;
     if (first) (run.steps || []).forEach(function(s) { if (s.status === 'failed' || s.status === 'running') PANEL.open[s.id] = true; });
     PANEL.run = run;
     renderRun();
   });
 }
-function narrow() { return window.innerWidth < 1024; }
 function runHead(run) {
   var acts = h('div', { class: 'au-rd-acts' });
-  if (run && (run.status === 'running' || run.status === 'queued')) add(acts, btn('Cancel', 'au-outline', function() {
+  if (run && (run.status === 'running' || run.status === 'queued')) add(acts, btn('Cancel run', 'au-outline', function() {
     var b = this; b.disabled = true;
-    call('engine', 'cancel', { run: run.id }, function(r) { b.disabled = false; var e = fail(r); if (e) toast(e); else toast('Cancelling after the current step.'); fetchRun(); });
+    call('engine', 'cancel', { run: run.id }, function(r) { b.disabled = false; var e = fail(r); if (e) toast(e); else toast('Canceling after the current step.'); fetchRun(); });
   }, 'stop'));
   else if (run) add(acts, btn('Retry', 'au-outline', function() {
     var b = this; b.disabled = true;
     call('runs', 'retry', { run: run.id }, function(r) {
       b.disabled = false;
       var e = fail(r); if (e) { toast(e); return; }
-      toast('Retrying ' + (run.name || 'the run') + '.');
+      toast((run.name || 'The run') + ' started again.');
       if (r.data && r.data.id) openRun(r.data.id, STATE.route.tab !== 'runs' ? true : false);
     });
   }, 'refresh'));
   var tk = run ? labelText(run) : '';
+  var who = run ? (run.by_me ? 'you' : run.by_name || '') : '';
   return h('div', { class: 'au-rd-head' },
-    narrow() ? iconBtn('back', 'Back', function() { closeRunPanel(); }, 'au-close au-back')
-      : h('button', { type: 'button', class: 'au-btn au-iconbtn au-close', 'aria-label': 'Close', title: 'Close', on: { click: function() { closeRunPanel(); } } }, ic('close')),
     h('div', { class: 'au-rd-title' },
-      h('div', { class: 'au-rd-name', title: run ? run.name : '' }, run ? (run.name || 'Run') : 'Run'),
-      run ? h('div', { class: 'au-rd-sub' }, tk + (run.by ? ' · by ' + run.by : ''), key(run.id)) : null),
+      run ? h('div', { class: 'au-rd-sub' }, tk + (who ? ' · by ' + who : ''),
+        info({ name: 'This run', text: 'How it started and who started it.', details: [{ title: 'Run ID', value: run.id }]
+          .concat(run.by ? [{ title: 'Started by (login)', value: run.by }] : []).concat(run.label ? [{ title: 'Label', value: run.label }] : []) }),
+        key(run.id)) : null),
     acts);
 }
 // How a run started (AUT-1 D4), from runs.get's label: "Run",
@@ -2009,12 +2208,14 @@ function triggerText(t, run) {
 }
 function renderRun() {
   var p = PANEL, run = p.run;
-  var keepScroll = p.side.scrollTop;
+  var scroller = p.drawer.body;
+  var keepScroll = scroller.scrollTop;
   // live updates redraw the panel: keep the keyboard focus where it was
   var a = document.activeElement, refocus = null;
-  if (a && p.side.contains(a)) refocus = a.getAttribute('aria-label') ? '[aria-label="' + CSS.escape(a.getAttribute('aria-label')) + '"]' : a.classList.contains('au-close') ? '.au-close' : null;
-  else if (!p.focused) refocus = '.au-close';
+  if (a && p.side.contains(a) && a.getAttribute('aria-label')) refocus = '[aria-label="' + CSS.escape(a.getAttribute('aria-label')) + '"]';
   clear(p.side);
+  if (p.title) p.title.textContent = run.name || 'Run';
+  p.drawer.el.setAttribute('aria-label', 'Run of ' + (run.name || 'an automation'));
   var now = Date.now();
   var failed = (run.steps || []).filter(function(s) { return s.status === 'failed'; })[0];
   var facts = h('dl', { class: 'au-facts' },
@@ -2027,10 +2228,9 @@ function renderRun() {
     run.error ? [h('dt', null, 'Error'), h('dd', { class: 'au-errline' }, run.error, failed ? key('steps.' + failed.id + '.error') : null)] : null);
   var tl = h('ol', { class: 'au-tl' });
   (run.steps || []).forEach(function(s, i) { add(tl, timelineItem(s, i)); });
-  add(p.side, runHead(run), h('div', { class: 'au-rd-body' }, facts, h('div', { class: 'au-sec-lbl' }, 'Steps'), tl));
-  p.side.setAttribute('aria-label', 'Run of ' + (run.name || 'an automation'));
-  p.side.scrollTop = keepScroll;
-  if (refocus) { var f = p.side.querySelector(refocus); if (f) { f.focus({ preventScroll: true }); p.focused = true; } }
+  add(p.side, runHead(run), h('div', { class: 'au-rd-body' }, facts, h('div', { class: 'au-sec-lbl nb-mlabel' }, 'Steps'), tl));
+  scroller.scrollTop = keepScroll;
+  if (refocus) { var f = p.side.querySelector(refocus); if (f) f.focus({ preventScroll: true }); }
 }
 var TLICON = { ok: 'check', failed: 'close', skipped: null, cancelled: 'stop', pending: null, running: null };
 function timelineItem(s, i) {
@@ -2054,7 +2254,7 @@ function timelineItem(s, i) {
     if (s.input != null) add(x, codeBlock('Input', s.input, null));
     if (PANEL.tails[s.id] && s.status === 'running') add(x, codeBlock('Live output', PANEL.tails[s.id], null, true));
     if (s.output != null) add(x, codeBlock('Output', s.output, 'steps.' + s.id + '.output'));
-    if (s.kind === 'script' && s.status !== 'pending') add(x, btn('Full log', 'au-outline au-btn-sm au-loglink', function() { logDialog(PANEL.run, s); }, 'file'));
+    if (s.kind === 'script' && s.status !== 'pending') add(x, logBlock(s));
     add(li, x);
   }
   return li;
@@ -2068,7 +2268,7 @@ function codeBlock(label, value, k, live) {
     h('div', { class: 'au-blk-h' }, h('span', { class: 'au-lbl' }, label, k ? key(k) : null),
       live ? null : btn('Copy', 'au-btn-sm', function() { copyText(text); }, 'copy')),
     pre,
-    text.length > SHOW_MAX ? h('div', { class: 'au-hint au-show' }, 'Showing the first ' + Math.round(SHOW_MAX / 1000) + ' KB of ' + Math.round(text.length / 1000) + ' KB; Copy takes all of it.') : null);
+    text.length > SHOW_MAX ? h('p', { class: 'nb-help au-show' }, 'Showing the first ' + Math.round(SHOW_MAX / 1000) + ' KB of ' + Math.round(text.length / 1000) + ' KB; Copy takes all of it.') : null);
 }
 function copyText(text) {
   var done = function() { toast('Copied.'); };
@@ -2076,30 +2276,38 @@ function copyText(text) {
   else { fallbackCopy(text); done(); }
 }
 
-// The full log of a script step (runs.log), paged.
-function logDialog(run, s) {
-  var pre = h('pre', { class: 'au-code au-logpre', tabindex: '0' });
-  var more = btn('Load more', 'au-outline', function() { page(); });
-  var state = { offset: 0 };
-  var d = openDialog({ title: 'Full log', sub: (run.name || 'Run') + ' · ' + (s.name || s.id), cls: 'au-dlg-wide', noDetails: true,
-    body: h('div', { class: 'au-dlg-sec' }, pre),
-    buttons: [{ label: 'Copy', cls: 'au-outline', run: function() { copyText(pre.textContent); } }, { label: 'Close', cls: 'au-primary', cancel: true, run: function() {} }] });
-  d.buttons.insertBefore(more, d.buttons.firstChild);
-  function page() {
-    more.disabled = true;
-    call('runs', 'log', { run: run.id, step: s.id, offset: state.offset, limit: 262144 }, function(r) {
-      more.disabled = false;
-      var e = fail(r);
-      if (e) { d.setError(e); return; }
+// The full log of a script step (runs.log), paged, in the run's drawer
+// (only one drawer is open at a time, DESIGN.md §X.12). Long lines wrap.
+function logBlock(s) {
+  var L = PANEL.logs && PANEL.logs[s.id];
+  if (!L) return btn('Full log', 'au-outline au-loglink', function() { PANEL.logs = PANEL.logs || {}; PANEL.logs[s.id] = { text: '', offset: 0 }; logPage(s); }, 'file');
+  var box = h('div', { class: 'au-blk au-logblk' },
+    h('div', { class: 'au-blk-h' }, h('span', { class: 'nb-label' }, 'Full log'),
+      L.size != null ? h('span', { class: 'au-dim au-small' }, Math.round(L.offset / 1024) + ' of ' + Math.round(L.size / 1024) + ' KB') : null,
+      btn('Copy', 'au-outline', function() { copyText(L.text); }, 'copy')),
+    h('pre', { class: 'au-code au-logpre', tabindex: '0', 'aria-label': 'Full log of ' + (s.name || s.id) }, L.text || (L.loading ? '' : 'The log is empty.')),
+    L.err ? h('p', { class: 'nb-help nb-err', role: 'alert' }, L.err) : null,
+    L.eof ? null : btn(L.loading ? 'Loading…' : 'Load more', 'au-outline', function() { logPage(s); }));
+  return box;
+}
+function logPage(s) {
+  var p = PANEL, L = p && p.logs && p.logs[s.id];
+  if (!L || L.loading) return;
+  L.loading = true; L.err = null;
+  renderRun();
+  call('runs', 'log', { run: p.run.id, step: s.id, offset: L.offset, limit: 262144 }, function(r) {
+    L.loading = false;
+    var e = fail(r);
+    if (e) L.err = e;
+    else {
       var dd = r.data || {};
-      pre.textContent += dd.text || '';
-      state.offset = dd.next_offset || state.offset;
-      more.hidden = !!dd.eof;
-      d.setStatus(dd.size != null ? Math.round(state.offset / 1024) + ' of ' + Math.round(dd.size / 1024) + ' KB' : '');
-      if (!pre.textContent) pre.textContent = 'The log is empty.';
-    });
-  }
-  page();
+      L.text += dd.text || '';
+      L.offset = dd.next_offset || L.offset;
+      L.eof = !!dd.eof;
+      L.size = dd.size;
+    }
+    if (PANEL === p) renderRun();
+  });
 }
 
 // ---------------------------------------------------------------- live updates
@@ -2132,40 +2340,213 @@ setInterval(function() {
 
 // ---------------------------------------------------------------- Run
 
-// Saves first (problems stop it), asks for an example message for event
-// and webhook triggers, then runs (for real) and opens the run.
-function runFromEditor() {
+// Run (AUT-1): every button that runs says Run, and the steps run for real.
+// Only the start can be pretend: webhook and event automations ask for an
+// example first, in a drawer (R4). Before steps that do real things run, a
+// heads-up lists them (R3). From the editor, the changes are saved first.
+function saveThen(f) {
   if (!EDIT) return;
-  if (EDIT.dirty() || !EDIT.routeId) { saveAutomation(false, function(ok) { if (ok) runFromEditor(); else toast('Fix the problems, then run it again.'); }); return; }
-  var id = EDIT.routeId, kind = (EDIT.rec.trigger || {}).kind;
-  if (!needsExample(kind)) { startWatched(id, null); return; }
-  lastTrigger(id, kind, function(example) { exampleDialog(kind, example, EDIT ? EDIT.rec.name || 'Untitled automation' : '', 'Your changes are saved first.', function(v) { startWatched(id, v); }); });
+  if (EDIT.dirty() || !EDIT.routeId) {
+    saveAutomation(false, function(ok) { if (ok) f(EDIT.routeId); else toast('Fix the problems, then run it again.'); });
+    return;
+  }
+  f(EDIT.routeId);
 }
+function runFromEditor(anchor) {
+  if (!EDIT) return;
+  var rec = EDIT.rec, kind = (rec.trigger || {}).kind;
+  if (!needsExample(kind)) {
+    headsUp(anchor, rec, null, function() { saveThen(function(id) { startWatched(id, null); }); }, { footer: 'Your changes are saved first.' });
+    return;
+  }
+  var open = function(example, from) {
+    exampleDrawer({ kind: kind, example: example, from: from, name: rec.name || 'Untitled automation', rec: rec, anchor: anchor,
+      status: 'Your changes are saved first.', onRun: function(v) { saveThen(function(id) { startWatched(id, v); }); } });
+  };
+  if (EDIT.routeId) lastTrigger(EDIT.routeId, kind, open); else open(blankExample(kind), null);
+}
+function blankExample(kind) { return kind === 'webhook' ? { method: 'POST', body: {}, query: {}, headers: {} } : {}; }
+// The example from the last real run with this trigger: cb(example, {id, started}).
 function lastTrigger(id, kind, cb) {
   call('runs', 'list', { automation: id, status: null, limit: 25, before: null }, function(r) {
-    var hit = !fail(r) && (r.data || []).filter(function(x) { return x.trigger_kind === kind; })[0];
-    if (!hit) { cb(kind === 'webhook' ? { method: 'POST', body: {}, query: {} } : {}); return; }
+    var hit = !fail(r) && (r.data || []).filter(function(x) { return x.trigger_kind === kind && !x.by_button; })[0];
+    if (!hit) hit = !fail(r) && (r.data || []).filter(function(x) { return x.trigger_kind === kind; })[0];
+    if (!hit) { cb(blankExample(kind), null); return; }
     call('runs', 'get', { run: hit.id }, function(g) {
-      if (fail(g)) { cb({}); return; }
+      if (fail(g)) { cb(blankExample(kind), null); return; }
       var t = g.data.trigger || {};
-      cb(kind === 'webhook' ? { method: t.method || 'POST', body: t.body == null ? {} : t.body, query: t.query || {}, headers: t.headers || {} } : (t.data || {}));
+      cb(kind === 'webhook' ? { method: t.method || 'POST', body: t.body == null ? {} : t.body, query: t.query || {}, headers: t.headers || {} } : (t.data || {}),
+        { id: hit.id, started: hit.started });
     });
   });
 }
-function exampleDialog(kind, example, name, status, onRun) {
-  var err = h('div', { class: 'au-err', hidden: true });
-  var ta = codeArea(JSON.stringify(example, null, 2), 'au-sample', function() { err.hidden = true; ta.classList.remove('au-bad'); }, { rows: 8 });
-  var d = openDialog({ title: 'Run with an example', sub: name,
-    body: h('div', { class: 'au-dlg-sec' }, field(kind === 'webhook' ? 'Example message' : 'Example event', kind === 'webhook' ? 'method · body · query · headers' : 'trigger.data', ta, 'au-sample',
-      kind === 'webhook' ? 'What a caller would send: method, body, query and headers. The steps read them as {{trigger.body}} and so on. The steps run for real.' : 'The data the event would carry; the steps read it as {{trigger.data…}}. The steps run for real.'), err),
-    status: status,
+
+// ---- R3, the heads-up (D5)
+
+// The steps that can change something or reach someone, wherever they run.
+// Not listed: GET and HEAD requests, the built-in checks (a site is up, disk
+// space, a machine is online) and Only if steps. Command, script and MCP
+// steps are always listed: nothing tells what's inside them.
+var CHECKS = { check_site: 'only checks a site', disks: 'only reads disk space', peer_online: 'only checks a machine' };
+function realOf(s) {
+  var p = s.params || {}, where = peerName(s.peer);
+  if (s.kind === 'condition') return { why: 'only decides' };
+  if (s.kind === 'http') {
+    var m = String(p.method || 'GET').toUpperCase();
+    if (m === 'GET' || m === 'HEAD') return { why: 'only fetches' };
+    return { real: 'Sends ' + m + ' to ' + (hostOf(p.url || '') || 'a web address') };
+  }
+  if (s.kind === 'command') {
+    if (p.lib === 'automations' && p.ctl === 'actions' && CHECKS[p.cmd]) return { why: CHECKS[p.cmd] };
+    return { real: 'Runs ' + (p.cmd ? p.lib + '.' + p.ctl + '.' + p.cmd : 'a command') + ' on ' + where };
+  }
+  if (s.kind === 'script') return { real: 'Runs a script on ' + where };
+  if (s.kind === 'mcp') return { real: 'Uses ' + (p.tool || 'a tool') + ' from ' + serverName(p.server) };
+  return { real: (KIND[s.kind] && KIND[s.kind].label) || s.kind };
+}
+function realLines(steps, upTo) {
+  var out = { real: [], skipped: [] };
+  var end = upTo ? steps.map(function(x) { return x.id; }).indexOf(upTo) : steps.length - 1;
+  steps.slice(0, end < 0 ? steps.length : end + 1).forEach(function(s, i) {
+    var r = realOf(s);
+    if (r.real) out.real.push({ n: i + 1, s: s, text: r.real });
+    else out.skipped.push('step ' + (i + 1) + ' (' + r.why + ')');
+  });
+  return out;
+}
+function realList(lines, changed) {
+  return h('ul', { class: 'au-real' }, lines.map(function(l) {
+    return h('li', null, h('span', { class: 'au-sn' }, String(l.n)),
+      h('span', null, h('b', null, l.s.name || (KIND[l.s.kind] && KIND[l.s.kind].label) || l.s.id), ': ', l.text,
+        changed && changed.indexOf(l.s.id) !== -1 ? h('span', { class: 'nb-pill au-changed' }, 'changed') : null));
+  }));
+}
+// "Don't ask again" is per automation, kept per browser as the listed steps'
+// fingerprints; a listed step that changes asks again, marked "changed".
+var ASK_KEY = 'au.ask.';
+function stepPrint(s) { return JSON.stringify([s.id, s.kind, s.peer || null, s.params || {}]); }
+function askRead(id) { try { return id ? JSON.parse(window.localStorage.getItem(ASK_KEY + id) || 'null') : null; } catch (e) { return null; } }
+function askWrite(id, steps) {
+  if (!id) return;
+  var m = askRead(id) || {};
+  steps.forEach(function(s) { m[s.id] = stepPrint(s); });
+  try { window.localStorage.setItem(ASK_KEY + id, JSON.stringify(m)); } catch (e) {}
+}
+// headsUp(button, record, upTo, run, {title, footer, from}): asks before
+// listed steps run; runs at once when there are none, or when "Don't ask
+// again" holds for all of them.
+function headsUp(anchor, rec, upTo, onGo, o) {
+  o = o || {};
+  if (!rec) { onGo(); return; }
+  var lines = realLines(rec.steps || [], upTo);
+  if (!lines.real.length) { onGo(); return; }
+  var id = rec.id || (EDIT && EDIT.rec === rec ? EDIT.routeId : null);
+  var stored = askRead(id);
+  var changed = stored ? lines.real.filter(function(l) { return stored[l.s.id] !== stepPrint(l.s); }).map(function(l) { return l.s.id; }) : [];
+  if (stored && !changed.length) { onGo(); return; }
+  var ck = UI.check({ label: 'Don’t ask again for this automation' });
+  var n = lines.real.length;
+  var lead = h('p', { class: 'nb-help au-hu-lead' }, n === 1 ? 'This step does something real:' : 'These steps do real things:',
+    info({ name: 'The heads-up', text: ['It lists the steps that can change something or reach someone. Steps that only look or fetch aren’t listed.']
+      .concat(lines.skipped.length ? ['Not listed: ' + lines.skipped.join(', ') + '.'] : []) }));
+  var firstChanged = changed.length ? lines.real.filter(function(l) { return l.s.id === changed[0]; })[0] : null;
+  var body = h('div', { class: 'au-hu' },
+    firstChanged ? h('p', { class: 'au-warn' }, h('span', { 'aria-hidden': 'true' }, '⚠ '), 'Step ' + firstChanged.n + ' changed since you checked “Don’t ask again”.') : null,
+    lead, realList(lines.real, changed), o.from || null, id ? ck : null, h('p', { class: 'au-saved' }, o.footer || ''));
+  var hp = UI.pop(anchor, { title: o.title || 'Before it runs', body: body, foot: [{ label: 'Cancel', kind: 'secondary' },
+    { label: 'Run', kind: 'main', onClick: function(close) {
+      if (ck.input.checked) askWrite(id, lines.real.map(function(l) { return l.s; }));
+      close();
+      onGo();
+    } }] });
+  if (hp) hp.el.classList.add('au-hupop');
+}
+
+// ---- R4, the example (D2): a drawer, since it lists the real steps too
+
+// exampleDrawer({kind, example, from, name, rec, upTo, status, onRun}). The
+// example shows as fields (its top-level values) or as JSON (Alex's answer
+// Q1: a Fields · JSON switch in the drawer). "Then, for real" lists the steps
+// that do real things.
+function exampleDrawer(o) {
+  var hook = o.kind === 'webhook';
+  var ex = deep(o.example) || {};
+  if (hook && (!ex.body || typeof ex.body !== 'object' || Array.isArray(ex.body))) ex.body = ex.body == null ? {} : ex.body;
+  var mode = 'fields';
+  var holder = h('div', { class: 'au-ex-in' });
+  var err = h('p', { class: 'au-err nb-help nb-err', role: 'alert', hidden: true });
+  var ta = null;
+  function target() { return hook ? ex.body : ex; }
+  function scalar(v) { return v == null || typeof v !== 'object'; }
+  function asType(old, text) {
+    if (typeof old === 'number' && text.trim() !== '' && !isNaN(+text)) return +text;
+    if (typeof old === 'boolean' && (text === 'true' || text === 'false')) return text === 'true';
+    if (old === null && text === '') return null;
+    return text;
+  }
+  function draw() {
+    clear(holder);
+    err.hidden = true;
+    var fromLine = o.from ? 'Filled in from the last real one, ' + relTime(o.from.started).replace(/^Yesterday/, 'yesterday') + '.' : 'There’s no real one yet. Fill it in.';
+    if (mode === 'json') {
+      ta = codeArea(JSON.stringify(ex, null, 2), 'au-sample', function() { err.hidden = true; ta.classList.remove('au-bad'); }, { rows: 9 });
+      ta.setAttribute('aria-label', (hook ? 'Example message' : 'Example event') + ' as JSON');
+      add(holder, h('div', { class: 'nb-field' }, ta, h('p', { class: 'nb-help' }, fromLine)));
+      return;
+    }
+    ta = null;
+    var t = target();
+    var keys = t && typeof t === 'object' && !Array.isArray(t) ? Object.keys(t) : [];
+    var flat = keys.filter(function(k) { return scalar(t[k]); });
+    if (!flat.length) add(holder, h('p', { class: 'nb-help' }, keys.length ? 'Its values are lists or objects. Change them in JSON.' : hook ? 'The message has no fields yet. Add them in JSON.' : 'The event has no fields yet. Add them in JSON.'));
+    flat.forEach(function(k, i) {
+      var fid = 'au-exf-' + i;
+      var inp = h('input', { class: 'au-in', id: fid, value: t[k] == null ? '' : String(t[k]), on: { input: function() { t[k] = asType(t[k], inp.value); } } });
+      add(holder, h('div', { class: 'nb-field' }, h('label', { class: 'nb-label au-mono', for: fid }, k), inp));
+    });
+    if (flat.length && flat.length < keys.length) add(holder, h('p', { class: 'nb-help' }, 'Values that are lists or objects are in JSON.'));
+    add(holder, h('p', { class: 'nb-help' }, fromLine));
+  }
+  function readJSON() {
+    var v;
+    try { v = JSON.parse(ta.value || '{}'); } catch (x) { err.textContent = 'That isn’t valid JSON: ' + x.message; err.hidden = false; ta.classList.add('au-bad'); ta.focus(); return null; }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) { err.textContent = 'Give a JSON object, in { }.'; err.hidden = false; ta.classList.add('au-bad'); ta.focus(); return null; }
+    return v;
+  }
+  var segEl = h('div', { class: 'au-seg au-seg-sm au-exseg', role: 'radiogroup', 'aria-label': 'Show the example as' });
+  [['fields', 'Fields'], ['json', 'JSON']].forEach(function(m) {
+    add(segEl, h('button', { type: 'button', role: 'radio', 'aria-checked': m[0] === mode ? 'true' : 'false', tabindex: m[0] === mode ? '0' : '-1', dataset: { m: m[0] }, on: { click: function() {
+      if (m[0] === mode) return;
+      if (mode === 'json') { var v = readJSON(); if (!v) return; ex = v; if (hook && (ex.body == null || typeof ex.body !== 'object')) ex.body = ex.body == null ? {} : ex.body; }
+      mode = m[0];
+      segEl.querySelectorAll('button').forEach(function(b) { var on = b.dataset.m === mode; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
+      draw();
+    } } }, m[1]));
+  });
+  segEl.addEventListener('keydown', function(e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    var other = segEl.querySelector('[aria-checked="false"]');
+    if (other) { other.click(); var on = segEl.querySelector('[aria-checked="true"]'); if (on) on.focus(); }
+  });
+  var lines = realLines((o.rec && o.rec.steps) || [], o.upTo || null);
+  var exInfo = info({ name: hook ? 'Example message' : 'Example event',
+    text: hook ? 'Pretend this call came in. Only the start is an example: the steps run for real.' : 'Pretend this event happened. Only the start is an example: the steps run for real.',
+    details: [{ title: 'The steps read it as', value: hook ? '{{trigger.body}} · {{trigger.query}} · {{trigger.headers}} · {{trigger.method}}' : '{{trigger.data}}' }]
+      .concat(o.from ? [{ title: 'Filled in from run', value: o.from.id }] : []) });
+  var body = h('div', { class: 'au-ex' },
+    h('p', { class: 'au-ex-intro' }, hook ? 'This automation starts when another program calls its web address. Pretend this came in:' : 'This automation starts on an event. Pretend this one happened:'),
+    h('div', { class: 'au-exhead' }, h('span', { class: 'nb-mlabel' }, hook ? 'Example message' : 'Example event'), exInfo, segEl),
+    holder, err,
+    lines.real.length ? h('div', { class: 'au-ex-real' }, h('div', { class: 'nb-mlabel' }, 'Then, for real'), realList(lines.real)) : null);
+  draw();
+  openDialog({ title: 'Run with an example', sub: o.name, body: body, status: o.status, from: o.anchor || null,
     buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
       { label: 'Run', cls: 'au-primary', run: function(dd) {
-        var v;
-        try { v = JSON.parse(ta.value || '{}'); } catch (x) { err.textContent = 'Not valid JSON: ' + x.message; err.hidden = false; ta.classList.add('au-bad'); ta.focus(); return; }
-        if (!v || typeof v !== 'object' || Array.isArray(v)) { err.textContent = 'Give a JSON object, in { }.'; err.hidden = false; return; }
+        var v = mode === 'json' ? readJSON() : ex;
+        if (!v) return;
         dd.close();
-        onRun(v);
+        o.onRun(v);
       } }] });
 }
 function startWatched(id, example) {
@@ -2211,11 +2592,13 @@ function renderCredentials() {
   var entries = (v.entries || []).slice().sort(function(a, b) { return a.name < b.name ? -1 : 1; });
   var store = { keychain: 'OS keychain', file: 'Key file', none: 'No key yet' }[v.key_store] || v.key_store || '';
   add(view, sectionHead('Credentials', entries.length,
-    h('span', null, 'Secrets used by steps as ', h('code', null, '{{secret:name}}'), '. Values are encrypted on this machine and never shown again.'),
-    btn('Add credential', 'au-primary', function() { credDialog(null); }, 'add'),
-    store ? h('span', { class: 'au-chip', title: v.key_store_note || '', tabindex: '0', 'aria-label': 'Key store: ' + store + (v.key_store_note ? '. ' + v.key_store_note : '') }, ic('lock'), store) : null));
+    h('span', null, 'Secrets used by steps as ', h('code', null, '{{secret:name}}'), '. Values are encrypted on this machine and never shown again.'), null,
+    store ? h('span', { class: 'nb-pill au-store', title: v.key_store_note || '', tabindex: v.key_store_note ? '0' : null, 'aria-label': 'Key store: ' + store + (v.key_store_note ? '. ' + v.key_store_note : '') }, ic('lock'), store) : null));
   if (!entries.length) {
-    add(view, h('div', { class: 'au-table au-clist' }, h('div', { class: 'au-emptyrow' }, 'No credentials yet. Add one, then use it in a step as {{secret:name}}.')));
+    var es = h('div', { class: 'au-listbody' });
+    add(view, es);
+    UI.state(es, { kind: 'empty', text: 'No credentials yet.', help: 'Add one, then use it in a step as {{secret:name}}.',
+      action: { label: 'Add credential', onClick: function() { credDialog(null, null, this); } } });
     return;
   }
   var table = h('div', { class: 'au-table au-clist', role: 'table', 'aria-label': 'Credentials' },
@@ -2230,13 +2613,13 @@ function renderCredentials() {
     var more = iconBtn('more', 'More: ' + c.name, function(e) {
       e.stopPropagation();
       openMenu(more, [
-        { label: 'Replace value', icon: 'key', run: function() { credDialog(c); } },
-        '-',
-        { label: 'Delete…', icon: 'delete', danger: true, run: function() { deleteCred(c); } }
+        { label: 'Replace value', run: function() { credDialog(c, null, more); } },
+        { label: 'Delete credential…', danger: true, run: function() { deleteCred(c, row, more); } }
       ]);
     }, 'au-more');
     more.setAttribute('aria-haspopup', 'menu');
-    add(table, h('div', { class: 'au-row au-row-static', role: 'row' },
+    var row;
+    add(table, row = h('div', { class: 'au-row au-row-static', role: 'row' },
       h('div', { class: 'au-cell au-c-n au-ell', title: c.name }, c.name),
       h('div', { class: 'au-cell au-c-kind' }, kindLabel(c.kind)),
       c.note ? h('div', { class: 'au-cell au-c-note au-dim au-ell', title: c.note }, c.note) : h('div', { class: 'au-cell au-c-note au-none' }, '—'),
@@ -2273,10 +2656,10 @@ function usedPopover(cell, chip, used) {
 
 var NAME_RE = /^[a-z0-9_]{1,48}$/; // the vault's rule (vault::core::valid_name)
 // Add a credential, or replace one's value (the name stays).
-function credDialog(c, after) {
+function credDialog(c, after, anchor, inline) {
   var replacing = !!c;
   var nameIn = h('input', { class: 'au-in au-mono', id: 'au-cr-name', value: c ? c.name : '', maxlength: '48', autocomplete: 'off', spellcheck: 'false', disabled: replacing });
-  var nameHint = h('div', { class: 'au-hint' }, 'Steps use it as ', h('code', null, '{{secret:' + (c ? c.name : 'name') + '}}'), '. Lowercase letters, digits and _, up to 48.');
+  var nameHint = h('p', { class: 'nb-help au-rule' }, 'Lowercase letters, digits and _, up to 48. Steps use it as ', h('code', null, '{{secret:' + (c ? c.name : 'name') + '}}'), '.');
   nameIn.addEventListener('input', function() { nameHint.querySelector('code').textContent = '{{secret:' + (nameIn.value || 'name') + '}}'; });
   var kindSel = h('select', { class: 'au-in', id: 'au-cr-kind' }, CRED_KINDS.map(function(k) { return h('option', { value: k[0], selected: (c ? c.kind : 'token') === k[0] }, k[1]); }));
   var val = h('input', { class: 'au-in', id: 'au-cr-val', type: 'password', autocomplete: 'new-password', spellcheck: 'false' });
@@ -2288,18 +2671,13 @@ function credDialog(c, after) {
   } } }, ic('eye'));
   var note = h('input', { class: 'au-in', id: 'au-cr-note', value: c ? (c.note || '') : '' });
   var nameErr = h('div', { class: 'au-err', hidden: true }), valErr = h('div', { class: 'au-err', hidden: true });
-  var d = openDialog({ title: replacing ? 'Replace value' : 'Add credential', sub: replacing ? c.name : 'Encrypted on this machine',
-    focus: replacing ? '#au-cr-val' : '#au-cr-name',
-    body: h('section', { class: 'au-dlg-sec' },
+  var form = h('section', { class: 'au-dlg-sec' },
       h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-name' }, 'Name', key('name')), nameIn, nameErr, nameHint),
       h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-kind' }, 'Kind', key('kind')), kindSel),
       h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-val' }, replacing ? 'New value' : 'Value', key('value')), h('div', { class: 'au-pw' }, val, eye), valErr,
-        h('div', { class: 'au-hint' }, 'Shown only while you type. Once saved, nobody can read it back; Replace value sets a new one.')),
-      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-note' }, 'Note', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('note')), note)),
-    status: replacing ? 'Steps using it get the new value' : 'Not saved yet',
-    onClose: function() { val.value = ''; },
-    buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
-      { label: 'Save', cls: 'au-primary', run: function(dd, b) {
+        h('p', { class: 'nb-help au-rule' }, 'Shown only while you type. Once saved, nobody can read it back; Replace value sets a new one.')),
+      h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-cr-note' }, 'Note (optional)', key('note')), note));
+  var save = function(dd, b) {
         var name = nameIn.value.trim();
         nameErr.hidden = valErr.hidden = true; nameIn.classList.remove('au-bad'); val.classList.remove('au-bad'); dd.setError('');
         if (!NAME_RE.test(name)) { nameErr.textContent = 'Use 1 to 48 lowercase letters, digits and _ (for example github_token).'; nameErr.hidden = false; nameIn.classList.add('au-bad'); nameIn.focus(); return; }
@@ -2314,36 +2692,46 @@ function credDialog(c, after) {
           if (e) { dd.setError(e); return; }
           val.value = '';
           dd.close();
-          toast(replacing ? 'Replaced the value of ' + name + '.' : 'Added ' + name + '.');
+          toast(replacing ? 'The value of ' + name + ' replaced.' : name + ' added.');
           reloadVault(function() { if (STATE.route.tab === 'credentials') renderCredentials(); if (after) after(name); });
         });
-      } }] });
-}
-
-// In use: the first confirm lists what uses it, a second one deletes.
-function deleteCred(c) {
-  var used = c.used_by || [];
-  function doDelete() {
-    call('vault', 'delete', { name: c.name, force: used.length > 0 }, function(r) {
-      var e = fail(r);
-      if (e) { toast(e); return; }
-      toast('Deleted ' + c.name + '.');
-      reloadVault(function() { if (STATE.route.tab === 'credentials') renderCredentials(); });
-    });
-  }
-  if (!used.length) {
-    confirmDanger({ title: 'Delete credential?', text: '<b>' + esc(c.name) + '</b> is deleted from the vault. This can’t be undone.', ok: 'Delete', cancel: 'Cancel', cb: function(y) { if (y) doDelete(); } });
+  };
+  if (inline) {
+    // inside another form's drawer (only one drawer or popover is open at a
+    // time): the same fields, in place, under what asked for them
+    var ierr = h('p', { class: 'nb-help nb-err', role: 'alert', hidden: true });
+    var box = h('div', { class: 'au-inlineform', role: 'group', 'aria-label': 'New credential' }, h('div', { class: 'nb-mlabel' }, 'New credential'), form, ierr);
+    var di = { setError: function(t) { ierr.textContent = t || ''; ierr.hidden = !t; }, close: function() { box.remove(); if (inline.back) inline.back.focus(); } };
+    var sb = btn('Save credential', 'au-primary', function() { save(di, sb); });
+    add(box, h('div', { class: 'au-dlg-btns' }, btn('Cancel', 'au-outline', function() { di.close(); }), sb));
+    inline.after.insertAdjacentElement('afterend', box);
+    nameIn.focus();
     return;
   }
-  var list = used.map(function(u) { return '<li>' + esc(u.name || u.automation || u.server) + ' <span style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">' + esc(u.automation ? 'step ' + u.step : u.field) + '</span></li>'; }).join('');
-  confirmDanger({ title: 'This credential is in use', ok: 'Continue', cancel: 'Keep it',
-    text: '<b>' + esc(c.name) + '</b> is used by:<ul style="margin:8px 0 0 18px">' + list + '</ul><div style="margin-top:8px">Those steps fail until they use another credential.</div>',
-    cb: function(y) {
-      if (!y) return;
-      setTimeout(function() {
-        confirmDanger({ title: 'Delete ' + esc(c.name) + ' anyway?', text: 'It’s deleted from the vault and can’t be brought back.', ok: 'Delete', cancel: 'Cancel', cb: function(y2) { if (y2) doDelete(); } });
-      }, 350);
-    } });
+  var d = openDialog({ title: replacing ? 'Replace value' : 'Add credential', sub: replacing ? c.name : 'Encrypted on this machine', kind: 'pop', anchor: anchor || null,
+    focus: replacing ? '#au-cr-val' : '#au-cr-name',
+    body: form,
+    status: replacing ? 'Steps using it get the new value' : 'Not saved yet',
+    onClose: function() { val.value = ''; },
+    buttons: [{ label: 'Cancel', cls: 'au-outline', cancel: true, run: function() {} },
+      { label: 'Save', cls: 'au-primary', run: save }] });
+}
+
+// Deleting a credential: the inline type-the-name confirm under its row;
+// one in use names what uses it, right there, once.
+function deleteCred(c, row, back) {
+  var used = c.used_by || [];
+  var what = used.length ? 'Used by ' + used.map(function(u) { return (u.name || u.automation || u.server) + ' (' + (u.automation ? 'step ' + u.step : u.field) + ')'; }).join(', ') +
+    '. Those stop working until they use another credential. This can’t be undone.' : c.name + ' is deleted from the vault. This can’t be undone.';
+  inlineDelete(row, { name: c.name, label: 'Delete credential', back: back, text: what, onDelete: function(done) {
+    call('vault', 'delete', { name: c.name, force: used.length > 0 }, function(r) {
+      var e = fail(r);
+      if (e) { done(e); return; }
+      done();
+      toast(c.name + ' deleted.');
+      reloadVault(function() { if (STATE.route.tab === 'credentials') renderCredentials(); });
+    });
+  } });
 }
 
 // ---------------------------------------------------------------- Connections tab (U5)
@@ -2371,10 +2759,11 @@ window.addEventListener('focus', function() { if (STATE.route.tab === 'connectio
 function renderConnections() {
   var view = clear(tabView('connections'));
   var list = STATE.servers || [];
-  add(view, sectionHead('Connections', list.length, 'MCP servers: programs or services whose tools a step can call. Their sign-in details live in Credentials.',
-    btn('Add server', 'au-primary', function() { serverDialog(null); }, 'add')));
+  add(view, sectionHead('Connections', list.length, 'MCP servers: programs or services whose tools a step can call. Their sign-in details live in Credentials.'));
   if (!list.length) {
-    add(view, h('div', { class: 'au-table au-xlist' }, h('div', { class: 'au-emptyrow' }, 'No MCP servers yet. Add one to use its tools in a step.')));
+    var es = h('div', { class: 'au-listbody' });
+    add(view, es);
+    UI.state(es, { kind: 'empty', text: 'No MCP servers yet.', help: 'Add one to use its tools in a step.', action: { label: 'Add server', onClick: function() { serverDialog(null); } } });
     return;
   }
   var table = h('div', { class: 'au-table au-xlist', role: 'table', 'aria-label': 'MCP servers' },
@@ -2385,6 +2774,7 @@ function renderConnections() {
 }
 function serverAddress(sv) { return sv.transport === 'stdio' ? [sv.command].concat(sv.args || []).join(' ') : sv.url; }
 function serverRow(sv) {
+  var row;
   var st = sv.status || {};
   var open = !!CONN.open[sv.id];
   var dot = st.connected ? 'on' : st.state === 'error' ? 'err' : 'off';
@@ -2394,18 +2784,20 @@ function serverRow(sv) {
   else if (st.state === 'error' || st.last_error) line = [h('div', { class: 'au-statusline au-bad' }, h('span', null, st.last_error || 'Could not connect.'),
     h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Reconnect')), errDetail(st.last_error_detail)];
   else line = h('div', { class: 'au-statusline' }, h('span', null, 'Not connected'), h('button', { type: 'button', class: 'au-link', on: { click: function(e) { e.stopPropagation(); reconnect(sv); } } }, 'Connect'));
+  // the status dot sits beside its words (DESIGN.md §X.14)
+  var first = Array.isArray(line) ? line[0] : line;
+  first.insertBefore(h('span', { class: 'nb-dot ' + (dot === 'on' ? 'ok' : dot === 'err' ? 'bad' : 'off'), 'aria-hidden': 'true' }), first.firstChild);
   var T = TOOLS[sv.id];
   var count = T && T.tools ? T.tools.length : st.tool_count;
   var more = iconBtn('more', 'More: ' + sv.name, function(e) {
     e.stopPropagation();
-    var items = [{ label: st.connected ? 'Reconnect' : 'Connect', icon: 'refresh', run: function() { reconnect(sv); } }];
-    if (sv.auth && sv.auth.kind === 'oauth') items.push({ label: 'Sign in', icon: 'key', run: function() { signIn(sv); } });
-    items.push({ label: 'Edit', icon: 'edit', run: function() { serverDialog(sv); } }, '-', { label: 'Remove…', icon: 'delete', danger: true, run: function() { removeServer(sv); } });
+    var items = [{ label: st.connected ? 'Reconnect' : 'Connect', run: function() { reconnect(sv); } }];
+    if (sv.auth && sv.auth.kind === 'oauth') items.push({ label: 'Sign in', run: function() { signIn(sv); } });
+    items.push({ label: 'Edit', run: function() { serverDialog(sv); } }, { label: 'Remove server…', danger: true, run: function() { removeServer(sv, row, more); } });
     openMenu(more, items);
   }, 'au-more');
   more.setAttribute('aria-haspopup', 'menu');
-  var row = h('div', { class: 'au-row' + (open ? ' au-open' : ''), role: 'row', tabindex: '0', 'aria-expanded': open ? 'true' : 'false', 'aria-label': sv.name + ', ' + (st.connected ? 'connected' : 'not connected') + '. Show its tools' },
-    h('span', { class: 'au-dot au-dot-' + dot, title: st.connected ? 'Connected' : st.needs_sign_in ? 'Needs sign-in' : st.state === 'error' ? 'Not connecting' : 'Not connected' }),
+  row = h('div', { class: 'au-row' + (open ? ' au-open' : ''), role: 'row', tabindex: '0', 'aria-expanded': open ? 'true' : 'false', 'aria-label': sv.name + ', ' + (st.connected ? 'connected' : 'not connected') + '. Show its tools' },
     h('div', { class: 'au-cell au-c-name' }, nameKey('au-name', sv.name, sv.id), line),
     h('div', { class: 'au-cell au-c-tr' }, h('span', { class: 'au-chip' }, sv.transport === 'stdio' ? 'Local program' : 'Remote')),
     h('div', { class: 'au-cell au-c-where au-ell', title: serverAddress(sv) }, serverAddress(sv)),
@@ -2470,19 +2862,18 @@ function signIn(sv) {
     toast('Finish signing in on the page that opened, then come back here.');
   });
 }
-function removeServer(sv) {
-  confirmDanger({ title: 'Remove server?', text: '<b>' + esc(sv.name) + '</b> is removed. Steps that use its tools fail until you pick another server.', ok: 'Remove', cancel: 'Cancel',
-    cb: function(y) {
-      if (!y) return;
-      call('mcp', 'remove_server', { id: sv.id }, function(r) {
-        var e = fail(r);
-        if (e) { toast(e); return; }
-        var used = r.used_by || (r.data && r.data.used_by) || [];
-        toast('Removed ' + sv.name + '.' + (used.length ? ' ' + used.length + (used.length === 1 ? ' step uses' : ' steps use') + ' it.' : ''));
-        delete TOOLS[sv.id];
-        reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
-      });
-    } });
+function removeServer(sv, row, back) {
+  inlineDelete(row, { name: sv.name, label: 'Remove server', back: back, text: sv.name + ' is removed. Steps that use its tools fail until you pick another server.', onDelete: function(done) {
+    call('mcp', 'remove_server', { id: sv.id }, function(r) {
+      var e = fail(r);
+      if (e) { done(e); return; }
+      done();
+      var used = r.used_by || (r.data && r.data.used_by) || [];
+      toast(sv.name + ' removed.' + (used.length ? ' ' + used.length + (used.length === 1 ? ' step uses' : ' steps use') + ' it.' : ''));
+      delete TOOLS[sv.id];
+      reloadServers(function() { if (STATE.route.tab === 'connections') renderConnections(); });
+    });
+  } });
 }
 
 // Add or edit a server: name, how it runs (remote URL or local program),
@@ -2493,7 +2884,7 @@ function credSelect(id, value, onchange) {
     if (this.value === '__new') {
       var s = this;
       s.value = value || '';
-      credDialog(null, function(name) { refill(name); onchange(name); });
+      if (!sel.parentNode.parentNode.querySelector('.au-inlineform')) credDialog(null, function(name) { refill(name); onchange(name); }, null, { after: sel, back: sel });
       return;
     }
     value = this.value; onchange(this.value);
@@ -2548,16 +2939,16 @@ function serverDialog(sv) {
           h('div', { class: 'au-hint' }, m.auth.kind === 'bearer' ? 'Sent as Authorization: Bearer …. The value stays in the vault.' : 'Sent in that header. The value stays in the vault.')));
       }
       if (m.auth.kind === 'oauth') add(sec,
-        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cid' }, 'Client id', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('auth.client_id')),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cid' }, 'Client id', h('span', { class: 'au-lbl-opt' }, 'optional'), key('auth.client_id')),
           h('input', { class: 'au-in au-mono', id: 'au-sv-cid', value: m.auth.client_id || '', placeholder: 'Registered automatically when empty', on: { input: function() { m.auth.client_id = this.value; } } })),
         h('div', { class: 'au-hint' }, 'After saving, use Sign in: the provider’s page opens, and the tokens go into Credentials.'));
     } else {
       add(sec, h('div', { class: 'au-dlg-sec-t' }, 'Program'),
         h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cmd' }, 'Command', key('command')),
           h('input', { class: 'au-in au-mono', id: 'au-sv-cmd', value: m.command || '', placeholder: 'npx', on: { input: function() { m.command = this.value; } } })),
-        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-args' }, 'Arguments', h('span', { class: 'au-lbl-opt au-hint' }, 'one per line'), key('args')),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-args' }, 'Arguments', h('span', { class: 'au-lbl-opt' }, 'one per line'), key('args')),
           codeArea((m.args || []).join('\n'), 'au-sv-args', function(t) { m.args = t.split('\n').map(function(x) { return x.trim(); }).filter(Boolean); }, { rows: 2 })),
-        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cwd' }, 'Working folder', h('span', { class: 'au-lbl-opt au-hint' }, 'optional'), key('cwd')),
+        h('div', { class: 'au-field' }, h('label', { class: 'au-lbl', for: 'au-sv-cwd' }, 'Working folder', h('span', { class: 'au-lbl-opt' }, 'optional'), key('cwd')),
           h('input', { class: 'au-in au-mono', id: 'au-sv-cwd', value: m.cwd || '', placeholder: 'runtime/automations/work', on: { input: function() { m.cwd = this.value; } } })),
         h('div', { class: 'au-field' }, h('div', { class: 'au-lbl' }, 'Environment', key('env')),
           kvRows(m.env, { keyLabel: 'Variable name', valueLabel: 'credential', addLabel: 'Add variable', newKey: 'NAME', prefix: 'svenv', templates: false,
@@ -2779,11 +3170,10 @@ var START = { moment: null, goal: null, open: null };
 function renderStart(view, empty) {
   clear(view);
   var page = h('div', { class: 'au-start' });
-  add(page, h('div', { class: 'au-start-top' },
-    empty ? null : iconBtn('back', 'Back to Automations', function() { go('#'); }, 'au-back'),
-    h('div', { class: 'au-start-hl' },
-      h('h2', { class: 'au-h1' }, 'What should happen?'),
-      h('p', { class: 'au-desc' }, (empty ? 'No automations yet. ' : '') + 'Pick a moment and something to do. You can add more steps after.'))));
+  // the page heading (§X.5); "Automations" in the header leads back
+  add(page, h('div', { class: 'nb-ph au-start-top' },
+    h('h2', null, 'What should happen?'),
+    h('p', null, (empty ? 'No automations yet. ' : '') + 'Pick a moment and something to do. You can add more steps after.')));
   var mom = START.moment ? MOMENTS.filter(function(m) { return m.kind === START.moment; })[0] : null;
   var goal = START.goal ? GOALS.filter(function(g) { return g.id === START.goal; })[0] : null;
   function blank(which, filled, icon, empty, label) {
@@ -2834,7 +3224,7 @@ function renderStart(view, empty) {
     var first = view.querySelector('.au-optlist [role="menuitem"]:not([aria-disabled])');
     if (first) first.focus();
   }
-  add(page, h('div', { class: 'au-recipes-head' }, h('div', { class: 'au-sec-lbl' }, 'Or start from a recipe')));
+  add(page, h('div', { class: 'au-recipes-head' }, h('div', { class: 'au-sec-lbl nb-mlabel' }, 'Or start from a recipe')));
   add(page, h('div', { class: 'au-starters au-recipes' }, RECIPES.map(function(r) {
     var why = r.avail ? r.avail() : null;
     return h('button', { type: 'button', class: 'au-starter au-recipe', 'aria-disabled': why ? 'true' : null, title: why || null,
@@ -3243,30 +3633,42 @@ function setMode(mode) { EDIT.mode = mode; writeView(EDIT.routeId, mode); render
 function renderSimple(ed) {
   if (recipeState()) add(ed, recipeCard());
   else add(ed, sentenceCard());
-  add(ed, h('div', { class: 'au-sec-lbl au-then' }, recipeState() ? 'What this makes' : 'Steps', key('steps')), stepsBlock());
+  add(ed, h('div', { class: 'au-sec-lbl nb-mlabel au-then' }, recipeState() ? 'What this makes' : 'Steps', key('steps')), stepsBlock());
   add(ed, h('div', { class: 'au-viewlink' }, h('button', { type: 'button', class: 'au-link', on: { click: function() { setMode('full'); } } }, 'Open the full editor')));
 }
 
 // ---- Run up to here: runs steps 1 to this one (for real), its result in the card
 
-function tryStep(s) {
+function tryStep(s, anchor) {
   if (!EDIT) return;
   if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; }
-  if (EDIT.dirty() || !EDIT.routeId) {
-    saveAutomation(false, function(ok) { if (ok) tryStep(EDIT.rec.steps.filter(function(x) { return x.id === s.id; })[0] || s); else toast('Fix the problems, then try again.'); });
-    return;
-  }
-  var id = EDIT.routeId, kind = (EDIT.rec.trigger || {}).kind;
-  EDIT.tries[s.id] = { running: true };
-  renderEditor();
+  var rec = EDIT.rec, kind = (rec.trigger || {}).kind;
+  var n = rec.steps.map(function(x) { return x.id; }).indexOf(s.id) + 1;
+  var title = n <= 1 ? 'Run step 1' : 'Run steps 1 to ' + n;
   var go_ = function(sample) {
-    call('automations', 'run', { id: id, example: sample, until: s.id, watching: true }, function(r) {
-      var e = fail(r);
-      if (e) { EDIT.tries[s.id] = { err: e }; renderEditor(); return; }
-      pollTry(id, s.id, r.data.id, Date.now() + 300000);
+    saveThen(function(id) {
+      EDIT.tries[s.id] = { running: true };
+      renderEditor();
+      call('automations', 'run', { id: id, example: sample, until: s.id, watching: true }, function(r) {
+        var e = fail(r);
+        if (e) { EDIT.tries[s.id] = { err: e }; renderEditor(); return; }
+        pollTry(id, s.id, r.data.id, Date.now() + 300000);
+      });
     });
   };
-  if (needsExample(kind)) lastTrigger(id, kind, go_); else go_(null);
+  if (!needsExample(kind)) { headsUp(anchor, rec, s.id, function() { go_(null); }, { title: title, footer: 'Your changes are saved first.' }); return; }
+  // Webhook and event automations start with the last real message; Change…
+  // opens the example drawer instead.
+  var withExample = function(example, from) {
+    var change = h('button', { type: 'button', class: 'au-link', on: { click: function() {
+      UI.closePop();
+      exampleDrawer({ kind: kind, example: example, from: from, name: rec.name || 'Untitled automation', rec: rec, upTo: s.id, anchor: anchor,
+        status: 'Your changes are saved first.', onRun: function(v) { go_(v); } });
+    } } }, 'Change…');
+    var fromEl = h('p', { class: 'au-from' }, h('span', null, from ? 'Starts with the last real ' + (kind === 'webhook' ? 'message' : 'event') + ', ' + relTime(from.started).replace(/^Yesterday/, 'yesterday') + '.' : 'Starts with an empty example.'), ' ', change);
+    headsUp(anchor, rec, s.id, function() { go_(example); }, { title: title, footer: 'Your changes are saved first.', from: fromEl });
+  };
+  if (EDIT.routeId) lastTrigger(EDIT.routeId, kind, withExample); else withExample(blankExample(kind), null);
 }
 function pollTry(aid, sid, rid, until) {
   call('runs', 'get', { run: rid }, function(g) {
@@ -3287,7 +3689,7 @@ function tryButton(s) {
   var label = t && t.running ? 'Running…' : 'Run up to here';
   return h('button', { type: 'button', class: 'au-btn au-btn-sm au-outline au-trybtn', disabled: t && t.running ? true : null,
     'aria-label': label + ': ' + (s.name || KIND[s.kind].label), title: label,
-    on: { click: function(e) { e.stopPropagation(); tryStep(s); } } },
+    on: { click: function(e) { e.stopPropagation(); tryStep(s, this); } } },
     t && t.running ? h('span', { class: 'au-spin', 'aria-hidden': 'true' }) : ic('play'), h('span', { class: 'au-trylbl' }, label));
 }
 function tryResult(s) {
@@ -3327,7 +3729,7 @@ function tryResult(s) {
     add(box, tbl);
   } else if (out != null) add(box, h('pre', { class: 'au-try-raw' }, JSON.stringify(out, null, 2)));
   else if (ok) add(box, h('p', { class: 'au-dim au-small au-pad' }, 'It gave nothing back.'));
-  if (ok || st.status === 'failed') add(box, h('div', { class: 'au-hint au-try-foot' }, 'This step and the ones before it ran for real. The result is kept as an example for the picker.'));
+  if (ok || st.status === 'failed') add(box, h('p', { class: 'nb-help au-try-foot' }, 'This step and the ones before it ran for real. The result is kept as an example for the picker.'));
   return box;
 }
 
@@ -3518,26 +3920,25 @@ function chipFor(wrap, input, b) {
 
 var TIMERS = {};
 function debounce(k, f, ms) { clearTimeout(TIMERS[k]); TIMERS[k] = setTimeout(f, ms); }
-// Escape closes the innermost thing open: a dialog handles its own; then a
-// popover (picker, Add step menu), a ⋮ menu, the run panel.
+// Escape closes the innermost thing open: the kit's popovers, drawers and
+// menus handle their own; then this page's own popovers (the picker, Add step).
 function onGlobalKey(e) {
-  if (e.key !== 'Escape' || DIALOGS.length) return;
-  if (POP) { closePop(true); return; }
-  if (MENU) { closeMenu(true); return; }
-  if (PANEL) { closeRunPanel(); }
+  if (e.key !== 'Escape') return;
+  if (POP) { closePop(true); }
 }
 
 // ---------------------------------------------------------------- start
 
 me.uiReady = function(ui) {
+  // kit v1: an older Newbound's app.ui lacks the parts this page uses
+  if (!(ui.version >= 4)) { ME.textContent = 'This app needs a newer Newbound on this device. Update Newbound in Peers.'; return; }
   UI = ui;
   ROOT.style.display = 'flex';
-  var sw = ROOT.querySelector('.titlebar .au-details-in');
-  setDetails(readDetails());
-  sw.addEventListener('change', function() { setDetails(sw.checked); writeDetails(sw.checked); });
-  ROOT.querySelectorAll('.navbar-tab').forEach(function(t) {
-    t.addEventListener('click', function(e) { e.preventDefault(); go(t.dataset.tab === 'automations' ? '#' : '#' + t.dataset.tab); });
-  });
+  try { window.localStorage.removeItem(OLD_DETAILS_KEY); } catch (e) {}
+  hookHeader();
+  // After the connection bar's "Back online." (§X.19) the page loads again,
+  // for whatever it missed, unless there are unsaved changes.
+  document.addEventListener('nb-refresh', function() { if (!(EDIT && EDIT.dirty())) route(); });
   window.addEventListener('hashchange', onHash);
   window.addEventListener('beforeunload', function(e) { if (EDIT && EDIT.dirty()) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('keydown', onGlobalKey);
