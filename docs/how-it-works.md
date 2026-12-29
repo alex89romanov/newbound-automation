@@ -29,8 +29,8 @@ Each control with logic also has an in-store `test_*` command (`engine.test_temp
 | **Next** under a schedule | `automations.preview_schedule(trigger, updated, 3)`: the engine's own `next_fire`, so the preview can't disagree with the real schedule |
 | **Run up to here** | `automations.run(id, example, until, watching: true)`, then `runs.get` every 400 ms until it ends |
 | **Run** in the editor | `automations.run(id, example, null, watching: true)`; `example` is null unless the trigger is a webhook or event |
-| ⋮ → **Run** in the list | `automations.run(id, example, null, watching: false)` |
-| Runs list, run panel | `runs.list` / `runs.get`, with `label` (how it started) and `by_name`, `by_me`, `by_kind` (who started it) |
+| ⋯ → **Run** in the list | `automations.run(id, example, null, watching: false)` |
+| Runs list, run drawer | `runs.list` / `runs.get`, with `label` (how it started) and `by_name`, `by_me`, `by_kind` (who started it) |
 | Live updates | Events `automations/run` (any run change) and `automations/step_output` (a running script's last 2 KB) |
 | **Full log** | `runs.log(run, step, offset, 262144)`, paged |
 | Credentials, Connections | `vault.*` and `mcp.*` |
@@ -110,15 +110,21 @@ Every check answers both ways because a condition only tests "true".
 
 ## The page
 
-**Addresses.** The page routes on the URL hash, so Back and Forward work. `#` is the list, `#new` the start screen, `#new/…` a new automation, `#edit/<id>` the editor, `#runs`, `#runs/<run>`, `#credentials` and `#connections`. Leaving an editor with unsaved changes asks first, Back included.
+**Frame.** The page is on Newbound's shared kit (`app.ui`, `app.tokens`, `app:header`), so the themes reach it. The header shows ⌂ Automations ▸ All · Runs · Credentials · Connections, or the open automation's name in place of the tabs, and one page action: **New automation**, **Add credential**, **Add server**, none on **Runs**, **Save** in the editor. Lists, states (loading, empty, no matches, error), toasts, the ⋯ menus, popovers (Add credential, Replace value, Regenerate token, the heads-up) and drawers (Add or Edit server, a run, Run with an example, help) are the kit's. The page checks `ui.version >= 4` and says it needs a newer Newbound on an older one. Its `index.html` keeps `"require_groups": ["admin"]`: anyone who isn't an admin goes to the sign-in page. (The kit's `"needs"` would show **No access** instead, but it runs in `app.ui`, which loads from inside this library's own control, and only admins can read that.)
 
-**Keys.** Automation, run and connection rows open on Enter or Space. In a ⋮ menu, ↑ and ↓ move, and Escape or Tab closes it. Escape closes a popover first, then a ⋮ menu, then the run panel. A dialog handles its own Escape and keeps Tab inside. Ctrl+Space or ⌘+Space in a templated field opens the picker.
+**Addresses.** The page routes on the URL hash, so Back and Forward work. `#` is the list, `#new` the start screen, `#new/…` a new automation, `#edit/<id>` the editor, `#runs`, `#runs/<run>`, `#credentials` and `#connections`. The kit's forms also work: `#tab=runs`, `#q=<words>` (the page's search, filled in), `#automation=<id>`, and `#help`. Leaving an editor with unsaved changes shows a banner under the header instead, Back included.
 
-**Messages.** `ui.snackbarMsg` shows confirmations and most errors. The message after **Run** in the list has **Open**.
+**Keys.** Automation, run and connection rows open on Enter or Space. In a ⋯ menu, ↑ and ↓ move, and Escape or Tab closes it. Escape closes the page's own picker first, then the kit's menu, popover or drawer. `/` goes to the page's search. Ctrl+Space or ⌘+Space in a templated field opens the picker.
+
+**Messages.** The kit's toast (`ui.toast`) shows confirmations and most errors. The message after **Run** in the list has **View**. A failed **Active** switch flips back and says why under it.
+
+**The heads-up (AUT-1 D5).** A step is listed when it can change something or reach someone: every command, script and MCP step, and HTTP requests other than GET and HEAD. Not listed: GET and HEAD, the built-in checks (`actions.check_site`, `actions.disks`, `actions.peer_online`) and **Only if**. With nothing listed there's no heads-up. **Don't ask again** keeps, in this browser (`au.ask.<id>`), a fingerprint of each listed step (its id, kind, machine and parameters); a listed step whose fingerprint differs asks again, marked "changed".
+
+**The example drawer.** Fields are the example's top-level values (a webhook's `body`), each keeping its type; lists and objects are edited in **JSON**. It is filled in from the last run that a real trigger of that kind started, or the last one by a button.
 
 **Boxes and lists.** Script, JSON and text boxes insert two spaces on Tab and grow with their line count, up to 20. Name and value lists (`env`, `headers`, `query`, `form`, `match`) refuse a name that is already there.
 
-**Remembered.** `localStorage` keeps **Show details** and each automation's view. A dialog's own **Show details** starts from the page's and is forgotten on close.
+**Remembered.** `localStorage` keeps each automation's view and its "Don't ask again". **Show details** is Newbound's (`nb-showdetails`, `app.ui`); the page's old `automations-showdetails` key is removed on load.
 
 ## Data
 
@@ -134,7 +140,7 @@ Everything is under `runtime/automations/` in the Newbound folder (mode 700 on U
 | MCP | `mcp/servers.json`, `mcp/oauth.json`, `mcp/<id>.log` |
 | Scripts | `tmp/<random>/` (the script file, deleted after), `work/` (default working folder), `procs/<id>.json` (to find a script's processes after a restart) |
 | Engine state | Memory only, in the platform's globals (`automations_engine`): active and queued runs, armed times, event slots. It survives a hot reload of the library, not a restart |
-| Page | Browser local storage: `automations-showdetails` (**Show details**), `automations-view-<id>` (simple or full view) |
+| Page | Browser local storage: `automations-view-<id>` (simple or full view), `au.ask.<id>` (the heads-up's "Don't ask again") |
 
 Run `status` is one of `running`, `queued`, `ok`, `failed`, `skipped`, `cancelled`. A step's is one of `pending`, `running`, `ok`, `failed`, `skipped`. `by` is the user, `schedule`, `event`, `webhook`, or `on_failure of <id>`.
 
@@ -209,9 +215,9 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 |---|---|---|---|
 | `AUTO-01` | Save two automations; open Automations | One row each, sorted by name, with sentence, trigger, last and next run, switch | r01, b04; K `list` |
 | `AUTO-02` | Turn off a schedule, an event and a webhook automation; fire each | No new runs; the webhook answers 404 | r04, t11; K `list` |
-| `AUTO-03` | ⋮ → **Run** on an automation that is off | A run starts, labeled `run`; **Open** shows it | t01, b01; K `list` |
-| `AUTO-04` | ⋮ → **Duplicate** | "*name* (copy)", turned off | r05; K `list` |
-| `AUTO-05` | ⋮ → **Delete…** → **Delete** | Automation and its runs are gone | r06; K `list` (stops at the question) |
+| `AUTO-03` | ⋯ → **Run** on an automation that is off | A run starts, labeled `run`; **View** shows it | t01, b01; K `list`, `example-drawer` |
+| `AUTO-04` | ⋯ → **Duplicate** | "*name* (copy)", turned off | r05; K `list` |
+| `AUTO-05` | ⋯ → **Delete automation…**; Escape; again, type the name, Enter | Escape puts the box away and deletes nothing; the name deletes the automation and its runs | r06; K `list`, `delete-inline` |
 | `AUTO-06` | Save 17 event automations on different events; save one of the 16 again; turn one off; delete one | The 17th row shows the slot error in red, and only that row; once a slot is free, the 17th runs and its error goes | t12, t13, t14, t15; K `trigger-problem` |
 | `AUTO-07` | **New automation**; click each moment, then **Post to a chat** | A simple-view draft with the right sentence | N01, N02; K `start`, `sentence` |
 | `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05) |
@@ -224,7 +230,7 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-15` | A failing step with **Retries** 2; one with a short timeout; one with **May fail without stopping the run** | 3 attempts with backoff; the timeout fails that step only; the run continues and ends `failed` | e07, e06, e03 |
 | `AUTO-16` | **Run up to here** on step 1; open **{ }** in step 2; click a field | The last value shows; the field becomes a chip; ✕ clears it | N06; K `picker` (✕ is not checked) |
 | `AUTO-17` | Save with a template that points at a later step and an unknown command | Problems listed at the top and on each step | `bad_templates_and_missing_commands_are_refused_at_save`, r03 |
-| `AUTO-18` | Change the name; click another tab | **Leave without saving?** with **Leave** and **Stay** | K `editor` |
+| `AUTO-18` | Change the name; click **Automations** in the header | A banner, "*name* has unsaved changes.", with **Keep editing** and **Discard changes** | K `editor` |
 | `AUTO-19` | Turn on **Show details** on a step that used a credential | **Why**, **Last run**, **Saved as** in that order; the credential shows as `••••(name)` | N07; K `editor` (only that the switch stays on) |
 | `AUTO-20` | Schedule every 2 hours; then a cron line | **Next** shows 3 times; the list's next run equals the first; it fires and arms again | t02, `engine.test_schedule` |
 | `AUTO-21` | Event trigger with a two-key **Only when**; fire matching and non-matching events | Only the matching event starts a run | t04, q3 |
@@ -249,15 +255,19 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-40` | **Retry** a failed run | A new run with the same trigger and **Retry of** | e10 |
 | `AUTO-41` | Set `keep_runs` to 3; run 5 times | 3 runs kept | e09 |
 | `AUTO-42` | Add a credential; read `vault.list`, `vault.json` and every answer | The value appears nowhere; **Replace value** changes it | v01, v02, v05; K `tabs`, `credential` |
-| `AUTO-43` | Use a credential in every kind of step; search all files and answers; delete it while in use | No form of the value anywhere; delete asks twice and is refused without `force` | i01, s3, v06 |
+| `AUTO-43` | Use a credential in every kind of step; search all files and answers; delete it while in use | No form of the value anywhere; delete names what uses it and is refused without `force` | i01, s3, v06 |
 | `AUTO-44` | Add a local and a remote server; sign in to an OAuth server | Both connect and list tools; tokens land in the vault | m01, m02, m12; K `tabs` (the empty tab only) |
 | `AUTO-45` | Call every command as anonymous and as a non-admin | All `UNAUTHORIZED` but `webhook` and `mcp_oauth_callback` | s1, r07; K `signed-out`, `non-admin` (the non-admin task only records where it lands) |
 | `AUTO-46` | Open each tab; press **Back**; open `#connections` and `#edit/<id>` directly | The address follows the tab; each address opens its page | K `tabs`, `sentence`, `editor` (**Forward** is not checked) |
-| `AUTO-47` | Tab to a row and press Enter; open ⋮, press ↓, then Escape; open the **{ }** picker with Ctrl+Space | The editor opens; the highlight moves; the menu closes; the picker opens | K `keyboard` (Space, the picker and the run panel are not checked) |
-| `AUTO-48` | **Save**, then ⋮ → **Duplicate** | "Saved.", then "Duplicated as …" | K `list` (the messages are not read) |
+| `AUTO-47` | Tab to a row and press Enter; open ⋯, press ↓, then Escape; open the **{ }** picker with Ctrl+Space | The editor opens; the highlight moves; the menu closes; the picker opens | K `keyboard` (Space, the picker and the run drawer are not checked) |
+| `AUTO-48` | **Save**, then ⋯ → **Duplicate** | "*name* saved.", then "Duplicated as …" | K `list` (the messages are not read) |
 | `AUTO-49` | Use a credential in a step; on **Credentials**, hold the mouse over its **Used by** value, then Tab to it and press Escape | A list with the automation and step; Escape closes it | K `used-by` |
 | `AUTO-50` | In the **Script** box, type 6 lines and press Tab | Two spaces at the cursor; the box grows | K `code-box` |
 | `AUTO-51` | Add two variables; rename the second to the first's name | "There is already a …"; the old name stays | K `rename-key` (headers only) |
 | `AUTO-52` | Turn on **Show details**; reload | It's still on | K `editor` |
+| `AUTO-53` | **Run** on an automation with a GET and a script step: Cancel, Escape, then **Don't ask again** and **Run**; **Run** again; change the script; **Run** | Only the script is listed; Cancel and Escape start nothing; the second **Run** doesn't ask; after the change it asks, "Step 2 changed…" | K `heads-up` |
+| `AUTO-54` | ⋯ → **Run…** on a webhook automation; switch to JSON, change the body, back to Fields; **Run** | **Then, for real** lists the POST; the field shows the JSON's value; the run is labeled `run · example` | K `example-drawer` |
+| `AUTO-55` | Two automations; press `/` and type part of one name; then a word nothing has; open `#q=hello` | Only the match stays; "No automations match …" with **Clear search**; the address fills in the search | K `page-search` |
+| `AUTO-56` | Runs by you, by a schedule and by another person | **By** shows only with the other person's run: their name, or "you"; a schedule's run names nobody | u04, u05 (the column itself is not checked) |
 
 Most backend checks are covered by `cargo test`. The page's flows are covered by the kit-move tasks and `qa7.py`, and neither is part of this repo's CI. Every check has an automated test now.

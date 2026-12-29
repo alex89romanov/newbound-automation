@@ -10,9 +10,10 @@ suite lives here:
   the contract step may call.
 - `automations.mjs`: the browser tasks. They click through the real page in
   headless Chrome, on disposable sandboxes.
-- `ledgers/`: what the page does today, taken from `origin/main` cfbe169
-  (AUT-1 R1–R2 merged: the page says Run and calls `automations.run`) before
-  any work on the move. The first baseline, on ec793bd, is in git history.
+- `ledgers/`: what the page does today, taken from `origin/main` 0b62ce4
+  (AUT-1 R1–R2 and the AUTO-06 slot fixes merged) on core master bb2df895,
+  before any work on the move. Earlier baselines (ec793bd, cfbe169, 300d978)
+  are in git history.
   - `automations.json`: features, code review, contracts.
   - `automations.scan.json`: the code scan.
   - `automations.md`: the readable view.
