@@ -372,27 +372,18 @@ var TAB_ID = { automations: 'all', runs: 'runs', credentials: 'credentials', con
 function hdrEl() { return ROOT.querySelector('.au-hdr'); }
 function hdrApi() { var e = hdrEl(); return e && e.api && e.api.setPath ? e.api : null; }
 var ACTION = null;  // {label, icon, run}
-// The kit's header takes its action once, from its data: until it can change
-// it (a kit gap), this sets the same button's words and icon in place.
+// The page action is the kit's (app:header's setAction, §X.10): it never looks
+// disabled; Save with blanks left marks them instead (markBlanks). The header
+// is told only when the words or the icon change, so a redraw of the editor
+// doesn't end "Saving…".
 function setAction(o) {
+  var api = hdrApi(), was = ACTION;
   ACTION = o;
-  var host = hdrEl(), b = host && host.querySelector('.nb-hdr-action');
-  if (!b) return;
-  if (!o) { b.hidden = true; return; }
-  if (host.DATA) host.DATA.action = { label: o.label, icon: ICONS + o.icon + '.svg' };
-  b.hidden = false;
-  b.disabled = !!o.disabled;
-  b.classList.remove('au-dirty');
-  b.removeAttribute('title');
-  b.querySelector('.nb-hdr-action-label').textContent = o.label;
-  b.setAttribute('aria-label', o.label);
-  var icb = b.querySelector('.nb-hdr-action-ic');
-  if (icb.dataset.icon !== o.icon) {
-    icb.dataset.icon = o.icon;
-    clear(icb);
-    add(icb, h('img', { src: ICONS + o.icon + '.svg', alt: '' }));
-  }
-  b.classList.add('nb-hdr-has-ic');
+  if (!api) return;
+  if (o && was && was.label === o.label && was.icon === o.icon) return;
+  var b = hdrEl().querySelector('.nb-hdr-action');
+  if (b) { b.classList.remove('au-dirty'); b.removeAttribute('title'); }
+  api.setAction(o ? { label: o.label, icon: ICONS + o.icon + '.svg' } : null);
 }
 function headerFor(r) {
   var api = hdrApi();
@@ -422,8 +413,7 @@ function hookHeader() {
   });
   host.addEventListener('nb-header-title', function() { go('#'); });
   host.addEventListener('nb-header-action', function() {
-    var b = host.querySelector('.nb-hdr-action');
-    if (ACTION && ACTION.run && !(b && b.disabled)) ACTION.run(b);
+    if (ACTION && ACTION.run) ACTION.run(host.querySelector('.nb-hdr-action'));
   });
   // ? opens Automations' help on the right (#help), like Applications'
   host.addEventListener('click', function(e) {
@@ -860,7 +850,7 @@ function changed() {
   if (save && STATE.route.view === 'edit') {
     var d = EDIT.dirty();
     save.classList.toggle('au-dirty', d);
-    save.title = save.disabled ? 'Fill in the blanks first' : d ? 'Save: unsaved changes' : 'Save';
+    save.title = d ? 'Save: unsaved changes' : 'Save';
   }
   if (EDIT.shownName !== EDIT.rec.name) { EDIT.shownName = EDIT.rec.name; debounce('hname', headerName, 150); }
 }
@@ -890,16 +880,13 @@ function renderEditor() {
   more.setAttribute('aria-haspopup', 'menu');
   var idInfo = rec.id ? info({ name: rec.name || 'This automation', text: 'Its ID names it in the store, in webhook addresses and in the runs.',
     details: [{ title: 'Automation ID', value: rec.id }].concat(rec.owner ? [{ title: 'Owner', value: rec.owner }] : []) }) : null;
-  var blanks = recipeState() && blanksLeft();
-  setAction({ label: 'Save', icon: 'save', disabled: !!blanks, run: function() { saveAutomation(false); } });
-  var sb = hdrEl() && hdrEl().querySelector('.nb-hdr-action');
-  if (sb) sb.title = blanks ? 'Fill in the blanks first' : 'Save';
+  setAction({ label: 'Save', icon: 'save', run: function() { saveAutomation(false); } });
   nameRow = h('div', { class: 'au-ebar' },
     h('div', { class: 'au-ebar-name' }, name, idInfo, rec.id ? h('span', { class: 'au-k au-eid' }, rec.id) : null, more),
     h('div', { class: 'au-ebar-r' },
       swButton(rec.enabled, 'Active', function() { rec.enabled = this.checked; changed(); }, { words: 'Active', dataset: { f: 'enabled' } }),
       key('enabled'),
-      btn(needsExample((rec.trigger || {}).kind) ? 'Run…' : 'Run', 'au-outline au-runbtn', function() { if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; } runFromEditor(this); }, 'play')));
+      btn(needsExample((rec.trigger || {}).kind) ? 'Run…' : 'Run', 'au-outline au-runbtn', function() { if (recipeState() && blanksLeft()) { markBlanks(true); return; } runFromEditor(this); }, 'play')));
   add(ed, nameRow);
   // problems from save
   if (EDIT.problems.length) add(ed, problemsBox());
@@ -917,6 +904,7 @@ function renderEditor() {
   var rn = view.querySelector('.au-recipe-card .au-next');
   if (rn) fillPreview(rn);
   changed();
+  markBlanks(false);
   scroller.scrollTop = top;
   if (focusKey) { var f = view.querySelector('[data-f="' + focusKey + '"]'); if (f) f.focus(); }
 }
@@ -926,7 +914,7 @@ function renderEditor() {
 function saveAutomation(regen, cb) {
   var R = recipeState();
   if (R) {
-    if (blanksLeft()) { toast('Fill in the blanks first.'); if (cb) cb(false); return; }
+    if (blanksLeft()) { markBlanks(true); if (cb) cb(false); return; }
     if (R.companion && !R.companionId) {
       call('automations', 'save', { automation: deep(R.companion), regenerate_token: false }, function(r) {
         var e = fail(r);
@@ -942,10 +930,10 @@ function saveAutomation(regen, cb) {
   if (EDIT.newFp) EDIT.rec.steps.forEach(function(s) { if (s.kind === 'mcp' && EDIT.newFp[s.id]) s.params.fingerprint = EDIT.newFp[s.id]; });
   EDIT.newFp = null;
   var rec = deep(EDIT.rec);
-  var btnEl = hdrEl() && hdrEl().querySelector('.nb-hdr-action');
-  if (btnEl) btnEl.disabled = true;
+  var api = hdrApi();
+  if (api) api.setBusy('Saving…');
   call('automations', 'save', { automation: rec, regenerate_token: !!regen }, function(r) {
-    if (btnEl) btnEl.disabled = false;
+    if (api) api.setBusy(false);
     var e = fail(r);
     if (e) {
       EDIT.problems = (r && (r.problems || (r.data && r.data.problems))) || [e];
@@ -3401,6 +3389,23 @@ function blankText(b, v) {
   }
 }
 function recipeState() { return EDIT && EDIT.recipe; }
+// Save or Run with blanks left (§X.10, §X.11): every blank still empty is
+// marked, the line under the sentence says so, and the keyboard goes to the
+// first one. The marks stay through redraws until the blanks are filled.
+function markBlanks(press) {
+  var R = recipeState();
+  if (!R || !UI) return;
+  if (press) R.showBlanks = true;
+  var left = blanksLeft();
+  if (!left) R.showBlanks = false;
+  if (!R.showBlanks) return;
+  var empty = [].slice.call(ROOT.querySelectorAll('.au-recipe-card .au-bl-empty'));
+  var slot = ROOT.querySelector('.au-recipe-card .au-blankerr');
+  if (!empty.length || !slot) return;
+  empty.forEach(function(b) { b.setAttribute('aria-invalid', 'true'); });
+  var err = UI.fieldError(empty[0], left === 1 ? 'Fill in this blank first.' : 'Fill in the ' + left + ' blanks first.', { into: slot, focus: !!press });
+  empty.slice(1).forEach(function(b) { b.setAttribute('aria-describedby', err.id); });
+}
 function blanksLeft() {
   var R = recipeState(); if (!R) return 0;
   return R.def.blanks(R.values).filter(function(b) { return !blankFilled(b, R.values); }).length;
@@ -3434,7 +3439,7 @@ function recipeCard() {
   var foot = h('div', { class: 'au-sentence-foot' },
     h('span', { class: 'au-left' }, h('span', { class: 'au-ldot' + (left ? '' : ' au-ldot-ok') }), left ? (left === 1 ? '1 blank left' : left + ' blanks left') : 'Ready to save'),
     EDIT.rec.trigger.kind === 'schedule' ? h('span', { class: 'au-next au-next-inline', 'aria-live': 'polite' }) : null);
-  var card = h('div', { class: 'au-card au-recipe-card' }, sentence, foot);
+  var card = h('div', { class: 'au-card au-recipe-card' }, sentence, foot, h('div', { class: 'au-blankerr' }));
   if (R.open && byId[R.open]) add(card, blankPanel(byId[R.open]));
   return card;
 }
@@ -3642,7 +3647,7 @@ function renderSimple(ed) {
 
 function tryStep(s, anchor) {
   if (!EDIT) return;
-  if (recipeState() && blanksLeft()) { toast('Fill in the blanks first.'); return; }
+  if (recipeState() && blanksLeft()) { markBlanks(true); return; }
   var rec = EDIT.rec, kind = (rec.trigger || {}).kind;
   var n = rec.steps.map(function(x) { return x.id; }).indexOf(s.id) + 1;
   var title = n <= 1 ? 'Run step 1' : 'Run steps 1 to ' + n;
@@ -3948,7 +3953,7 @@ function tooOld() {
 me.ready = function() { setTimeout(function() { if (!UI) tooOld(); }, 8000); };
 me.uiReady = function(ui) {
   // kit v1: an older Newbound's app.ui lacks the parts this page uses
-  if (!(ui.version >= 4)) { tooOld(); return; }
+  if (!(ui.version >= 5)) { tooOld(); return; }
   if (UI) return;
   UI = ui;
   var old = ME.querySelector('.au-old'); if (old) old.remove();

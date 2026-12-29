@@ -254,7 +254,7 @@ Getting around
 
 | What you see | What to do |
 |---|---|
-| "Fill in the blanks first." | Fill every blank in the recipe's sentence. The line under it counts what's left. |
+| "Fill in the 2 blanks first." (or "Fill in this blank first.") | You pressed **Save** or **Run** with blanks left. Each empty blank has a red edge and the keyboard is on the first one. The line under the sentence counts what's left. |
 | Red text under an automation in the list | Automations can't use its trigger. Open it and fix the trigger, for example a cron line that never matches, or more than 16 app events in use. |
 | "… is offline: this device has no connection to it right now." | Connect that machine in Peers, then retry the run. |
 | "… doesn't have automations. Install it there first." | Install Automations on that machine. |

@@ -146,7 +146,7 @@
    },
    "code": [
     "automations.automations handler keydown (body)",
-    "automations.automations handler nb-header-action .nb-hdr-action"
+    "automations.automations handler nb-header-action (host)"
    ],
    "parity": []
   },
@@ -167,7 +167,6 @@
     "note": "N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05)"
    },
    "code": [
-    "automations.automations message Fill in the blanks first.",
     "automations.automations message Paste the address your chat gave you. It starts with https://"
    ],
    "parity": []
@@ -338,7 +337,7 @@
    },
    "code": [
     "automations.automations handler input input",
-    "automations.automations handler nb-header-action .nb-hdr-action",
+    "automations.automations handler nb-header-action (host)",
     "automations.automations message Fix the problems, then run it again."
    ],
    "parity": []
@@ -359,7 +358,7 @@
    "code": [
     "automations.automations handler beforeunload (window)",
     "automations.automations handler click (el)",
-    "automations.automations handler nb-header-title .nb-hdr-action"
+    "automations.automations handler nb-header-title (host)"
    ],
    "parity": []
   },
@@ -716,7 +715,7 @@
    },
    "code": [
     "automations.automations handler click (row)",
-    "automations.automations handler nb-header-tab .nb-hdr-action",
+    "automations.automations handler nb-header-tab (host)",
     "automations.automations timer setInterval 1000 in pumpSubs"
    ],
    "parity": []
@@ -813,8 +812,8 @@
    },
    "code": [
     "automations.automations handler input (nameIn)",
-    "automations.automations handler nb-header-action .nb-hdr-action",
-    "automations.automations handler nb-header-tab .nb-hdr-action",
+    "automations.automations handler nb-header-action (host)",
+    "automations.automations handler nb-header-tab (host)",
     "automations.automations link ../app/asset/app/icons/ui/dark/add.svg"
    ],
    "parity": []
@@ -858,8 +857,8 @@
    "code": [
     "automations.automations handler focus (window)",
     "automations.automations handler keydown (s)",
-    "automations.automations handler nb-header-action .nb-hdr-action",
-    "automations.automations handler nb-header-tab .nb-hdr-action",
+    "automations.automations handler nb-header-action (host)",
+    "automations.automations handler nb-header-tab (host)",
     "automations.automations link ../app/asset/app/icons/ui/dark/add.svg",
     "automations.automations message Connected to ",
     "automations.automations message Connecting to ",
@@ -902,10 +901,10 @@
     "note": ""
    },
    "code": [
-    "automations.automations handler click .nb-hdr-action",
+    "automations.automations handler click (host)",
     "automations.automations handler hashchange (window)",
-    "automations.automations handler nb-header-tab .nb-hdr-action",
-    "automations.automations handler nb-header-title .nb-hdr-action",
+    "automations.automations handler nb-header-tab (host)",
+    "automations.automations handler nb-header-title (host)",
     "automations.automations link ../app/asset/app/icons/ui/dark/",
     "automations.automations route #hash",
     "automations.automations timer setTimeout 0 in route"
@@ -1636,9 +1635,6 @@
    "AUTO-04",
    "AUTO-L03"
   ],
-  "automations.automations message Fill in the blanks first.": [
-   "AUTO-08"
-  ],
   "automations.automations message Couldn’t save the failure message: ": [
    "AUTO-09"
   ],
@@ -1687,25 +1683,6 @@
   "automations.automations handler click (b)": [
    "AUTO-02"
   ],
-  "automations.automations handler nb-header-tab .nb-hdr-action": [
-   "AUTO-37",
-   "AUTO-42",
-   "AUTO-44",
-   "AUTO-L01"
-  ],
-  "automations.automations handler nb-header-title .nb-hdr-action": [
-   "AUTO-L01",
-   "AUTO-18"
-  ],
-  "automations.automations handler nb-header-action .nb-hdr-action": [
-   "AUTO-07",
-   "AUTO-17",
-   "AUTO-42",
-   "AUTO-44"
-  ],
-  "automations.automations handler click .nb-hdr-action": [
-   "AUTO-L01"
-  ],
   "automations.automations handler keydown (segEl)": [
    "AUTO-54",
    "AUTO-L02"
@@ -1729,7 +1706,26 @@
   ],
   "automations.automations link ../peer/index.html": "internal: on a Newbound older than the kit, the message's way to Peers, where Newbound is updated (kit v1 \"Older peers\"); tasks old-newbound, no-ui-ready",
   "automations.automations link ../app/index.html": "internal: on a Newbound older than the kit, the message's way back to All apps (kit v1 \"Older peers\"); tasks old-newbound, no-ui-ready",
-  "automations.automations timer setTimeout 8000 in ready": "internal: on a Newbound whose app.ui never calls uiReady, the page says it needs a newer Newbound after 8 s; tasks old-newbound, no-ui-ready"
+  "automations.automations timer setTimeout 8000 in ready": "internal: on a Newbound whose app.ui never calls uiReady, the page says it needs a newer Newbound after 8 s; tasks old-newbound, no-ui-ready",
+  "automations.automations handler nb-header-tab (host)": [
+   "AUTO-37",
+   "AUTO-42",
+   "AUTO-44",
+   "AUTO-L01"
+  ],
+  "automations.automations handler nb-header-title (host)": [
+   "AUTO-L01",
+   "AUTO-18"
+  ],
+  "automations.automations handler nb-header-action (host)": [
+   "AUTO-07",
+   "AUTO-17",
+   "AUTO-42",
+   "AUTO-44"
+  ],
+  "automations.automations handler click (host)": [
+   "AUTO-L01"
+  ]
  },
  "parity_answers": {
   "all rows": "the Half-Light list for Automations is written as bullets per screen (59 rows); they are recorded here but not yet mapped to AUTO-ids one by one. It already includes the AUT-1 words (Run, Run…, examples), which come with the move as expected changes."
@@ -2177,6 +2173,7 @@
   "app.https storage localStorage nbs.": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
   "app.https route #hash": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.https (the secure-address hint); held by Applications' ledger (APPS-39)",
   "app.home command app.read(lib,id)": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
-  "app.home storage runtime record tasklists": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)"
+  "app.home storage runtime record tasklists": "kit move: app.home, app.alerts and app.https are mounted by app:header now, which the scan doesn't follow (as in Applications' move); was: kit: shared core control app.home (⌂ All apps, sign-in redirect, first-visit runtime library); held by Applications' ledger (APPS-36, APPS-37, APPS-42)",
+  "automations.automations message Fill in the blanks first.": "kit v5 (DESIGN.md v1.15 §X.10): Save and Run never look disabled; with blanks left they mark each empty blank in red and say \"Fill in the 2 blanks first.\" (or \"Fill in this blank first.\") under the sentence, with the keyboard on the first one (AUTO-08; tasks backup-recipe, machine-offline)"
  }
 }

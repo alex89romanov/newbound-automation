@@ -7,8 +7,8 @@
 .au-page { height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden;
   background: var(--ground); color: var(--text); font: 14px/1.5 var(--sans); }
 .au-page *, .au-page *::before, .au-page *::after { box-sizing: border-box; }
-/* an older app.ui has no global [hidden] rule, and .au-page's display beats the browser's own */
-.au-page[hidden] { display: none !important; }
+/* "needs a newer Newbound" (docs/kit.md): hidden wins on any app.ui, even one older than the kit's own [hidden] rule */
+.au-page[hidden], .au-page [hidden] { display: none !important; }
 /* on an older Newbound (no kit, kit v1 "Older peers"): one honest line, Peers and All apps */
 .au-old { min-height: 100vh; padding: 24px; box-sizing: border-box; background: var(--ground); color: var(--text); font-family: var(--sans); }
 .au-old h1 { margin: 0 0 8px; font-size: 20px; font-weight: 500; }
@@ -25,12 +25,6 @@
 :where(.au-dlgwrap, .au-rdwrap, .au-hupop) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the shared header, the banners under it, then the page in the kit's frame (DESIGN.md §X.1) */
 .au-page > .au-hdr, .au-page > .au-banners { flex: none; }
-/* Kit gap: app:header's fit (ui.fit) skips a title squeezed to 0 px, so with four tabs and the
-   page action at about 1024 px it stayed full and the tabs ran under the action. A 1 px floor
-   lets the fit see the cut title and go compact (§X.2 v1.14). */
-.au-hdr .nb-hdr-title { min-width: 1px; }
-/* Kit gap: the header's page action has no disabled look; Save waits for a recipe's blanks (§X.10: 45 %) */
-.au-hdr .nb-hdr-action:disabled { opacity: .45; cursor: default; }
 .au-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 /* lists run full width, 24 px from each edge; the editor and the start screen are an 860 px column (§X.5) */
 .au-main { padding: 24px 24px 32px; }
@@ -46,7 +40,7 @@
 .au-page .au-link { color: var(--accent); font-size: 13px; font-weight: 400; text-decoration: none; }
 .au-page .au-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 /* Save, the header's page action, carries a dot while there are unsaved changes */
-.nb-hdr-action.au-dirty::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; margin-left: 4px; align-self: center; }
+.nb-hdr-action.au-dirty:not(.nb-hdr-busy)::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; margin-left: 4px; align-self: center; }
 
 /* fields are the kit's (nb-input, nb-label): mono fields keep 13 px (§X.11) */
 .au-in { width: 100%; min-width: 0; }
@@ -588,6 +582,11 @@ body:not(.nb-details) .au-errdetail { display: none; }
 .au-bl-empty { border-style: dashed; border-color: var(--accent-dim); background: transparent; color: var(--accent); }
 .au-bl-empty .au-i { color: var(--accent); }
 .au-bl-open { border-color: var(--accent); background: var(--accent-tint); }
+/* Save or Run with blanks left marks each one (§X.11): the red edge, the message under the sentence */
+.au-bl-empty[aria-invalid="true"] { border-color: var(--danger); }
+.au-blankerr:empty { display: none; }
+.au-blankerr { padding: 0 24px 12px; }
+.au-blankerr .nb-field-err { margin: 0; }
 .au-bl .au-bl-chev { width: 14px; height: 14px; }
 .au-optlist { padding: 8px; border-top: 1px solid var(--line-soft); }
 .au-optlist .au-kindrow { min-height: 44px; }
@@ -707,7 +706,7 @@ body.nb-details .au-tplrow span.au-tplname > .au-k { display: block; margin-left
 @media (max-width: 759px) {
   .au-sentence { padding: 12px 16px; font-size: 16px; line-height: 44px; }
   .au-bl { font-size: 16px; }
-  .au-sentence-foot, .au-blankpanel { padding-left: 16px; padding-right: 16px; }
+  .au-sentence-foot, .au-blankpanel, .au-blankerr { padding-left: 16px; padding-right: 16px; }
   .au-goalgrid { grid-template-columns: minmax(0, 1fr); }
   .au-try { margin: 0 12px 12px; }
   .au-try-kv { grid-template-columns: minmax(0, 1fr) auto; }

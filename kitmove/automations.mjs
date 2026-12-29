@@ -58,6 +58,17 @@ async function onPage(t) {
 }
 // Show details: the page's checkbox before, the header's switch on the kit
 async function detailsRole(t) { return (await t.has('checkbox', 'Show details')) ? 'checkbox' : 'switch'; }
+// Save with blanks left: before the move the page's Save is disabled; on the
+// kit (v1.15) it never looks disabled, and pressing it marks every empty blank,
+// says so under the sentence and puts the keyboard on the first one.
+async function saveWaits(t) {
+  if ((await t.state('button', 'Save')).disabled) return true;
+  await t.click('button', 'Save', { settle: 800, force: true });
+  return t.eval(`(()=>{const e=[...document.querySelectorAll('.au-bl-empty')]; return e.length>0 && e.every(b=>b.getAttribute('aria-invalid')==='true') && document.activeElement===e[0] && /Fill in (this blank|the \\d+ blanks) first\\./.test(document.body.innerText);})()`);
+}
+async function saveReady(t) {
+  return !(await t.state('button', 'Save')).disabled && (await t.eval(`/Ready to save/.test(document.body.innerText) && !document.querySelector('.au-bl[aria-invalid="true"]')`));
+}
 // an automation's on/off switch in the list
 async function onSwitch(t, name) { return (await t.has('checkbox', name + ' is on')) ? ['checkbox', name + ' is on'] : ['switch', name]; }
 
@@ -494,6 +505,28 @@ export const tasks = [
     },
   },
 
+  {
+    id: 'save-busy', group: 'busy', features: [],
+    title: 'While Save works, the header says "Saving…" with a ring, and a second press does nothing (the kit\'s setBusy)',
+    run: async (t) => {
+      await home(t);
+      const a = await save(t, SAY_HELLO);
+      await home(t, '#edit/' + a.id);
+      await t.see('Device id');
+      const box = await t.eval(`(()=>{const i=__km.all('textbox').find(x=>x.value==='Say hello'); if(!i) return null; i.focus(); i.select(); return __km.name(i);})()`);
+      t.expect(box !== null, 'no box holds the name');
+      await t.page.type('Say hello again');
+      await t.intercept([{ cmd: 'automations.save', action: 'hang' }]);
+      await t.click('button', 'Save', { settle: 600 });
+      const busy = `(()=>{const b=document.querySelector('.nb-hdr-action'); return b && b.getAttribute('aria-busy')==='true' && /Saving…/.test(b.getAttribute('aria-label')||b.textContent) ? 'busy' : null;})()`;
+      await t.until(async () => t.eval(busy), 'the page action says Saving…', 5000);
+      await t.shot('save-busy');
+      await t.click('button', 'Saving…', { settle: 600, force: true });
+      t.expect(await t.eval(busy), 'a second press ended "Saving…"');
+      await t.intercept([]);
+    },
+  },
+
   // ---------------------------------------------------------------- an older Newbound
   // The moved page on a device whose Newbound is older than the kit (kit v1
   // "Older peers"): it must say so clearly, never stay empty or bare. Faked in
@@ -566,7 +599,7 @@ export const tasks = [
     run: async (t) => {
       await fresh(t, '#new');
       await t.click('button', /^Back up a folder every night/, { settle: 1500 });
-      t.expect((await t.state('button', 'Save')).disabled, 'Save works before the blanks are filled');
+      t.expect(await saveWaits(t), 'Save works before the blanks are filled');
       // folder: / then tmp; where: /
       await t.click('option', 'This computer (/)', { settle: 1200 });
       await t.click('option', 'tmp', { settle: 1200 });
@@ -578,7 +611,7 @@ export const tasks = [
       await t.click('menuitem', /^Post to a chat if it fails/, { settle: 1000 });
       await t.fill('textbox', 'The chat’s webhook address', 'http://127.0.0.1:9/kitmove-hook');
       await t.click('button', 'Use it', { settle: 1000 });
-      await t.until(async () => !(await t.state('button', 'Save')).disabled, 'Save works once every blank is filled', 8000);
+      await t.until(async () => saveReady(t), 'Save works once every blank is filled', 8000);
       await t.shot('backup-filled', { full: true });
       await t.click('button', 'Save', { settle: 1500 });
       const all = await t.until(async () => { const l = await list(t); return l.length === 2 ? l : null; }, 'two automations are saved', 15000);
@@ -606,14 +639,14 @@ export const tasks = [
       if (!(await t.has('menu', 'which machine'))) await t.click('button', 'which machine', { settle: 800 });
       await t.see('No other machines yet. Connect one in the Peers app first.');
       await t.shot('offline-no-machines', { full: true });
-      const save1 = await t.state('button', 'Save');
-      t.expect(save1.disabled, 'Save works with no machine to check');
+      t.expect(await saveWaits(t), 'Save works with no machine to check');
       // the other blank filled, it still can't be saved
       await t.click('button', 'which chat', { settle: 800 });
       await t.fill('textbox', 'The chat’s webhook address', 'http://127.0.0.1:9/kitmove-hook');
       await t.click('button', 'Use it', { settle: 1000 });
-      t.expect((await t.state('button', 'Save')).disabled, 'Save works once the chat is filled, with no machine');
+      t.expect(await saveWaits(t), 'Save works once the chat is filled, with no machine');
       await t.click('button', 'Save', { settle: 1000, force: true });
+      await t.shot('offline-save-pressed', { full: true });
       t.expect((await list(t)).length === 0, 'something was saved');
     },
   },
