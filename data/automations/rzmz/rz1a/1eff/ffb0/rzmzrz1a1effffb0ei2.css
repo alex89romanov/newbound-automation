@@ -142,7 +142,7 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 /* the name row: the name (the page's heading, 20/500), its ⓘ and ⋯; then Active and Run */
 .au-ebar { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .au-ebar-name { display: flex; align-items: center; gap: 4px; flex: 1 1 320px; min-width: 0; }
-.au-ename { flex: 1; min-width: 0; height: 32px; padding: 0 8px; margin-left: -8px; background: transparent; border: 1px solid transparent;
+.au-ename { flex: 0 1 auto; field-sizing: content; min-width: 12ch; max-width: 100%; height: 32px; padding: 0 8px; margin-left: -8px; background: transparent; border: 1px solid transparent;
   border-radius: 8px; font: 500 20px/1.2 var(--disp); color: var(--text); }
 .au-ename:hover { border-color: var(--line); }
 .au-ename:focus { outline: 2px solid var(--accent); outline-offset: 2px; background: var(--ground); }
@@ -152,9 +152,9 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 @media (max-width: 759px) {
   .au-ebar-r { width: 100%; justify-content: space-between; }
 }
-.au-sec-lbl { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; }
+.au-sec-lbl, .au-sec-lbl.nb-mlabel { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; }
 .au-sec-lbl + .au-card { margin-top: 0; }
-.au-then { margin-top: 24px; }
+.au-then, .au-sec-lbl.au-then { margin-top: 24px; }
 .au-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .au-card.au-card-bad { border-color: var(--danger); }
 .au-card-body { padding: 16px; }
@@ -200,8 +200,10 @@ div.au-hint:not(.au-tplfoot) { margin-top: 4px; font-size: 13px; line-height: 20
 .au-card-bad .au-num { border-color: var(--danger); color: #e08585; }
 .au-kind { color: var(--text-dim); align-self: center; }
 .au-step-head > .au-num { align-self: center; } /* the number circle centres with the kind icon and the name field (it sat 2.5px low on its digit's baseline) */
-.au-sname { flex: 1 1 0; min-width: 60px; height: 34px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px;
+.au-sname { flex: 0 1 auto; field-sizing: content; min-width: 8ch; max-width: 100%; height: 32px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px;
   background: transparent; font: 500 14px/1.3 var(--sans); color: var(--text); text-overflow: ellipsis; }
+/* the name is as wide as its words, so its ⓘ sits 4 px after it (§X.13); the step's tools keep the right end */
+.au-step-tools { margin-left: auto; }
 .au-sname:hover { border-color: var(--line); }
 .au-sname:focus { outline: none; border-color: var(--accent); background: var(--ground); }
 .au-schips { display: flex; align-items: baseline; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
