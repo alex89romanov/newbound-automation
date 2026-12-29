@@ -870,7 +870,7 @@
   },
   {
    "id": "AUTO-45",
-   "text": "Only admins can use Automations. Someone signed out is sent to the sign-in page; someone signed in without the `admin` group sees **No access**.",
+   "text": "Only admins can use Automations. Anyone else is sent to the sign-in page.",
    "sources": [
     "docs"
    ],

@@ -381,7 +381,7 @@ export const tasks = [
       await t.click('checkbox', 'Don\u2019t ask again for this automation', { settle: 300 });
       await t.eval(`[...document.querySelectorAll('[role=dialog] .nb-foot button')].find((b)=>b.textContent==='Run').click()`);
       await t.until(async () => ((await runs(t)) || []).length === 1, 'Run in the heads-up starts one run', 15000);
-      await t.find('dialog', 'Write a file');   // the run opens in its drawer
+      await t.find('dialog', /Write a file/);   // the run opens in its drawer
       // the next Run doesn't ask
       await fresh(t, '#edit/' + a.id);
       await t.click('button', 'Run', { settle: 1500 });
@@ -415,7 +415,7 @@ export const tasks = [
       await t.click('radio', 'JSON', { settle: 400 });
       await t.fill('textbox', 'Example message as JSON', '{"method":"POST","body":{"title":"Release 2.4.1"},"query":{},"headers":{}}');
       await t.click('radio', 'Fields', { settle: 400 });
-      t.expect((await t.state('textbox', 'title')).value === 'Release 2.4.1', 'the field doesn\u2019t show the JSON\u2019s value');
+      t.expect(await t.eval(`__km.one('textbox','title').value`) === 'Release 2.4.1', 'the field doesn\u2019t show the JSON\u2019s value');
       await t.shot('example-drawer', { full: true });
       await t.eval(`[...document.querySelectorAll('[role=dialog] .nb-foot button')].find((b)=>b.textContent==='Run').click()`);
       const r = await t.until(async () => ((await runs(t)) || [])[0], 'a run starts', 15000);
@@ -460,6 +460,7 @@ export const tasks = [
       await t.see('Type \u201cSay hello\u201d to delete it.');
       t.expect((await t.state('button', 'Delete automation')).disabled, 'Delete works before the name is typed');
       await t.shot('delete-inline', { full: true });
+      await t.click('textbox', 'Type \u201cSay hello\u201d to delete it.');   // a picture takes the focus away
       await t.press('Escape');
       await t.notSee('Type \u201cSay hello\u201d to delete it.');
       t.expect((await list(t)).length === 1, 'Escape deleted it');

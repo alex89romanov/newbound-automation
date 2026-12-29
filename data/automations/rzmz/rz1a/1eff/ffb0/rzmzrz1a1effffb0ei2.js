@@ -2133,7 +2133,6 @@ function openRun(id, fromRoute) {
   p.drawer = d;
   p.title = d.el.querySelector('h2');
   d.el.classList.add('au-rdwrap');
-  d.el.setAttribute('aria-label', 'Run');
   UI.loading(side.firstChild, 'Loading the run…');
   markRuns();
   fetchRun(true);
@@ -2217,7 +2216,6 @@ function renderRun() {
   if (a && p.side.contains(a) && a.getAttribute('aria-label')) refocus = '[aria-label="' + CSS.escape(a.getAttribute('aria-label')) + '"]';
   clear(p.side);
   if (p.title) p.title.textContent = run.name || 'Run';
-  p.drawer.el.setAttribute('aria-label', 'Run of ' + (run.name || 'an automation'));
   var now = Date.now();
   var failed = (run.steps || []).filter(function(s) { return s.status === 'failed'; })[0];
   var facts = h('dl', { class: 'au-facts' },

@@ -215,7 +215,7 @@ Credentials and connections
 - `AUTO-43` A credential's value is masked as `••••(name)` in every run, log and live output, and **Used by** lists what uses it. Deleting one that is in use names what uses it, in the same box where you type its name.
 - `AUTO-44` **Connections** adds MCP servers, remote (with no sign-in, a token, a header or OAuth) or a local program, and lists each server's status and tools.
 - `AUTO-49` Holding the mouse over a **Used by** value, or reaching it with Tab, lists the automations and connections that use the credential. Escape closes the list.
-- `AUTO-45` Only admins can use Automations. Someone signed out is sent to the sign-in page; someone signed in without the `admin` group sees **No access**.
+- `AUTO-45` Only admins can use Automations. Anyone else is sent to the sign-in page.
 
 Getting around
 
