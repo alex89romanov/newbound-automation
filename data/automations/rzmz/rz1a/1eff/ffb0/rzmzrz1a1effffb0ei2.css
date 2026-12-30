@@ -15,10 +15,11 @@
 .au-old p { margin: 0 0 8px; max-width: 860px; font-size: 14px; line-height: 1.5; color: var(--text-dim); }
 .au-old a { color: var(--accent); }
 /* resets with no weight (:where), so every au- class still wins */
-:where(.au-page) button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
+/* ...but not in the shared header (.au-hdr): its parts keep the kit's look (You's font and color) */
+:where(.au-page) button:where(:not(.au-hdr *)) { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
 :where(.au-page) input, :where(.au-page) select, :where(.au-page) textarea { font: inherit; color: inherit; margin: 0; }
 :where(.au-page) :is(h2, p, ul, ol, dl, dd, pre) { margin: 0; padding: 0; }
-:where(.au-page) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:where(.au-page) :where(:not(.au-hdr *)):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the same resets in the kit's popovers and drawers, which sit at the page's end, outside .au-page */
 :where(.au-dlgwrap, .au-rdwrap, .au-hupop) button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0; }
 :where(.au-dlgwrap, .au-rdwrap, .au-hupop) :is(p, ul, ol, dl, dd, pre) { margin: 0; padding: 0; }
@@ -709,3 +710,14 @@ body:not(.nb-details) .au-errdetail { display: none; }
 /* Newbound Mono sits 1px higher than the sans labels at these sizes: the value cell moves down 1px, same height. */
 .au-try-row > span.au-try-v { padding-top: 8px; padding-bottom: 8px; }
 @media (max-width: 759px) { .au-try-row > span.au-try-v { padding-top: 4px; padding-bottom: 8px; } }
+
+/* Errors where they happened, not in toasts (DESIGN.md §X.11, §X.19, §X.21):
+   a row's Run or Duplicate under its name (phones too), the editor's under
+   its name row, a run's Cancel or Retry under its head, Load more under it,
+   and the catalog's state above the form. */
+.au-rowerr { margin: 0; font-size: 13px; line-height: 20px; color: var(--danger-text); white-space: normal; overflow-wrap: anywhere; }
+.au-acterr { margin: -16px 0 24px; overflow-wrap: anywhere; }
+.au-rd-err { margin: -8px 0 16px; overflow-wrap: anywhere; }
+.au-more-row + .au-errafter { margin-top: 8px; text-align: center; }
+.au-catalog-err { margin-bottom: 24px; }
+.au-catalog-err .nb-state { padding-top: 0; }  /* the name row's 24 px margin is the gap above it */
