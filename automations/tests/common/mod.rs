@@ -639,7 +639,9 @@ impl Client {
         let mut raw = Vec::new();
         stream.read_to_end(&mut raw)?;
         let r = Response::parse(&raw)?;
-        if let Some(sid) = r.cookie("sessionid") {
+        // Newbound names the cookie sessionid_<port> since late 2026 (so
+        // instances on one host keep apart); it still reads a plain sessionid.
+        if let Some(sid) = r.cookie("sessionid").or_else(|| r.cookie(&format!("sessionid_{}", self.port))) {
             self.session = Some(sid);
         }
         Ok(r)
