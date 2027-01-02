@@ -98,6 +98,8 @@ jobs:
         working-directory: repo/automations
         run: cargo test --release --features=serde_support --no-fail-fast
 
+      # peers_long waits out core's 120 s limit for one peer call on purpose
+      # (about three minutes).
       - name: Peer tests (own network namespace)
         if: runner.os == 'Linux'
         working-directory: repo/automations
@@ -105,7 +107,7 @@ jobs:
           # Ubuntu 24.04 blocks unprivileged user namespaces by default.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare -rn sh -c 'ip link set lo up && cargo test --offline --release \
-            --features=serde_support --test peers --test qa_peers -- --ignored'
+            --features=serde_support --test peers --test qa_peers --test peers_long -- --ignored'
 
       - name: Python tools compile
         if: runner.os == 'Linux'
