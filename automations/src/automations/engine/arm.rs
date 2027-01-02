@@ -577,8 +577,7 @@ mod tests {
     }
 
     fn init() {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| { ndata::init(); });
+        crate::automations::engine::files::test_ndata_init();
     }
     fn local(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> i64 {
         local_to_ms(&Zone, &NaiveDate::from_ymd_opt(y, mo, d).unwrap().and_hms_opt(h, mi, 0).unwrap())

@@ -398,6 +398,17 @@ pub fn checks_reply(checks: DataArray) -> DataObject {
     o
 }
 
+/// ndata's heaps for this crate's unit tests, set up once per test binary.
+/// Every module's tests call this one: ndata::init checks and sets its
+/// heaps without a lock, so when each module had its own Once, two tests
+/// starting together could both set them, and the second panicked
+/// ("SharedMutex may only be initialized once").
+#[cfg(test)]
+pub fn test_ndata_init() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| { ndata::init(); });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

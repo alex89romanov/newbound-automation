@@ -62,8 +62,7 @@ pub fn disks_reply(list: &[(String, String, u64, u64)], warn: f64) -> DataObject
 mod tests {
     use super::*;
     fn init() {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| { ndata::init(); });
+        crate::automations::engine::files::test_ndata_init();
     }
     #[test]
     fn over_and_both_answers() {

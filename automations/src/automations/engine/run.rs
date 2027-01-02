@@ -1051,8 +1051,7 @@ mod tests {
     use super::*;
 
     fn init() {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| { ndata::init(); });
+        crate::automations::engine::files::test_ndata_init();
     }
 
     #[test]
