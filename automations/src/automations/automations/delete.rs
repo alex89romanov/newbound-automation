@@ -18,6 +18,15 @@ let p = match automation_path(&id) {
 if !p.is_file() {
     return reply_err(&format!("There is no automation with id {}.", id));
 }
+// Runs still going stop first (a queued one never starts, a running one
+// ends after its current step, a running script at once), so none goes on
+// for an automation that is gone, or writes into the history deleted below.
+for r in runs_of(&id) {
+    let st = r.try_get_string("status").unwrap_or_default();
+    if st == "running" || st == "queued" {
+        let _ = crate::automations::engine::run::cancel_run(&r.try_get_string("id").unwrap_or_default());
+    }
+}
 // The file goes first: disarming recomputes the event slots from the
 // automations on disk, so a deleted one must not be there to count.
 if let Err(e) = std::fs::remove_file(&p) {

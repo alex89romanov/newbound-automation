@@ -238,6 +238,13 @@ pub fn run_log_dir(automation_id: &str, run_id: &str) -> Result<PathBuf, String>
 pub fn store_run(run: &DataObject) -> Result<(), String> {
     let aid = run.try_get_string("automation").unwrap_or_default();
     let rid = run.try_get_string("id").unwrap_or_default();
+    // A run of a deleted automation (delete cancels it, and its last write
+    // comes after) must not bring the runs folder back as an orphan.
+    if let (Ok(a), Ok(r)) = (automation_path(&aid), runs_path(&aid)) {
+        if !a.is_file() && !r.is_dir() {
+            return Ok(());
+        }
+    }
     write_atomic(&run_path(&aid, &rid)?, run.to_string().as_bytes())
 }
 
