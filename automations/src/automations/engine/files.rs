@@ -238,6 +238,13 @@ pub fn run_log_dir(automation_id: &str, run_id: &str) -> Result<PathBuf, String>
 pub fn store_run(run: &DataObject) -> Result<(), String> {
     let aid = run.try_get_string("automation").unwrap_or_default();
     let rid = run.try_get_string("id").unwrap_or_default();
+    // A run of a deleted automation (delete cancels it, and its last write
+    // comes after) must not bring the runs folder back as an orphan.
+    if let (Ok(a), Ok(r)) = (automation_path(&aid), runs_path(&aid)) {
+        if !a.is_file() && !r.is_dir() {
+            return Ok(());
+        }
+    }
     write_atomic(&run_path(&aid, &rid)?, run.to_string().as_bytes())
 }
 
@@ -396,6 +403,17 @@ pub fn checks_reply(checks: DataArray) -> DataObject {
     o.put_int("fails", fails as i64);
     o.put_array("checks", checks);
     o
+}
+
+/// ndata's heaps for this crate's unit tests, set up once per test binary.
+/// Every module's tests call this one: ndata::init checks and sets its
+/// heaps without a lock, so when each module had its own Once, two tests
+/// starting together could both set them, and the second panicked
+/// ("SharedMutex may only be initialized once").
+#[cfg(test)]
+pub fn test_ndata_init() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| { ndata::init(); });
 }
 
 #[cfg(test)]

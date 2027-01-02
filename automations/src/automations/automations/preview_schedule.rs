@@ -21,8 +21,7 @@ pub fn preview_times(trigger: &DataObject, anchor: i64, now: i64, count: usize) 
 mod tests {
     use super::*;
     fn init() {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| { ndata::init(); });
+        crate::automations::engine::files::test_ndata_init();
     }
     #[test]
     fn every_two_hours_counts_from_the_anchor() {

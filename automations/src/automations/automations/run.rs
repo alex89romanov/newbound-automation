@@ -94,8 +94,7 @@ pub fn start_button_run(id: &str, example: Option<DataObject>, until: &Data, wat
 mod tests {
     use super::*;
     fn init() {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| { ndata::init(); });
+        crate::automations::engine::files::test_ndata_init();
     }
     #[test]
     fn a_webhook_example_lands_where_a_real_call_puts_it() {

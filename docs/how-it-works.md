@@ -217,7 +217,7 @@ Automated tests are in `automations/tests/`; each test name starts with its code
 | `AUTO-02` | Turn off a schedule, an event and a webhook automation; fire each | No new runs; the webhook answers 404 | r04, t11; K `list` |
 | `AUTO-03` | ⋯ → **Run** on an automation that is off | A run starts, labeled `run`; **View** shows it | t01, b01; K `list`, `example-drawer` |
 | `AUTO-04` | ⋯ → **Duplicate** | "*name* (copy)", turned off | r05; K `list` |
-| `AUTO-05` | ⋯ → **Delete automation…**; Escape; again, type the name, Enter | Escape puts the box away and deletes nothing; the name deletes the automation and its runs | r06; K `list`, `delete-inline` |
+| `AUTO-05` | ⋯ → **Delete automation…**; Escape; again, type the name, Enter; delete one whose run is going | Escape puts the box away and deletes nothing; the name deletes the automation and its runs; a run still going is cancelled and no runs folder comes back | r06, t07_delete_cancels_a_run_in_progress_and_no_runs_folder_comes_back, t07_delete_keeping_history_cancels_the_run_and_keeps_its_record; K `list`, `delete-inline` |
 | `AUTO-06` | Save 17 event automations on different events; save one of the 16 again; turn one off; delete one | The 17th row shows the slot error in red, and only that row; once a slot is free, the 17th runs and its error goes | t12, t13, t14, t15; K `trigger-problem` |
 | `AUTO-07` | **New automation**; click each moment, then **Post to a chat** | A simple-view draft with the right sentence | N01, N02; K `start`, `sentence` |
 | `AUTO-08` | Open each recipe; fill the blanks; save; **Run** | **Save** is off until "Ready to save"; each saves and its run is OK | N03; K `start`, `recipe`, `backup-recipe` (only the backup recipe is filled in and saved; its run is b05) |

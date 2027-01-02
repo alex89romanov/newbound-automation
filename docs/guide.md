@@ -151,7 +151,7 @@ The list
 - `AUTO-02` The **Active** switch turns an automation on or off at once. When it's off, its schedule, event and webhook don't start runs. If that fails, it flips back and says why under it.
 - `AUTO-03` ⋯ → **Run** starts a run, even when the automation is off, and says so at the bottom with **View** to show it. Steps that do something real are listed first (`AUTO-53`). For a webhook or event trigger, **Run…** asks for an example message first (`AUTO-54`).
 - `AUTO-04` **Duplicate** makes a copy named "*name* (copy)", turned off.
-- `AUTO-05` **Delete automation…** opens a box under the row (or the name, in the editor): type the automation's name, then **Delete automation** deletes it and its run history. Escape or **Cancel** puts it away.
+- `AUTO-05` **Delete automation…** opens a box under the row (or the name, in the editor): type the automation's name, then **Delete automation** deletes it and its run history. Escape or **Cancel** puts it away. A run of it that is still going stops: a waiting one never starts, a running one ends after its current step (a running script at once).
 - `AUTO-06` When Automations can't use an automation's trigger, the row shows the reason in red under the name.
 
 Starting out

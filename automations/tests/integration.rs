@@ -138,7 +138,12 @@ fn i01_a_secret_reaches_the_script_and_the_server_and_nothing_else() {
 
     // Everything that carries live output: the run events and the script's.
     let mut ws = c.websocket();
+    // One at a time: core handles each `sub` frame on a thread of its own,
+    // and two subs for the same app at once can both create the app's list,
+    // so one subscription is lost (newbound_core app/service/init.rs,
+    // handle_websocket's "sub "). That made this test flaky on Windows CI.
     ws.send_text(r#"sub {"app":"automations","event":"run"}"#);
+    std::thread::sleep(Duration::from_millis(300));
     ws.send_text(r#"sub {"app":"automations","event":"step_output"}"#);
     std::thread::sleep(Duration::from_millis(300));
 
