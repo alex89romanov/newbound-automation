@@ -125,7 +125,8 @@ const fresh = (t, hash = '') => home(t, '?load' + (++LOADS) + hash);
 // "gray"), read from the computed style so they hold for any theme. `pick`
 // finds the element in the page (a function body over __km).
 const LOOK = `
-  const rgb = (c) => (c.match(/[\\d.]+/g) || [0, 0, 0, 0]).map(Number);
+  // rgb(…) gives 0–255; color(srgb …), which color-mix() computes to, gives 0–1
+  const rgb = (c) => { const n = (c.match(/[\\d.]+/g) || [0, 0, 0, 0]).map(Number); return /^color\\(srgb /.test(c) ? n.map((v, i) => i < 3 ? v * 255 : v) : n; };
   const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const ground = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length < 4 || c[3] > 0.5) return c; } return [255, 255, 255]; };
   const look = (el) => {
